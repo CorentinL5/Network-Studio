@@ -125,6 +125,7 @@ export function DeviceEditor({
   ];
   return (
     <div ref={editorRef} className={`device-editor mode-${mode}`}>
+      <aside className="editor-sidebar">
       <div className="editor-toolbar">
         <label>{label("Présentation", "View")}
           <select value={mode} onChange={event => updateMode(event.target.value as "guided" | "advanced")}>
@@ -132,17 +133,18 @@ export function DeviceEditor({
             <option value="advanced">{label("Compacte", "Compact")}</option>
           </select>
         </label>
-        <div className="editor-actions">
-          {!settingsTab && <button onClick={() => { setTarget(null); setTab("general"); }}><Settings2 size={16}/>{t("Configuration")}</button>}
-          <button aria-pressed={tab === "guide"} className={tab === "guide" ? "active" : ""} onClick={() => { setTarget(null); setTab("guide"); }}><BookOpen size={16} />{t("Comprendre")}</button>
-          <button aria-pressed={tab === "verify"} className={tab === "verify" ? "active" : ""} onClick={() => { setTarget(null); setTab("verify"); }}><ClipboardCheck size={16} />{t("Vérifier")}</button>
-          <button aria-pressed={tab === "preview"} className={tab === "preview" ? "active" : ""} onClick={() => { setTarget(null); setTab("preview"); }}><Eye size={16} />{label("Aperçu", "Preview")}</button>
-        </div>
+
       </div>
       {settingsTab && mode === "guided" && <nav className="editor-sections" aria-label={label("Sections de configuration", "Configuration sections")}>
         {sections.map(({ id, label: title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""}
           aria-current={tab === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={16}/>{title}</button>)}
       </nav>}
+      {settingsTab && mode === "guided" && <label className="editor-section-picker">
+        {label("Section", "Section")}
+        <select value={tab} onChange={event => navigate(event.target.value as SettingsSection)}>
+          {sections.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
+        </select>
+      </label>}
       {settingsTab && mode === "guided" && <label className="editor-quick-nav">
         {label("Accès rapide", "Quick navigation")}
         <select value="" onChange={event => {
@@ -168,6 +170,14 @@ export function DeviceEditor({
           </>}
         </select>
       </label>}
+      <div className="editor-actions">
+          {!settingsTab && <button onClick={() => { setTarget(null); setTab("general"); }}><Settings2 size={16}/>{t("Configuration")}</button>}
+          <button aria-pressed={tab === "guide"} className={tab === "guide" ? "active" : ""} onClick={() => { setTarget(null); setTab("guide"); }}><BookOpen size={16} />{t("Comprendre")}</button>
+          <button aria-pressed={tab === "verify"} className={tab === "verify" ? "active" : ""} onClick={() => { setTarget(null); setTab("verify"); }}><ClipboardCheck size={16} />{t("Vérifier")}</button>
+          <button aria-pressed={tab === "preview"} className={tab === "preview" ? "active" : ""} onClick={() => { setTarget(null); setTab("preview"); }}><Eye size={16} />{label("Aperçu", "Preview")}</button>
+        </div>
+      </aside>
+      <div className="editor-main">
       {show("general") && <>
         <div className="settings-grid">
           <label>{t("Site")}<select value={siteId} onChange={e => change({ siteId: e.target.value })}>
@@ -256,6 +266,7 @@ export function DeviceEditor({
           </pre>
         </>
       )}
+      </div>
     </div>
   );
 }

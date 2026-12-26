@@ -1,31 +1,26 @@
-.wizard { display: grid; gap: 14px; min-width: 0; }
-.wizard h3 { margin: 0; color: var(--ink); font-size: 17px; letter-spacing: -.02em; }
-.wizard .scenario-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.wizard .scenario-option {
-  display: grid; grid-template-columns: 28px minmax(0, 1fr) 17px; align-items: start;
-  gap: 3px 10px; text-align: left; padding: 12px; min-height: 76px;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink);
-}
-.wizard .scenario-option > svg:first-child { grid-column: 1; grid-row: 1 / 3; color: var(--accent); }
-.wizard .scenario-option strong { grid-column: 2; grid-row: 1; }
-.wizard .scenario-option small { grid-column: 2; grid-row: 2; color: var(--subtle); line-height: 1.4; }
-.wizard .scenario-option > svg:last-child { grid-column: 3; grid-row: 1 / 3; align-self: center; }
-.wizard .scenario-option:hover { background: var(--accent-soft); border-color: var(--accent); }
-.wizard .wizard-addressing {
-  border: 1px solid var(--line); border-radius: 6px; padding: 12px;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
-}
-.wizard .wizard-addressing legend { font-weight: 650; color: var(--ink); padding: 0 6px; }
-.wizard .wizard-addressing label { display: grid; gap: 5px; min-width: 0; }
-.wizard .wizard-addressing small, .wizard .wizard-preview small { color: var(--subtle); line-height: 1.4; }
-.wizard .wizard-check { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
-.wizard .wizard-check:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
-.wizard .wizard-preview { display: grid; gap: 8px; }
-.wizard .wizard-preview section { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 12px; }
-.wizard .wizard-preview ul { margin: 8px 0; padding-left: 20px; }
-.wizard .guide-note { background: var(--panel); border-color: var(--line); color: var(--ink); }
-.wizard .guide-note p { color: var(--subtle); }
+.studio-dialog .wizard { display: grid; gap: 16px; }
+.studio-dialog .wizard h3 { margin: 0; color: var(--ink); font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
+.studio-dialog .wizard .step-progress { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+.studio-dialog .wizard .step-progress span { flex: 1; padding: 8px 4px 11px; background: transparent; border: 0; border-radius: 0; color: var(--subtle); text-align: left; box-shadow: none; font-size: 12px; }
+.studio-dialog .wizard .step-progress span[aria-current="step"] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); font-weight: 650; }
+.studio-dialog .wizard .scenario-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.studio-dialog .wizard .scenario-option { display: grid; grid-template-columns: 24px minmax(0,1fr) 16px; gap: 3px 10px; align-items: start; text-align: left; padding: 14px 2px; min-height: 76px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); }
+.studio-dialog .wizard .scenario-option > svg:first-child { grid-column: 1; grid-row: 1 / 3; color: var(--accent); width: 21px; height: 21px; }
+.studio-dialog .wizard .scenario-option strong { grid-column: 2; grid-row: 1; font-weight: 650; }
+.studio-dialog .wizard .scenario-option small { grid-column: 2; grid-row: 2; color: var(--subtle); line-height: 1.45; }
+.studio-dialog .wizard .scenario-option > svg:last-child { grid-column: 3; grid-row: 1 / 3; align-self: center; color: var(--subtle); }
+.studio-dialog .wizard .scenario-option:hover { background: var(--accent-soft); }
+.studio-dialog .wizard .wizard-addressing { border: 1px solid var(--line); border-radius: 5px; padding: 14px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.studio-dialog .wizard .wizard-addressing legend { color: var(--ink); font-weight: 650; padding: 0 5px; }
+.studio-dialog .wizard .wizard-addressing label { display: grid; gap: 5px; min-width: 0; }
+.studio-dialog .wizard .wizard-addressing small, .studio-dialog .wizard .wizard-preview small { color: var(--subtle); line-height: 1.45; }
+.studio-dialog .wizard .wizard-check { background: transparent; border: 1px solid var(--line); border-radius: 5px; }
+.studio-dialog .wizard .wizard-check:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.studio-dialog .wizard .wizard-preview { display: grid; gap: 8px; }
+.studio-dialog .wizard .wizard-preview section { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 12px; }
+.studio-dialog .wizard .wizard-preview ul { margin: 8px 0; padding-left: 20px; }
+.studio-dialog .wizard .guide-note { border-color: var(--line); color: var(--ink); }
 @media (max-width: 650px) {
-  .wizard .scenario-grid, .wizard .wizard-addressing { grid-template-columns: minmax(0, 1fr); }
-  .wizard .scenario-option { min-height: 64px; }
+  .studio-dialog .wizard .scenario-grid, .studio-dialog .wizard .wizard-addressing { grid-template-columns: minmax(0, 1fr); }
+  .studio-dialog .wizard .scenario-option { min-height: 64px; }
 }

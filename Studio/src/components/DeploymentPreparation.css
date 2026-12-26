@@ -1,0 +1,27 @@
+.studio-dialog .preparation-content { display: grid; gap: 18px; color: var(--ink); }
+.studio-dialog .preparation-content > p { margin: 0; line-height: 1.5; }
+.studio-dialog .preparation-content h3 { margin: 0 0 8px; color: var(--ink); font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
+.studio-dialog .preparation-content section > p { margin: 0 0 10px; line-height: 1.5; }
+.studio-dialog .preparation-content .preparation-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 0; margin: 0; border: 0; }
+.studio-dialog .preparation-content .preparation-modes legend, .studio-dialog .preparation-content .qualification-evidence legend { color: var(--ink); font-weight: 650; font-size: 13px; margin-bottom: 8px; }
+.studio-dialog .preparation-content .preparation-modes label { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--ink); cursor: pointer; }
+.studio-dialog .preparation-content .preparation-modes label.selected { border-color: var(--accent); background: var(--accent-soft); }
+.studio-dialog .preparation-content .preparation-modes input, .studio-dialog .preparation-content .qualification-confirm input { width: auto; margin: 3px 0 0; flex: none; }
+.studio-dialog .preparation-content .preparation-modes small { display: block; color: var(--subtle); margin-top: 5px; line-height: 1.4; }
+.studio-dialog .preparation-content .preparation-summary { display: flex; flex-wrap: wrap; gap: 0; border-block: 1px solid var(--line); padding: 8px 0; }
+.studio-dialog .preparation-content .preparation-summary > * { background: transparent; padding: 4px 12px; border-radius: 0; color: var(--subtle); font-size: 13px; }
+.studio-dialog .preparation-content .preparation-summary > :first-child { color: var(--ink); padding-left: 0; }
+.studio-dialog .preparation-content .preparation-summary > * + * { border-left: 1px solid var(--line); }
+.studio-dialog .preparation-content .preparation-findings { display: grid; gap: 6px; margin: 8px 0; padding-left: 20px; }
+.studio-dialog .preparation-content .preparation-devices { display: grid; gap: 0; margin: 10px 0 0; padding-left: 24px; }
+.studio-dialog .preparation-content .preparation-devices > li { padding: 12px 0 12px 5px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); }
+.studio-dialog .preparation-content .preparation-devices small { display: block; margin-top: 4px; color: var(--subtle); }
+.studio-dialog .preparation-content summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 13px; margin-top: 8px; }
+.studio-dialog .preparation-content .preparation-devices details ul { list-style: disc; margin: 6px 0; padding-left: 20px; }
+.studio-dialog .preparation-content .preparation-devices details li { padding: 2px 0; border: 0; background: transparent; }
+.studio-dialog .preparation-content .qualification-evidence { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 10px; padding: 12px; margin-top: 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }
+.studio-dialog .preparation-content .qualification-confirm { display: flex; align-items: flex-start; gap: 8px; grid-column: 1 / -1; }
+.studio-dialog .preparation-content .settings-card { background: transparent; border: 0; border-block: 1px solid var(--line); border-radius: 0; padding: 12px 0; }
+@media (max-width: 650px) {
+  .studio-dialog .preparation-content .preparation-modes, .studio-dialog .preparation-content .qualification-evidence { grid-template-columns: minmax(0,1fr); }
+}

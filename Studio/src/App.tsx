@@ -9,6 +9,8 @@ import {
   MiniMap,
   Position,
   ReactFlow,
+  ViewportPortal,
+  getNodesBounds,
   useUpdateNodeInternals,
   type Connection,
   type Edge,
@@ -31,11 +33,10 @@ import {
   X,
   Undo2,
   Redo2,
-  LayoutGrid,
   Search,
   ShieldCheck,
   HardDrive,
-  Menu, Moon, Sun, Copy, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2,
+  FolderOpen, Moon, Sun, Copy, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2,
 } from "lucide-react";
 import {
   prepareDeployment,
@@ -222,22 +223,21 @@ function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
     data.ports.slice(index * rowSize, (index + 1) * rowSize),
   );
   return (
-    <div className={`device-node port-card ${grouped ? "port-card-grouped" : ""} ${selected ? "selected" : ""}`}>
+    <div className={`device-node port-card device-${data.kind} ${grouped ? "port-card-grouped" : ""} ${selected ? "selected" : ""}`}>
       <div className="device-title">
-        <span className={`device-icon ${data.kind}`}><Icon size={22} /></span>
+        <span className={`device-symbol ${data.kind}`}><Icon size={20} strokeWidth={1.8} /></span>
         <div>
           <strong>{data.hostname}</strong>
           <small>{t(kinds[data.kind].name)} · {data.model ?? vendors[data.vendor]?.name ?? data.vendor}</small>
           {typeof data.siteLabel === "string" && <small className="device-site-label">{data.siteLabel}</small>}
         </div>
       </div>
-      <div aria-hidden="true" className={`equipment-front ${data.kind}`}>
-        <span className="equipment-brand">{data.kind === "pc" ? "CLIENT" : (vendors[data.vendor]?.name.split(" ")[0] ?? data.vendor)}</span>
-        <div className="equipment-vents" />
-        <span className="equipment-spec">{data.ports.length} P</span>
-      </div>
-      {grouped && <div className="port-card-count">{data.ports.length} {t("Ports")}</div>}
-      <div className="ports port-card-rows">
+      <div className={`device-chassis ${data.kind}`}>
+        <div className="chassis-identification" aria-hidden="true">
+          <span className="equipment-brand">{data.kind === "pc" ? "CLIENT" : (vendors[data.vendor]?.name.split(" ")[0] ?? data.vendor)}</span>
+          <span className="equipment-spec">{data.ports.length} {data.ports.length === 1 ? "port" : t("Ports").toLowerCase()}</span>
+        </div>
+        <div className="ports port-card-rows">
         {rows.map((row, rowIndex) => (
           <div className="port-card-row" key={rowIndex}>
             {row.map((p, index) => {
@@ -253,6 +253,7 @@ function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
             })}
           </div>
         ))}
+        </div>
       </div>
     </div>
   );
@@ -302,7 +303,7 @@ function App() {
     [storageError, setStorageError] = useState(initial.unreadable !== null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [mobile, setMobile] = useState(() => matchMedia("(max-width: 700px)").matches);
-  const [theme, setTheme] = useState<"light" | "dark">(() => { try { return localStorage.getItem("network-studio-theme") === "dark" ? "dark" : "light"; } catch { return "light"; } });
+  const [theme, setTheme] = useState<"light" | "dark">(() => { try { return localStorage.getItem("network-studio-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } });
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("network-studio-theme", theme); } catch { /* optional preference */ } }, [theme]);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -488,7 +489,7 @@ function App() {
           </button>
           <button className="secondary theme-toggle" aria-label={language === "fr" ? "Changer le thème" : "Toggle theme"} title={language === "fr" ? "Changer le thème" : "Toggle theme"} onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={18}/> : <Sun size={18}/>}</button>
           <button className="secondary project-menu-button" aria-label={t("Menu du projet")} onClick={() => setProjectMenuOpen(true)}>
-            <Menu size={18} />{!mobile && <span>{t("Projet")}</span>}
+            <FolderOpen size={18} />{!mobile && <span>{t("Projet")}</span>}
           </button>
         </div>
         <input
@@ -608,15 +609,6 @@ function App() {
       {reportOpen && (
         <DeferredPanel><ReportDialog project={active} onSave={(dossier) => updateProject(active.id, { dossier })} close={() => setReportOpen(false)} /></DeferredPanel>
       )}
-      <footer>
-        <span>
-          <span className="green-dot" />{" "}
-          {storageError
-            ? t("Stockage indisponible — exportez votre projet")
-            : t("Studio local")}
-        </span>
-        <span>{t("IPv4 / IPv6 · Multiconstructeur")}</span>
-      </footer>
     </div>
   );
 }
@@ -721,7 +713,7 @@ function Workspace({
   useEffect(() => {
     const fit = window.setTimeout(() => void instance.current?.fitView(fitOptions), 100);
     return () => window.clearTimeout(fit);
-  }, [mobile]);
+  }, [mobile, dockedCatalog, dockedStage]);
   const { nodes, edges } = topology;
   const sites = sitesOf(topology);
   const visibleSite = sites.some((site) => site.id === siteFilter)
@@ -1090,6 +1082,27 @@ function Workspace({
     style: { stroke: "#7b66b2", strokeDasharray: "8 5", strokeWidth: 3 },
   })), [history.present, graphIndex, visible, language]);
   const displayedEdges = useMemo(() => [...coloredEdges, ...logicalEdges], [coloredEdges, logicalEdges]);
+  const siteFrames = useMemo(() => {
+    if (visibleSite !== "all" || sitesOf(history.present).length < 2) return [];
+    const groups = new Map<string, NetworkNode[]>();
+    for (const node of nodes) {
+      const site = graphIndex.siteById.get(node.id);
+      if (!site || !node.measured?.width || !node.measured?.height) continue;
+      const group = groups.get(site.id) ?? [];
+      group.push(node);
+      groups.set(site.id, group);
+    }
+    const frames = sitesOf(history.present).flatMap(site => {
+      const group = groups.get(site.id);
+      if (!group?.length) return [];
+      const bounds = getNodesBounds(group);
+      return [{ id: site.id, name: site.name, x: bounds.x - 20, y: bounds.y - 20, width: bounds.width + 40, height: bounds.height + 40 }];
+    });
+    // Interleaved sites are identified by their device labels instead of overlapping frames.
+    return frames.filter(frame => !frames.some(other => other.id !== frame.id &&
+      frame.x < other.x + other.width && frame.x + frame.width > other.x &&
+      frame.y < other.y + other.height && frame.y + frame.height > other.y));
+  }, [history.present, nodes, graphIndex, visibleSite]);
   const catalog = (
     <aside className={mobile ? "mobile-catalog" : "catalog desktop-catalog"}>
       <div className="panel-heading catalog-heading">
@@ -1270,7 +1283,7 @@ function Workspace({
       showPanel(id);
     }
   }
-  const stageIcons = { design: LayoutGrid, verify: ShieldCheck, prepare: Code2 };
+  const stageIcons = { design: Network, verify: ShieldCheck, prepare: Code2 };
   const workspaceActions = (
     <nav className={mobile ? "mobile-workspace-nav workflow-nav" : "workspace-rail"} aria-label={t("Actions du réseau")}>
       {(["design", "verify", "prepare"] as const).map(stage => {
@@ -1299,35 +1312,18 @@ function Workspace({
         <main className="canvas">
           <div className="canvas-header">
             <div className="project-heading">
-              <input
-                aria-label={t("Nom du projet")}
-                value={project.name}
-                onChange={(e) =>
-                  onRename(
-                    e.target.value.trim() ? e.target.value : project.name,
-                  )
-                }
-              />
-              <div className="project-metrics" aria-label={language === "fr" ? "Inventaire du plan" : "Topology inventory"}>
-                <span><b>{nodes.length}</b> {t("équipements")}</span><span><b>{edges.length}</b> {t("liaisons")}</span><span><b>{topology.plan?.length ?? 0}</b> {t("sous-réseaux")}</span><span><b>{sites.length}</b> {t("site(s)")}</span>
-              </div>
+              <input aria-label={t("Nom du projet")} title={project.name} value={project.name}
+                onChange={event => onRename(event.target.value.trim() ? event.target.value : project.name)} />
             </div>
-            <div className="canvas-header-actions">
-              {!mobile && <>{siteSelector}<div className="workspace-history">{historyButtons}</div></>}
-              <span className={`saved ${saved ? "" : "save-error"}`}><i aria-hidden="true"/>{saved ? t("Sauvegarde locale") : t("Stockage indisponible")}</span>
-            </div>
+            <div className="canvas-header-actions">{siteSelector}</div>
           </div>
-          {mobile && (
-            <div className="mobile-canvas-tools">
-              {siteSelector}
-              <div className="mobile-history">{historyButtons}</div>
-            </div>
-          )}
           <div className="drawing-toolbar" role="toolbar" aria-label={language === "fr" ? "Outils du plan" : "Canvas tools"}>
-            <button className="drawing-add" aria-expanded={workspacePanel === "catalog"} onClick={() => workspacePanel === "catalog" ? setWorkspacePanel(null) : openTool("catalog")}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
+            <button className="drawing-add" aria-expanded={workspacePanel === "catalog"} onClick={() => workspacePanel === "catalog" ? setWorkspacePanel(null) : openTool("catalog")}><Plus size={18}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
             <button onClick={() => openTool("connect")} disabled={visibleDeviceCount < 2}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
-            <span className="toolbar-divider" aria-hidden="true"/><button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={16}/></button>
-            <button onClick={() => openTool("security")} className={`drawing-audit ${auditCount ? "has-alerts" : ""}`}><ShieldCheck size={16}/><span>{auditCount} {language === "fr" ? "alertes" : "alerts"}</span></button>
+            <span className="toolbar-divider" aria-hidden="true"/>
+            <button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={17}/></button>
+            <div className="workspace-history">{historyButtons}</div>
+            {!mobile && <button onClick={() => openTool("security")} className={`drawing-audit ${auditCount ? "has-alerts" : ""}`}><ShieldCheck size={16}/><span>{auditCount} {language === "fr" ? "alertes" : "alerts"}</span></button>}
           </div>
           <div
             className={`flow detail-${zoom < 0.55 ? "overview" : zoom > 1.15 ? "full" : "normal"}`}
@@ -1375,9 +1371,10 @@ function Workspace({
               minZoom={0.1}
               maxZoom={2}
             >
-              <Background color="var(--grid-dot)" gap={24} size={1} />
+              <Background color="var(--grid-dot)" gap={24} size={1.1} />
+              {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(48, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
               <Controls fitViewOptions={fitOptions} />
-              <MiniMap pannable zoomable nodeColor="#82949a" />
+              {!mobile && <MiniMap pannable zoomable nodeColor="#6385ad" style={{ width: 156, height: 106 }} />}
             </ReactFlow>
             {selectedIds.length > 0 && <div className="selection-tools" role="toolbar" aria-label={language === "fr" ? "Sélection" : "Selection"}>
               <span className="selection-label"><MousePointer2 size={15}/>{selectedIds.length === 1 ? nodes.find(node => node.id === selectedIds[0])?.data.hostname : `${selectedIds.length} ${language === "fr" ? "équipements" : "devices"}`}</span>
@@ -1388,10 +1385,10 @@ function Workspace({
               <button className="danger" title={language === "fr" ? "Supprimer" : "Delete"} aria-label={language === "fr" ? "Supprimer la sélection" : "Delete selection"} onClick={() => setConfirmRemove(true)}><Trash2 size={17}/></button>
               <button aria-label={language === "fr" ? "Désélectionner" : "Clear selection"} onClick={() => { setSelection([]); setSelectedId(null); }}><X size={16}/></button>
             </div>}
-            {!nodes.length && (
+            {!visibleDeviceCount && (
               <div className="canvas-empty">
                 <Network size={30} />
-                <p>{t("Ajoutez vos premiers équipements.")}</p>
+                <p>{nodes.length ? (language === "fr" ? "Ce site ne contient aucun équipement." : "This site has no devices.") : t("Ajoutez vos premiers équipements.")}</p>
                 <button className="primary" onClick={() => openTool("catalog")}><Plus size={17}/>{t("Ajouter un équipement")}</button>
               </div>
             )}
@@ -1404,6 +1401,12 @@ function Workspace({
               </button>
             </div>
           )}
+          <div className="workspace-status">
+            <div className="project-metrics" aria-label={language === "fr" ? "Inventaire du plan" : "Topology inventory"}>
+              <span><b>{nodes.length}</b> {t("équipements")}</span><span><b>{edges.length}</b> {t("liaisons")}</span><span><b>{topology.plan?.length ?? 0}</b> {t("sous-réseaux")}</span><span><b>{sites.length}</b> {t("site(s)")}</span>
+            </div>
+            <span className={`saved ${saved ? "" : "save-error"}`} role="status" title={saved ? t("Sauvegarde locale") : t("Stockage indisponible — exportez votre projet")}><i aria-hidden="true"/><span>{saved ? (mobile ? "Local" : t("Sauvegarde locale")) : t("Stockage indisponible — exportez votre projet")}</span></span>
+          </div>
           {mobile && workspaceActions}
         </main>
       </div>
@@ -1519,7 +1522,7 @@ function Workspace({
         </Modal>
       )}
       {dialog && (
-        <Modal wide title={t({
+        <Modal key={dialog} wide title={t({
           preparation: "Préparer la mise en service",
           scripts: "Scripts et guides réseau",
           plan: "Plan d’adressage VLSM",
@@ -1568,10 +1571,13 @@ function Workspace({
                   }}
                 />
                 {configs[configIndex]?.instructions && (
-                  <p className="muted">{configs[configIndex].instructions}</p>
+                  <details key={configs[configIndex].filename} className="script-instructions">
+                    <summary>{language === "fr" ? "Instructions de mise en service" : "Commissioning instructions"}</summary>
+                    <p>{configs[configIndex].instructions}</p>
+                  </details>
                 )}
                 {configs[configIndex]?.attachments?.map(attachment => <details className="settings-card" key={attachment.filename}><summary>{language === "fr" ? "Candidat à qualifier" : "Candidate to qualify"} · {attachment.filename}</summary><textarea className="script-editor" aria-label={attachment.filename} readOnly value={attachment.text}/><button className="secondary" onClick={() => download(attachment.filename, attachment.text)}>{language === "fr" ? "Télécharger" : "Download"}</button></details>)}
-                <div className="modal-actions">
+                <div className="modal-actions script-actions">
                   <button className="secondary" onClick={reviewDeployment}>{t("Retour aux contrôles")}</button>
                   <button
                     className="secondary"

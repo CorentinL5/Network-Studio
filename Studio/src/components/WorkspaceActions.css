@@ -65,3 +65,26 @@
   .search-action-button { padding: 8px; }
   .mobile-workspace-nav.workflow-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Compact navigation for the workspace and command search. */
+.studio-dialog .command-palette { display: grid; gap: 12px; }
+.studio-dialog .command-search { display: flex; align-items: center; gap: 10px; color: var(--subtle); }
+.studio-dialog .command-results { display: grid; gap: 0; max-height: 55dvh; overflow-y: auto; }
+.studio-dialog .command-result { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.studio-dialog .workspace-action, .stage-dock .workspace-action { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 38px; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); text-align: left; font-size: 13px; }
+.studio-dialog .workspace-action svg, .stage-dock .workspace-action svg { flex: none; color: var(--subtle); }
+.studio-dialog .workspace-action span, .stage-dock .workspace-action span { display: grid; gap: 3px; min-width: 0; }
+.studio-dialog .workspace-action strong, .stage-dock .workspace-action strong { font-weight: 600; overflow-wrap: anywhere; }
+.studio-dialog .workspace-action small, .stage-dock .workspace-action small { color: var(--subtle); font-size: 12px; line-height: 1.4; }
+.studio-dialog .workspace-action:hover:not(:disabled), .stage-dock .workspace-action:hover:not(:disabled), .studio-dialog .workspace-action.highlighted, .stage-dock .workspace-action.highlighted { background: var(--accent-soft); color: var(--ink); }
+.studio-dialog .workspace-action.action-primary, .stage-dock .workspace-action.action-primary { background: var(--accent); color: var(--accent-ink); }
+.studio-dialog .workspace-action.action-primary svg, .stage-dock .workspace-action.action-primary svg { color: inherit; }
+.studio-dialog .workspace-action.action-danger, .stage-dock .workspace-action.action-danger, .studio-dialog .workspace-action.action-danger svg, .stage-dock .workspace-action.action-danger svg { color: var(--error-fg); }
+.stage-dock .stage-actions { display: grid; gap: 14px; padding: 12px 10px; }
+.stage-dock .stage-dock-header { padding: 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.stage-dock .stage-group { border-top: 1px solid var(--line); }
+.stage-dock .stage-group summary { font-size: 13px; font-weight: 600; color: var(--ink); }
+@media (max-width: 700px) {
+  .studio-dialog .workspace-action, .stage-dock .workspace-action { min-height: 44px; }
+  .studio-dialog .command-category { display: none; }
+}

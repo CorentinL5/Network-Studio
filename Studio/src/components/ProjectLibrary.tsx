@@ -74,8 +74,13 @@ export function ProjectLibrary({ store, close, change, open, backup, blank, erro
       <div className="library-columns">
         <section className="library-list">
           <label className="library-search"><Search size={16}/><input aria-label={t("Rechercher un projet", "Search projects")} placeholder={t("Projet, client, référence", "Project, client, reference")} value={query} onChange={event => setQuery(event.target.value)}/></label>
+          <details className="library-filters">
+            <summary>{t("Filtres et suivi", "Filters and tracking")}</summary>
+            <div className="library-filter-fields">
           <label>{t("Regrouper par", "Group by")}<select value={grouping} onChange={e => setGrouping(e.target.value as typeof grouping)}><option value="folder">{t("Dossier", "Folder")}</option><option value="client">{t("Client", "Client")}</option><option value="stage">{t("État", "Stage")}</option></select></label>
           <label>{t("Filtrer par état", "Filter by stage")}<select value={stageFilter} onChange={e => setStageFilter(e.target.value)}><option value="">{t("Tous", "All")}</option>{dossierStages.map(stage => <option key={stage} value={stage}>{stageLabels[stage]}</option>)}</select></label><button className="secondary" disabled={!filtered.length} onClick={exportTracking}>{t("Exporter le suivi CSV", "Export tracking CSV")}</button>
+            </div>
+          </details>
           {groups.map(group => <section key={group} className="library-folder"><h3><FolderOpen size={16}/>{grouping === "stage" ? stageLabels[group] : group || (grouping === "client" ? t("Sans client", "No client") : t("Sans dossier", "No folder"))}</h3>
             {filtered.filter(project => groupOf(project) === group).map(project => <button key={project.id} type="button" className={`library-project ${selectedId === project.id ? "selected" : ""}`} aria-pressed={selectedId === project.id} onClick={() => select(project)}>
               <strong>{project.name}</strong>{(project.dossier?.stage || project.dossier?.dueDate) && <small>{stageLabels[project.dossier.stage ?? ""]} {project.dossier.dueDate && `· ${project.dossier.dueDate}`}</small>}<small>{project.dossier?.reference && `${project.dossier.reference} · `}{project.topology.nodes.length} {t("équipements", "devices")} · {project.versions?.length ?? 0} {(project.versions?.length ?? 0) === 1 ? "version" : "versions"}</small>

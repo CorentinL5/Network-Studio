@@ -27,6 +27,22 @@ test("semantic guidance colors have readable contrast in both themes", () => {
   }
 });
 
+test("workspace text and primary actions retain readable contrast in both themes", () => {
+  const css = readFileSync(new URL("../src/atelier.css", import.meta.url), "utf8");
+  for (const selector of [":root", ':root[data-theme="dark"]']) {
+    const palette = css.split(selector + " {").find(part => part.trimStart().startsWith("--paper:"));
+    assert.ok(palette);
+    const body = palette.split("}")[0];
+    for (const [foreground, background] of [["ink", "paper"], ["ink", "surface"], ["subtle", "surface"], ["accent", "accent-soft"], ["accent-ink", "accent"], ["chrome-ink", "chrome"]]) {
+      const fg = body.match(new RegExp(`--${foreground}: (#[a-f0-9]{6})`))?.[1];
+      const bg = body.match(new RegExp(`--${background}: (#[a-f0-9]{6})`))?.[1];
+      assert.ok(fg && bg);
+      const a = luminance(fg), b = luminance(bg);
+      assert.ok((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5, `${selector} ${foreground}/${background}`);
+    }
+  }
+});
+
 test("dossier tracking accepts only genuine dates and known stages", () => {
   assert.deepEqual(readDossierDetails({ client: "Example", dueDate: "2028-02-29", stage: "review" }), { client: "Example", dueDate: "2028-02-29", stage: "review" });
   assert.equal(readDossierDetails({ dueDate: "2027-02-29", stage: "approved" }), undefined);

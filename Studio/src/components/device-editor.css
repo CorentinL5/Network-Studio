@@ -1,132 +1,189 @@
-/* Equipment editor. Keep all styles inside the dialog editor. */
+/* Device configuration inspector */
+.studio-dialog:has(.device-editor) .dialog-content { padding: 0; gap: 0; }
+.studio-dialog:has(.device-editor) .modal-header {
+  top: 0;
+  margin: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.studio-dialog:has(.device-editor) .modal-header h2 {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
 .device-editor {
   display: grid;
-  gap: 14px;
-  color: var(--ink);
+  grid-template-columns: 196px minmax(0, 1fr);
+  align-items: stretch;
   min-width: 0;
-}
-.device-editor .editor-toolbar {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 0 0 14px;
-  border-bottom: 1px solid var(--line);
-}
-.device-editor .editor-toolbar label { min-width: 135px; }
-.device-editor .editor-actions,
-.device-editor .editor-sections {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.device-editor .editor-actions button,
-.device-editor .editor-sections button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  color: var(--ink);
   background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
 }
-.device-editor .editor-actions button:hover,
-.device-editor .editor-sections button:hover,
-.device-editor .editor-actions button.active,
-.device-editor .editor-sections button.active {
-  background: var(--accent-soft);
-  color: var(--ink);
-  border-color: var(--accent);
+.device-editor .editor-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
 }
-.device-editor .editor-sections {
-  padding: 0 0 12px;
-  border-bottom: 1px solid var(--line);
-}
+.device-editor .editor-toolbar label,
 .device-editor .editor-quick-nav {
-  display: grid;
-  gap: 5px;
-  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--subtle);
   font-size: 12px;
   font-weight: 600;
 }
-.device-editor :is(button, input, select, summary, [tabindex="-1"]):focus-visible {
+.device-editor .editor-toolbar select,
+.device-editor .editor-quick-nav select { width: 100%; }
+.device-editor .editor-sections,
+.device-editor .editor-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.device-editor .editor-actions {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.device-editor .editor-sections button,
+.device-editor .editor-actions button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--subtle);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+.device-editor .editor-sections button svg,
+.device-editor .editor-actions button svg { flex: 0 0 auto; }
+.device-editor .editor-sections button:hover,
+.device-editor .editor-actions button:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.device-editor .editor-sections button.active,
+.device-editor .editor-actions button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--line);
+  font-weight: 650;
+}
+.device-editor .editor-main {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 24px;
+}
+.device-editor :is(button, input, select, textarea, summary, [tabindex="-1"]):focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .device-editor [data-technology], .device-editor [data-port-picker] { scroll-margin-block: 16px; }
-.device-editor .inspector-content { padding: 0; gap: 12px; }
+.device-editor .inspector-content { padding: 0; gap: 14px; min-width: 0; }
 .device-editor .inspector-content section,
 .device-editor .editor-fold,
 .device-editor .compatibility-summary,
 .device-editor .settings-card {
+  min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: 7px;
+  background: var(--surface);
   color: var(--ink);
 }
-.device-editor .inspector-content section { padding: 14px; gap: 10px; }
-.device-editor .inspector-content section h3 { margin: 0; font-size: 15px; font-weight: 700; }
-.device-editor .inspector-content section p { color: var(--subtle); font-size: 13px; line-height: 1.5; }
-.device-editor.mode-advanced .inspector-content section { padding: 10px 12px; }
-.device-editor .editor-fold { margin: 0; padding: 10px 12px; }
-.device-editor details summary { color: var(--ink); font-size: 13px; font-weight: 650; cursor: pointer; }
-.device-editor details[open] > *:not(summary) { margin-top: 10px; }
-.device-editor .settings-grid { gap: 12px; }
+.device-editor .inspector-content section { padding: 16px; gap: 12px; }
+.device-editor .inspector-content section h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+.device-editor .inspector-content section p,
+.device-editor .compatibility-summary p {
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.device-editor.mode-advanced .inspector-content section { padding: 12px; }
+.device-editor .editor-fold { margin: 0; padding: 12px 14px; }
+.device-editor details summary {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.device-editor details[open] > *:not(summary) { margin-top: 12px; }
+.device-editor .settings-grid { gap: 12px 16px; }
 .device-editor label { gap: 6px; color: var(--subtle); }
 .device-editor :is(input, select, textarea) {
   min-width: 0;
-  border-color: var(--line);
+  min-height: 36px;
+  border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
   border-radius: 5px;
   font-size: 14px;
-  padding: 8px 10px;
+  padding: 7px 10px;
 }
-.device-editor input[type="checkbox"] { width: auto; }
+.device-editor input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--accent); }
 .device-editor .check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
-.device-editor .compatibility-summary { padding: 14px; margin: 0; overflow-wrap: anywhere; }
+.device-editor .compatibility-summary { padding: 16px; margin: 0; overflow-wrap: anywhere; }
 .device-editor .compatibility-summary > strong { color: var(--ink); font-size: 15px; }
-.device-editor .compatibility-summary p { line-height: 1.5; }
 .device-editor .verification-output {
-  background: var(--surface);
+  background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 12px;
   overflow: auto;
-  font-family: Consolas, "Cascadia Mono", monospace;
-  font-size: 12px;
+  font: 12px/1.55 Consolas, "Cascadia Mono", monospace;
 }
 .device-editor .danger.full { margin-top: 4px; justify-self: start; }
 .device-editor .bulk-port-editor { display: grid; gap: 10px; }
 .device-editor .bulk-port-editor p { margin: 0; font-size: 13px; }
-.device-editor .bulk-port-editor ul { padding-left: 20px; font-size: 12px; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.device-editor .bulk-port-editor ul {
+  padding-left: 20px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+}
 .device-editor .bulk-port-editor li { margin: 6px 0; }
-.device-editor .bulk-port-editor button { min-height: 36px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); font-weight: 600; }
+.device-editor .bulk-port-editor button {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+}
 .device-editor .bulk-port-editor button:not(:disabled):hover { background: var(--accent-soft); }
-.device-editor .bulk-port-editor div > button { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-.device-editor .bulk-port-editor [role="alert"] { color: #b44431; }
+.device-editor .bulk-port-editor div > button {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.device-editor .bulk-port-editor [role="alert"] { color: var(--error-fg); }
 .device-editor .config-added { color: #218557; }
 .device-editor .config-removed { color: #c24a43; }
 [data-theme="dark"] .device-editor .config-added { color: #85d9a8; }
 [data-theme="dark"] .device-editor .config-removed { color: #ff9a94; }
-@media (max-width: 560px) {
-  .device-editor { gap: 12px; }
-  .device-editor .editor-toolbar { align-items: stretch; }
-  .device-editor .editor-toolbar label { width: 100%; }
-  .device-editor .editor-actions, .device-editor .editor-sections { gap: 5px; }
-  .device-editor .editor-actions button, .device-editor .editor-sections button { min-height: 40px; padding: 7px 9px; }
-  .device-editor .settings-grid { grid-template-columns: minmax(0, 1fr); }
-  .device-editor .inspector-content section { padding: 10px; }
-}
-
 .device-save-bar {
   position: sticky;
   bottom: 0;
@@ -135,28 +192,37 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 14px -18px -18px;
-  padding: 10px 18px;
+  padding: 12px 20px;
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
 .device-save-bar span { flex: 1 1 150px; color: var(--subtle); font-size: 12px; }
 .device-save-bar span[role="alert"] { color: var(--error-fg); }
-.device-editor .bulk-port-editor div > button { color: var(--accent-ink); }
-.device-editor .bulk-port-editor [role="alert"] { color: var(--error-fg); }
-.device-editor .verification-output .config-added { color: #85d9a8; }
-.device-editor .verification-output .config-removed { color: #ff9a94; }
-@media (max-width: 560px) {
-  .device-editor .editor-toolbar { gap: 8px; padding-bottom: 8px; }
-  .device-editor .editor-toolbar label { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
-  .device-editor .editor-toolbar label select { max-width: 62%; }
-  .device-editor .editor-actions { width: 100%; }
-  .device-editor .editor-actions button { flex: 1 1 auto; min-height: 36px; }
-  .device-editor .editor-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 8px; }
-  .device-editor .editor-sections button { min-height: 38px; font-size: 12px; justify-content: flex-start; text-align: left; }
-  .device-editor .editor-sections button svg { width: 14px; }
-  .device-editor .editor-quick-nav { max-width: none; }
-  .device-save-bar { bottom: 0; margin: 12px -13px -13px; padding: 8px 13px max(8px,env(safe-area-inset-bottom)); gap: 6px; }
+.device-editor .editor-section-picker { display: none; }
+@media (max-width: 700px) {
+  .studio-dialog:has(.device-editor) .modal-header { padding: 12px 14px; }
+  .device-editor { display: block; }
+  .device-editor .editor-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    gap: 8px;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .device-editor .editor-toolbar label,
+  .device-editor .editor-section-picker { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .device-editor .editor-toolbar select,
+  .device-editor .editor-section-picker select { width: 100%; max-width: 100%; }
+  .device-editor .editor-sections { display: none; }
+  .device-editor .editor-quick-nav { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+  .device-editor .editor-quick-nav select { width: auto; max-width: 65%; }
+  .device-editor .editor-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 2px; padding-top: 5px; }
+  .device-editor .editor-actions button { width: auto; flex: 1 1 auto; min-height: 36px; padding: 5px 7px; justify-content: center; font-size: 12px; white-space: nowrap; }
+  .device-editor .editor-main { padding: 12px; gap: 12px; }
+  .device-editor .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .device-editor .inspector-content section { padding: 12px; }
+  .device-save-bar { padding: 8px 12px max(8px, env(safe-area-inset-bottom)); gap: 6px; }
   .device-save-bar span { flex-basis: 100%; }
-  .device-save-bar button { flex: 1 1 auto; min-height: 40px; }
+  .device-save-bar button { min-height: 40px; }
 }
