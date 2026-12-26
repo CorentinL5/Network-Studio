@@ -93,6 +93,17 @@ export function validateRouteDistance(distance?: number) {
 }
 
 export function ensureAdvancedSupport(device: Device) {
+  // Client guides describe host addressing only. Reject network-device settings
+  // that the guide cannot express instead of silently omitting them.
+  if (device.kind === "pc" && (
+    device.management || device.vlans.length || device.ssids?.length ||
+    device.services || device.firewall || device.bgp || device.vrrp?.length ||
+    device.routes?.length || device.ipv6Routes?.length || device.dhcpPools?.length ||
+    device.ospf || device.acls?.length || device.nat || device.stp || device.bundles?.length ||
+    device.ports.some(port => port.subinterfaces?.length || port.ospfArea !== undefined ||
+      port.aclIn || port.natRole || port.portfast || port.dhcpRelay || port.vrf ||
+      port.ipv6Advertisement || port.nativeVlan !== undefined)
+  )) throw new Error(`${device.hostname} : paramètres réseau non pris en charge par le guide de poste.`);
   if ((device.ports.some(port => port.vrf || port.ipv6Advertisement) || device.routes?.some(route => route.vrf)) && !(device.vendor === "cisco" && device.kind === "router")) throw new Error("VRF et annonces IPv6 : profil Cisco routeur requis.");
   if (device.firewall?.sdwan && !(device.vendor === "fortinet" && device.kind === "firewall")) throw new Error("SD-WAN : profil FortiGate requis.");
   if (device.kind !== "pc" && device.ports.some(port => port.ipv6Gateway)) throw new Error("Passerelle IPv6 : prise en charge sur poste client uniquement.");

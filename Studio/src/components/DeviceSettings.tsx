@@ -149,7 +149,7 @@ export function DeviceSettings({
   section?: DeviceSection;
   initialPort?: string;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [portName, setPortName] = useState(() => initialPort ?? device.ports[0]?.name ?? "");
   const portIndex = Math.max(0, device.ports.findIndex(item => item.name === portName));
   const [assignmentError, setAssignmentError] = useState("");
@@ -196,7 +196,9 @@ export function DeviceSettings({
       });
       setAssignmentError("");
     } catch (e) {
-      setAssignmentError((e as Error).message);
+      const message = (e as Error).message;
+      setAssignmentError(language === "en" && message === "Le sous-réseau ne dispose plus d’adresse libre."
+        ? "The subnet has no free address." : message);
     }
   }
   return (
@@ -517,7 +519,7 @@ export function DeviceSettings({
               )}
               {plan.length > 0 && !port.dhcp && (
                 <label>
-                  Attribuer depuis le plan
+                  {language === "en" ? "Assign from plan" : "Attribuer depuis le plan"}
                   <select
                     value=""
                     onChange={(e) => {
@@ -525,7 +527,7 @@ export function DeviceSettings({
                         assignSubnet(plan[Number(e.target.value) - 1]);
                     }}
                   >
-                    <option value="">Sélectionner un sous-réseau</option>
+                    <option value="">{language === "en" ? "Select a subnet" : "Sélectionner un sous-réseau"}</option>
                     {plan.map((subnet, index) => (
                       <option key={subnet.network} value={index + 1}>
                         {subnet.name} · {subnet.network}/{subnet.prefix}
@@ -862,7 +864,7 @@ export function DeviceSettings({
                     }
                   }}
                 >
-                  <option value="">Sélectionner un sous-réseau</option>
+                  <option value="">{language === "en" ? "Select a subnet" : "Sélectionner un sous-réseau"}</option>
                   {plan.map((subnet, index) => (
                     <option key={subnet.network} value={index + 1}>
                       {subnet.name} · {subnet.network}/{subnet.prefix}

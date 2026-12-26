@@ -1,4 +1,4 @@
-# Network Studio 0.8.0
+# Network Studio 0.8.1
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -106,6 +106,13 @@ Aucune connexion directe aux appareils n’est effectuée. Les configurations pe
 - Exercices VLAN/connectivité, DHCP et filtrage DMZ avec projets distincts, objectifs, contrôles logiques automatiques et corrections.
 - Personnalisation des dossiers PDF/ZIP par client, référence, technicien et notes. Les données déclarées sont enregistrées dans le projet et liées à sa révision.
 - Inventaires CSV d’équipements, ports, adresses, VLAN, liens, sites, sous-réseaux, baies et accessoires. Téléchargement par fichier ou ZIP et inclusion dans le dossier technique.
+
+### V0.8.1 — Fiabilité des parcours existants
+
+- Schéma : contrôle commun des ports libres et existants pour le glisser-déposer et la fenêtre de liaison.
+- Édition : noms d’équipement valides et uniques, messages FR/EN, sélecteur multisite et préréglages de commutateur adaptés aux petits écrans et au thème sombre.
+- Génération : signalement des réglages non pris en charge dans les guides clients et sur les profils Cisco concernés, avant la création des scripts.
+- Sauvegarde : détection des modifications locales provenant d’une autre session, préservation de la sauvegarde plus récente et message de récupération. Réévaluation de la session cloud lors de sa réouverture.
 
 ### V0.8.0 — Consolidation
 

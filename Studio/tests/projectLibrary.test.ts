@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createProjectStore, addProject, exportProject, importProject, loadProjectStore, serializeProjectStore, type Project } from "../src/network/projects.ts";
+import { writeProjectStore, ProjectStorageConflictError, createProjectStore, addProject, exportProject, importProject, loadProjectStore, serializeProjectStore, type Project } from "../src/network/projects.ts";
 import { assignFolder, moveProject, purgeProject, removeProjectVersion, restoreProjectVersion, saveProjectVersion } from "../src/network/projectLibrary.ts";
 import { buildTemplate, defaultsFor } from "../src/network/templates.ts";
 
@@ -62,4 +62,17 @@ test("version imports and archived exports retain only supported project fields"
   assert.ok(!exportProject(imported).includes("not-a-project-field"));
   const archived = moveProject({ ...store, projects: [imported] }, "a", "projects", "archived", blank);
   assert.ok(!serializeProjectStore(archived).includes("not-a-project-field"));
+});
+
+
+test("a stale session cannot overwrite a newer local save", () => {
+  let value: string | null = null;
+  const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; } };
+  const store = createProjectStore(original, "Office", "a");
+  const first = writeProjectStore(storage, "test", null, store);
+  const newer = addProject(store, blank);
+  const latest = writeProjectStore(storage, "test", first, newer);
+  assert.throws(() => writeProjectStore(storage, "test", first, store), ProjectStorageConflictError);
+  assert.equal(value, latest);
+  assert.equal(writeProjectStore(storage, "test", first, newer), latest);
 });

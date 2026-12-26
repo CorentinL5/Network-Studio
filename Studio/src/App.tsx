@@ -43,7 +43,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import "./App.css";
 import "./components/DeviceNode.css";
-import { duplicateCanvasSelection, removeCanvasSelection, alignCanvasSelection, distributeCanvasSelection, snapCanvasPosition } from "./network/canvasOperations";
+import { canConnectPorts, duplicateCanvasSelection, removeCanvasSelection, alignCanvasSelection, distributeCanvasSelection, snapCanvasPosition } from "./network/canvasOperations";
 import {
   allocateSubnets,
   type Configuration,
@@ -80,7 +80,8 @@ import {
   createHistory,
   loadProjectStore,
   isReadableProjectStore,
-  serializeProjectStore,
+  writeProjectStore,
+  ProjectStorageConflictError,
   exportProject,
   importProject,
   layoutTopology,
@@ -192,7 +193,7 @@ function example(): Topology {
     ],
   };
 }
-function initialStore(): { store: ProjectStore; unreadable: string | null } {
+function initialStore(): { store: ProjectStore; unreadable: string | null; raw: string | null } {
   const fallback = matchMedia("(max-width: 700px)").matches ? layoutTopology(example(), "vertical") : example();
   try {
     const raw = localStorage.getItem(storeKey);
@@ -200,9 +201,10 @@ function initialStore(): { store: ProjectStore; unreadable: string | null } {
     return {
       store: loadProjectStore(raw, legacy, fallback),
       unreadable: raw !== null && !isReadableProjectStore(raw) ? raw : null,
+      raw,
     };
   } catch {
-    return { store: loadProjectStore(null, null, fallback), unreadable: null };
+    return { store: loadProjectStore(null, null, fallback), unreadable: null, raw: null };
   }
 }
 
@@ -293,6 +295,8 @@ function ensureVendors(project: Project) {
 function App() {
   const { t, language } = useLanguage();
   const [initial] = useState(initialStore);
+  const lastSaved = useRef(initial.raw);
+  const [storageConflict, setStorageConflict] = useState(false);
   const [store, setStore] = useState<ProjectStore>(initial.store),
     [error, setError] = useState(""),
     [storageError, setStorageError] = useState(initial.unreadable !== null);
@@ -345,19 +349,34 @@ function App() {
   useEffect(() => {
     if (initial.unreadable !== null) return;
     let failed = false;
+    let conflict = false;
     try {
-      localStorage.setItem(storeKey, serializeProjectStore(store));
-    } catch {
+      lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, store);
+    } catch (error) {
+      conflict = error instanceof ProjectStorageConflictError;
       failed = true;
     }
     let active = true;
     queueMicrotask(() => {
-      if (active) setStorageError(failed);
+      if (active) {
+        setStorageError(failed);
+        if (!failed || conflict) setStorageConflict(conflict);
+      }
     });
     return () => {
       active = false;
     };
   }, [store, initial.unreadable]);
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || (event.key !== storeKey && event.key !== null)) return;
+      try {
+        if (localStorage.getItem(storeKey) !== lastSaved.current) { setStorageConflict(true); setStorageError(true); }
+      } catch { setStorageError(true); }
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
   function updateProject(id: string, patch: Partial<Project>) {
     setStore((current) => ({
       ...current,
@@ -382,11 +401,17 @@ function App() {
     const next = update(store);
     try {
       if (initial.unreadable !== null) throw new Error("Unreadable local store preserved");
-      localStorage.setItem(storeKey, serializeProjectStore(next));
+      lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, next);
       setStore(next);
+      setStorageConflict(false);
       setLibraryError("");
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof ProjectStorageConflictError) {
+        setStorageConflict(true); setStorageError(true);
+        setLibraryError(language === "fr" ? "Une autre session a modifié les projets. Exportez votre travail avant de recharger." : "Another session changed the projects. Export your work before reloading.");
+        return false;
+      }
       setLibraryError(language === "fr" ? "Stockage local insuffisant ou indisponible. Exportez vos projets avant de libérer de l’espace." : "Local storage is full or unavailable. Export your projects before freeing space.");
       return false;
     }
@@ -475,6 +500,7 @@ function App() {
           />
       </header>
       {initial.unreadable !== null && <div className="storage-recovery" role="alert"><span>{language === "fr" ? "La sauvegarde locale est illisible. La copie d’origine est conservée ; les modifications de cette session doivent être exportées." : "The local save is unreadable. The original copy is preserved; export changes from this session."}</span><button className="secondary" onClick={() => download("network-studio-recovery.json", initial.unreadable!)}>{language === "fr" ? "Exporter la sauvegarde" : "Export saved data"}</button></div>}
+      {storageConflict && initial.unreadable === null && <div className="storage-recovery" role="alert"><span>{language === "fr" ? "Les données locales ont changé dans un autre onglet. Exportez votre travail en cours avant de recharger. La sauvegarde récente est conservée." : "Local data changed in another tab. Export your current work before reloading. The newer save is preserved."}</span></div>}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -826,17 +852,7 @@ function Workspace({
     }
   }
   function validConnection(c: Connection | Edge) {
-    if (c.source === c.target || !c.sourceHandle || !c.targetHandle)
-      return false;
-    const occupied = (id: string, port: string) =>
-      ref.current.edges.some(
-        (e) =>
-          (e.source === id && e.sourceHandle === port) ||
-          (e.target === id && e.targetHandle === port),
-      );
-    return (
-      !occupied(c.source, c.sourceHandle) && !occupied(c.target, c.targetHandle)
-    );
+    return canConnectPorts(ref.current, c);
   }
   function connect(c: Connection) {
     if (!validConnection(c)) return;

@@ -1,3 +1,4 @@
+import { canConnectPorts, freeConnectionPorts } from "../network/canvasOperations";
 import { useState } from "react";
 import type { Connection, Edge } from "@xyflow/react";
 import type { NetworkNode } from "../network/projects";
@@ -10,21 +11,15 @@ export function ConnectionPicker({ nodes, edges, onConnect, initialSource }: {
   onConnect: (connection: Connection) => void;
 }) {
   const { t } = useLanguage();
-  const [source, setSource] = useState(initialSource ?? "");
+  const [source, setSource] = useState(() => initialSource && freeConnectionPorts({ nodes, edges }, initialSource).length ? initialSource : "");
   const [sourceHandle, setSourceHandle] = useState("");
   const [target, setTarget] = useState("");
   const [targetHandle, setTargetHandle] = useState("");
   function freePorts(id: string) {
-    return nodes.find(node => node.id === id)?.data.ports.filter(port =>
-      !edges.some(edge =>
-        (edge.source === id && edge.sourceHandle === port.name) ||
-        (edge.target === id && edge.targetHandle === port.name)
-      )
-    ) ?? [];
+    return freeConnectionPorts({ nodes, edges }, id);
   }
   const sources = nodes.filter(node => freePorts(node.id).length > 0);
-  const ready = source !== target && freePorts(source).some(port => port.name === sourceHandle) &&
-    freePorts(target).some(port => port.name === targetHandle);
+  const ready = canConnectPorts({ nodes, edges }, { source, sourceHandle, target, targetHandle });
   return <div className="connection-picker">
     <p>{t("Choisissez les deux équipements et un port libre sur chacun.")}</p>
     <label>{t("Équipement A")}

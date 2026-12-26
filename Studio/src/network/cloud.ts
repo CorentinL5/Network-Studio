@@ -112,7 +112,7 @@ export function initializeCloud(): Promise<CloudSession> {
     return Promise.resolve({ signedIn: false, callback: false });
   }
   if (!sessionInitialization) {
-    sessionInitialization = (async () => {
+    const pending = (async () => {
       const url = new URL(window.location.href);
       const callback =
         url.searchParams.has("state") &&
@@ -150,6 +150,9 @@ export function initializeCloud(): Promise<CloudSession> {
         }
       }
     })();
+    sessionInitialization = pending;
+    const clear = () => { if (sessionInitialization === pending) sessionInitialization = undefined; };
+    void pending.then(clear, clear);
   }
   return sessionInitialization;
 }

@@ -86,6 +86,12 @@ Gel des fonctionnalités. Les priorités suivantes concernent les parcours exist
 - Réduire les duplications visuelles et techniques. Vérifier les thèmes, les performances et les parcours de récupération.
 - Mesurer la productivité sur les scénarios existants. Poursuivre la préproduction et la validation commerciale uniquement après les essais nécessaires.
 
+## V0.8.1 — Consolidation continue
+
+Périmètre gelé. Les contrôles portent sur le schéma, la configuration, les formulaires, la sauvegarde et la reprise de session. Les régressions reproduites sont couvertes par des tests ciblés. Vérifier les parcours existants sur PC, mobile et dans les deux thèmes à chaque livraison.
+
+Les priorités de validation restent les configurations sur matériel et firmware identifiés, les performances du chargement initial, les traductions restantes, les projets multisites et la préproduction. Les tests logiciels ne constituent pas une qualification matérielle ou un audit indépendant de sécurité.
+
 ## Sécurité
 
 Pas de connexion directe aux équipements. Les scripts sont des propositions contrôlées par profil et version. Une mise à jour réelle requiert une configuration observée, une sauvegarde et un accès de récupération; aucun mot de passe n'est sauvegardé dans les modèles. Les commandes de retour arrière doivent correspondre à un état connu.

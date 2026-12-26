@@ -18,6 +18,11 @@ export function DeviceEditorDialog({ topology, id, initialPort, close, save }: {
   const node = draft.nodes.find(item => item.id === id);
   if (!node) return null;
   const dirty = JSON.stringify(draft) !== JSON.stringify(snapshotTopology(topology));
+  const validName = /^[a-zA-Z][a-zA-Z0-9-]{0,62}$/.test(node.data.hostname);
+  const duplicateName = draft.nodes.some(item => item.id !== id && item.data.hostname.toLowerCase() === node.data.hostname.toLowerCase());
+  const nameError = !validName
+    ? t("Le nom doit commencer par une lettre et contenir au maximum 63 lettres, chiffres ou tirets.", "The name must start with a letter and contain up to 63 letters, digits or hyphens.")
+    : duplicateName ? t("Ce nom est déjà utilisé par un autre équipement.", "Another device already uses this name.") : "";
   function requestClose() { if (dirty) setConfirm("discard"); else close(); }
   return <Modal title={`${t("Configurer", "Configure")} ${node.data.hostname}`} close={requestClose} wide>
     <DeviceEditor key={id} device={node.data} originalDevice={topology.nodes.find(item => item.id === id)?.data} initialPort={initialPort} sites={sitesOf(draft)} siteId={siteFor(draft, node.data).id}
@@ -29,7 +34,7 @@ export function DeviceEditorDialog({ topology, id, initialPort, close, save }: {
       onMedia={(port, media) => setDraft(setDeclaredPortMedia(draft, id, port, media))}
       onRemove={() => setConfirm("delete")}/>
     <div className="device-save-bar">
-      {confirm ? <><span role="alert">{confirm === "delete" ? t("Supprimer cet équipement et ses liaisons ?", "Delete this device and its links?") : t("Abandonner les modifications ?", "Discard changes?")}</span><button className="secondary" onClick={() => setConfirm(null)}>{t("Continuer l’édition", "Keep editing")}</button><button className="danger" onClick={() => { if (confirm === "delete") save(removeCanvasSelection(topology, [id])); close(); }}>{t("Confirmer", "Confirm")}</button></> : <><span role="status">{dirty ? t("Modifications non enregistrées", "Unsaved changes") : t("Configuration enregistrée", "Saved configuration")}</span><button className="secondary" onClick={requestClose}>{t("Annuler", "Cancel")}</button><button className="primary" disabled={!dirty} onClick={() => { save(draft); close(); }}>{t("Enregistrer", "Save")}</button></>}
+      {confirm ? <><span role="alert">{confirm === "delete" ? t("Supprimer cet équipement et ses liaisons ?", "Delete this device and its links?") : t("Abandonner les modifications ?", "Discard changes?")}</span><button className="secondary" onClick={() => setConfirm(null)}>{t("Continuer l’édition", "Keep editing")}</button><button className="danger" onClick={() => { if (confirm === "delete") save(removeCanvasSelection(topology, [id])); close(); }}>{t("Confirmer", "Confirm")}</button></> : <><span role={nameError ? "alert" : "status"}>{nameError || (dirty ? t("Modifications non enregistrées", "Unsaved changes") : t("Configuration enregistrée", "Saved configuration"))}</span><button className="secondary" onClick={requestClose}>{t("Annuler", "Cancel")}</button><button className="primary" disabled={!dirty || !!nameError} onClick={() => { save(draft); close(); }}>{t("Enregistrer", "Save")}</button></>}
     </div>
   </Modal>;
 }

@@ -206,6 +206,9 @@ function routerLines(device: Device, p: Port) {
 }
 function generate(device: Device) {
   ensureAdvancedSupport(device);
+  if (device.management || device.ssids?.length ||
+      (device.kind === "router" && (device.vlans.length || device.stp)))
+    throw new Error("Gestion dédiée, Wi-Fi ou VLAN/STP de commutateur non pris en charge par ce profil Cisco.");
   if (device.ports.some(port => port.ipv6Advertisement) && device.kind !== "router")
     throw new Error("Annonces IPv6 : utilisez un routeur Cisco.");
   const vrfs = [...new Set(device.ports.flatMap(port => port.vrf ? [port.vrf] : []))];

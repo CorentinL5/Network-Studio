@@ -85,12 +85,25 @@ export function ProjectWizard({
 }: {
   create: (project: Project) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const englishErrors: Record<string, string> = {
+    "Le modèle réserve le quatrième port au réseau spécialisé. Désactivez la DMZ dédiée.": "The template reserves the fourth port for the specialized network. Disable the dedicated DMZ.",
+    "Choisissez entre 1 et 5 sites.": "Choose between 1 and 5 sites.",
+    "Saisissez une adresse réseau privée alignée sur /16, par exemple 10.1.0.0.": "Enter a private /16 network address, for example 10.1.0.0.",
+    "Les réseaux des sites doivent rester dans une plage IPv4 privée.": "Site networks must remain in a private IPv4 range.",
+    "Choisissez entre 1 et 200 utilisateurs par site.": "Choose between 1 and 200 users per site.",
+    "Utilisez des noms de site distincts de 60 caractères maximum.": "Use unique site names of up to 60 characters.",
+  };
+  function showError(error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    setError(language === "en" ? englishErrors[message] ?? t(message) : message);
+  }
   const [step, setStep] = useState(0),
     [choice, setChoice] = useState(defaultsFor("office")),
     [error, setError] = useState("");
   function choose(scenario: Scenario) {
     setChoice(defaultsFor(scenario));
+    setError("");
     setStep(1);
   }
   function preview() {
@@ -101,7 +114,7 @@ export function ProjectWizard({
       setError("");
       setStep(2);
     } catch (e) {
-      setError((e as Error).message);
+      showError(e);
     }
   }
   function finish() {
@@ -113,7 +126,7 @@ export function ProjectWizard({
         topology: buildTemplate(choice),
       });
     } catch (e) {
-      setError((e as Error).message);
+      showError(e);
     }
   }
   const previewTopology = step === 2 ? buildTemplate(choice) : null;
@@ -157,16 +170,15 @@ export function ProjectWizard({
           {isMultiSite(choice.scenario) && (
             <label>
               {t("Nombre de sites (siège compris)")}
-              <input
-                type="number"
-                min={2}
-                max={5}
+              <select
                 value={choice.siteCount}
                 onChange={(e) => {
                   const n = Number(e.target.value);
                   if (n >= 2 && n <= 5) setChoice({ ...choice, siteCount: n });
                 }}
-              />
+              >
+                {[2, 3, 4, 5].map(count => <option key={count} value={count}>{count}</option>)}
+              </select>
             </label>
           )}
           <fieldset className="wizard-addressing">

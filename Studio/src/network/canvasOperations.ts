@@ -1,6 +1,25 @@
 import { prunePhysical } from "./physical.ts";
 import type { Topology } from "./projects.ts";
 
+type ConnectionTopology = Pick<Topology, "nodes" | "edges">;
+
+export function freeConnectionPorts(topology: ConnectionTopology, id: string) {
+  return topology.nodes.find(node => node.id === id)?.data.ports.filter(port =>
+    !topology.edges.some(edge =>
+      (edge.source === id && edge.sourceHandle === port.name) ||
+      (edge.target === id && edge.targetHandle === port.name)
+    )
+  ) ?? [];
+}
+
+export function canConnectPorts(topology: ConnectionTopology, connection: {
+  source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null;
+}): boolean {
+  return connection.source !== connection.target &&
+    freeConnectionPorts(topology, connection.source).some(port => port.name === connection.sourceHandle) &&
+    freeConnectionPorts(topology, connection.target).some(port => port.name === connection.targetHandle);
+}
+
 type Point = { x: number; y: number };
 
 export function snapCanvasPosition(position: Point, grid = 20): Point {

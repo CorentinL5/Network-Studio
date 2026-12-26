@@ -1,0 +1,26 @@
+.quick-switch .quick-preset {
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: 6px;
+}
+.quick-switch details { border-color: var(--line); background: var(--panel); border-radius: 6px; }
+.quick-switch .quick-row-label { color: var(--subtle); }
+.quick-switch .quick-row > label { min-width: 0; }
+.quick-switch .quick-row > label > span { display: none; }
+.quick-switch .quick-row :is(input, select) { width: 100%; min-width: 0; }
+.quick-switch .quick-row > .icon-button { min-width: 32px; }
+.quick-switch .quick-switch-form > button { justify-self: start; }
+@media (max-width: 700px) {
+  .quick-switch .quick-row-label { display: none; }
+  .quick-switch .quick-row,
+  .quick-switch .quick-row.quick-ports {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .quick-switch .quick-row > label > span { display: block; font-size: 12px; }
+  .quick-switch .quick-row > .icon-button { justify-self: end; }
+}

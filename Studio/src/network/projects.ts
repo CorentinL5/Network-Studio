@@ -1028,6 +1028,20 @@ export function serializeProjectStore(store: ProjectStore): string {
   return serialized;
 }
 
+export class ProjectStorageConflictError extends Error {
+  constructor() { super("Local project storage changed in another session."); }
+}
+
+/** Never overwrite a save that changed after this session loaded it. */
+export function writeProjectStore(storage: Pick<Storage, "getItem" | "setItem">, key: string, previous: string | null, store: ProjectStore): string {
+  const serialized = serializeProjectStore(store);
+  const current = storage.getItem(key);
+  if (current === serialized) return serialized;
+  if (current !== previous) throw new ProjectStorageConflictError();
+  storage.setItem(key, serialized);
+  return serialized;
+}
+
 export function exportProject(project: Project): string {
   const value = { version: 3, project: storedProject(project) };
   const pretty = JSON.stringify(value, null, 2);

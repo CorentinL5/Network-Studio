@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alignCanvasSelection, distributeCanvasSelection, duplicateCanvasSelection, removeCanvasSelection, snapCanvasPosition } from "../src/network/canvasOperations.ts";
+import { canConnectPorts, alignCanvasSelection, distributeCanvasSelection, duplicateCanvasSelection, removeCanvasSelection, snapCanvasPosition } from "../src/network/canvasOperations.ts";
 import { emptyPhysical } from "../src/network/physical.ts";
 import type { Topology } from "../src/network/projects.ts";
 import { vendors } from "../src/vendors/index.ts";
@@ -77,4 +77,17 @@ test("alignment, distribution and snapping preserve other coordinates and input"
   assert.deepEqual(snapCanvasPosition({ x: 31, y: -11 }), { x: 40, y: -20 });
   assert.throws(() => snapCanvasPosition({ x: 1, y: 2 }, 0));
   assert.throws(() => duplicateCanvasSelection(original, ["n0"], () => "n0"));
+});
+
+
+test("connections require two existing free ports on distinct devices", () => {
+  const topology = fixture();
+  const sourceHandle = topology.nodes[0].data.ports[2].name;
+  const targetHandle = topology.nodes[3].data.ports[2].name;
+  const connection = { source: "n0", target: "n3", sourceHandle, targetHandle };
+  assert.equal(canConnectPorts(topology, connection), true);
+  assert.equal(canConnectPorts(topology, { ...connection, source: "missing" }), false);
+  assert.equal(canConnectPorts(topology, { ...connection, sourceHandle: "missing" }), false);
+  assert.equal(canConnectPorts(topology, { ...connection, sourceHandle: topology.edges[0].sourceHandle }), false);
+  assert.equal(canConnectPorts(topology, { ...connection, target: "n0" }), false);
 });
