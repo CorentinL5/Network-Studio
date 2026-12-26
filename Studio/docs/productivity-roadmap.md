@@ -92,6 +92,21 @@ Périmètre gelé. Les contrôles portent sur le schéma, la configuration, les 
 
 Les priorités de validation restent les configurations sur matériel et firmware identifiés, les performances du chargement initial, les traductions restantes, les projets multisites et la préproduction. Les tests logiciels ne constituent pas une qualification matérielle ou un audit indépendant de sécurité.
 
+## V0.8.2 — Consolidation du scénario multisite
+
+Le scénario de référence est un interréseau avec sites centraux et agences, deux WAN, routeurs et commutateurs, FortiGate périmétriques, réseaux locaux segmentés, DMZ et services d'infrastructure. Le contrôle automatisé couvre un siège et deux agences, deux accès WAN, la perte d'une liaison, les sélecteurs VPN réciproques et l'aller-retour du fichier de projet.
+
+| Besoin | Couverture actuelle |
+|---|---|
+| Plusieurs sites, deux WAN physiques et VLAN | Modélisation, adressage, scripts selon profil, contrôles de cohérence |
+| FortiGate et serveur DMZ par site | Politiques, VIP et configuration réseau ; publication à configurer explicitement |
+| VPN intersite et Active Directory | Candidats IPsec et scripts serveur ; déploiement, jointure de domaine, réplication AD et négociation IKE à qualifier ; le modèle Windows actuel prépare des forêts distinctes |
+| SD-WAN | Déclaration et candidat FortiOS, contrôles de passerelles et redondance locale ; qualité de lien réelle à qualifier |
+| Durcissement, CVE et documentation | Contrôles et fonctions couvertes par profil, recherche CVE et dossiers de mise en service |
+| Supervision et sécurité avancée | SNMP/syslog et surveillance existante ; IPS, inspection TLS, ZTNA/FSSO, HA, QoS, NetFlow, port mirroring, DHCP snooping, DAI et IPSG restent incomplets ou hors du modèle généré |
+
+Le périmètre fonctionnel reste gelé pour cette livraison. Les tests de préproduction et de matériel conservent leur priorité.
+
 ## Sécurité
 
 Pas de connexion directe aux équipements. Les scripts sont des propositions contrôlées par profil et version. Une mise à jour réelle requiert une configuration observée, une sauvegarde et un accès de récupération; aucun mot de passe n'est sauvegardé dans les modèles. Les commandes de retour arrière doivent correspondre à un état connu.

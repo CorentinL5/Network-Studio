@@ -1,4 +1,4 @@
-# Network Studio 0.8.1
+# Network Studio 0.8.2
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -106,6 +106,14 @@ Aucune connexion directe aux appareils n’est effectuée. Les configurations pe
 - Exercices VLAN/connectivité, DHCP et filtrage DMZ avec projets distincts, objectifs, contrôles logiques automatiques et corrections.
 - Personnalisation des dossiers PDF/ZIP par client, référence, technicien et notes. Les données déclarées sont enregistrées dans le projet et liées à sa révision.
 - Inventaires CSV d’équipements, ports, adresses, VLAN, liens, sites, sous-réseaux, baies et accessoires. Téléchargement par fichier ou ZIP et inclusion dans le dossier technique.
+
+### V0.8.2 — Performance et consolidation multisite
+
+- Chargement à la demande de dix outils secondaires. Réutilisation des diagnostics et des données de présentation du graphe tant que la configuration enregistrée ne change pas. Indexation des équipements et ports occupés.
+- Vue des sites : assistant dimensionné selon la plage WAN de documentation (/30, jusqu’à 63 sites ; 9 sites testés avec export/import), filtre de sélection cohérent, plan initial sur plusieurs colonnes, copie placée à distance des équipements existants, gestion des sites en lignes et libellés FR/EN.
+- Duplication : les interfaces WAN et leurs adresses, les routes dépendantes, les VPN, le SD-WAN et les VIP WAN associés sont retirés de la copie avec avertissements. La configuration source est préservée.
+- Supervision : validation stricte des identifiants d'agents et des sujets OIDC dans le registre.
+- Régression multisite : trois LAN (siège et deux agences), deux réseaux WAN distincts sur routeurs et commutateurs Cisco, FortiGate, DMZ, Windows AD, perte d'une liaison et export/import du projet. Les tests de cohérence IPsec ne prouvent pas la négociation du tunnel.
 
 ### V0.8.1 — Fiabilité des parcours existants
 

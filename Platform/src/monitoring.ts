@@ -62,6 +62,7 @@ export function readAgentRegistry(source: string): Map<string, AgentIdentity> {
       typeof entry.subject !== "string" ||
       !entry.subject ||
       entry.subject.length > 255 ||
+      /[\u0000-\u001f\u007f]/.test(entry.subject) ||
       typeof entry.projectId !== "string" ||
       !uuid.test(entry.projectId) ||
       typeof entry.agentId !== "string" ||
@@ -78,7 +79,7 @@ export function readAgentRegistry(source: string): Map<string, AgentIdentity> {
     const fingerprint = entry.fingerprint.toLowerCase(),
       identity = JSON.stringify([
         entry.subject,
-        entry.projectId,
+        entry.projectId.toLowerCase(),
         entry.agentId,
       ]);
     const count = (counts.get(entry.subject) ?? 0) + 1;
@@ -88,7 +89,7 @@ export function readAgentRegistry(source: string): Map<string, AgentIdentity> {
     identities.add(identity);
     result.set(fingerprint, {
       subject: entry.subject,
-      projectId: entry.projectId,
+      projectId: entry.projectId.toLowerCase(),
       agentId: entry.agentId,
       targets: entry.targets,
     });

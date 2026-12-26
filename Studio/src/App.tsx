@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, lazy, Suspense, Component, type ReactNode, type DragEvent } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, lazy, Suspense, Component, type ReactNode, type DragEvent } from "react";
 import { version } from "../package.json";
 import {
   addEdge,
@@ -58,10 +58,7 @@ import {
   simulateLinkFailure,
   type SimulationResult,
 } from "./network/simulation";
-import { IpamInventoryPanel } from "./IpamInventory";
-import { PhysicalRackPanel } from "./components/PhysicalRackPanel";
 import { prunePhysical } from "./network/physical";
-import { MonitorPanel } from "./components/MonitorPanel";
 import { escapeCsvCell } from "./network/ipam";
 import { loadLabEvidence } from "./network/labEvidence";
 import { DeploymentPreparation } from "./components/DeploymentPreparation";
@@ -93,22 +90,25 @@ import {
 import { ProjectLibrary } from "./components/ProjectLibrary";
 import { moveProject } from "./network/projectLibrary";
 import { Modal } from "./components/Modal";
-import { SiteManager } from "./components/SiteManager";
 import { ProjectWizard } from "./components/ProjectWizard";
-import { TechnologyGuide } from "./components/TechnologyGuide";
 import { auditTopology, sitesOf, siteFor } from "./network/audit";
 import { vendors } from "./vendors";
 import { LanguageSelector, useLanguage } from "./i18n/Language";
-import { FlowPolicyPanel } from "./components/FlowPolicyPanel";
-import { AcceptancePanel } from "./components/AcceptancePanel";
-import { Ipv6Planner } from "./components/Ipv6Planner";
-import { MaterialBudget } from "./components/MaterialBudget";
 import { ConnectionPicker } from "./components/ConnectionPicker";
-import { InventoryExport } from "./components/InventoryExport";
 import { QuickSwitch } from "./components/QuickSwitch";
 import { StageActions, CommandPalette, ProjectMenuActions } from "./components/WorkspaceActions";
 import { stages, isProjectAction, type Stage, type ActionId, type ProjectActionId, type Availability } from "./network/workspaceActions";
 
+const IpamInventoryPanel = lazy(() => import("./IpamInventory").then(module => ({ default: module.IpamInventoryPanel })));
+const PhysicalRackPanel = lazy(() => import("./components/PhysicalRackPanel").then(module => ({ default: module.PhysicalRackPanel })));
+const MonitorPanel = lazy(() => import("./components/MonitorPanel").then(module => ({ default: module.MonitorPanel })));
+const SiteManager = lazy(() => import("./components/SiteManager").then(module => ({ default: module.SiteManager })));
+const TechnologyGuide = lazy(() => import("./components/TechnologyGuide").then(module => ({ default: module.TechnologyGuide })));
+const FlowPolicyPanel = lazy(() => import("./components/FlowPolicyPanel").then(module => ({ default: module.FlowPolicyPanel })));
+const AcceptancePanel = lazy(() => import("./components/AcceptancePanel").then(module => ({ default: module.AcceptancePanel })));
+const Ipv6Planner = lazy(() => import("./components/Ipv6Planner").then(module => ({ default: module.Ipv6Planner })));
+const MaterialBudget = lazy(() => import("./components/MaterialBudget").then(module => ({ default: module.MaterialBudget })));
+const InventoryExport = lazy(() => import("./components/InventoryExport").then(module => ({ default: module.InventoryExport })));
 const CloudProjects = lazy(() => import("./components/CloudProjects").then(module => ({ default: module.CloudProjects })));
 const EncryptedBackup = lazy(() => import("./components/EncryptedBackup").then(module => ({ default: module.EncryptedBackup })));
 const ReportDialog = lazy(() => import("./components/ReportDialog").then(module => ({ default: module.ReportDialog })));
@@ -575,7 +575,10 @@ function App() {
         >
           <ProjectWizard
             create={(project) => {
-              setStore((current) => addProject(current, { ...project, topology: layoutTopology(project.topology, mobile ? "vertical" : "horizontal") }));
+              const topology = !mobile && sitesOf(project.topology).length > 1
+                ? project.topology
+                : layoutTopology(project.topology, mobile ? "vertical" : "horizontal");
+              setStore(current => addProject(current, { ...project, topology }));
               setWizard(false);
             }}
           />
@@ -718,14 +721,29 @@ function Workspace({
   useEffect(() => {
     const fit = window.setTimeout(() => void instance.current?.fitView(fitOptions), 100);
     return () => window.clearTimeout(fit);
-  }, [mobile, dockedCatalog, dockedStage]);
-  const selected = topology.nodes.find((n) => n.id === selectedId);
-  const selectedIds = selection.filter(id => topology.nodes.some(node => node.id === id));
+  }, [mobile]);
   const { nodes, edges } = topology;
   const sites = sitesOf(topology);
   const visibleSite = sites.some((site) => site.id === siteFilter)
     ? siteFilter
     : "all";
+  const graphIndex = useMemo(() => {
+    const byId = new Map(history.present.nodes.map(node => [node.id, node]));
+    const siteById = new Map(history.present.nodes.map(node => [node.id, siteFor(history.present, node.data)]));
+    const occupied = new Map<string, string[]>();
+    for (const edge of history.present.edges) {
+      for (const [id, port] of [[edge.source, edge.sourceHandle], [edge.target, edge.targetHandle]] as const) {
+        if (!port) continue;
+        const ports = occupied.get(id) ?? [];
+        ports.push(port);
+        occupied.set(id, ports);
+      }
+    }
+    return { byId, siteById, occupied };
+  }, [history.present]);
+  const visible = useCallback((id: string) => visibleSite === "all" || graphIndex.siteById.get(id)?.id === visibleSite, [visibleSite, graphIndex]);
+  const selected = nodes.find(node => node.id === selectedId && visible(node.id));
+  const selectedIds = useMemo(() => selection.filter(id => graphIndex.byId.has(id) && visible(id)), [selection, graphIndex, visible]);
   function render(next: Topology) {
     ref.current = next;
     setTopology(next);
@@ -762,14 +780,16 @@ function Workspace({
   function onNodesChange(changes: NodeChangeset<NetworkNode>) {
     const current = ref.current,
       nodes = changes.applyTo(current.nodes),
+      alterations = changes.toArray(),
+      removed = alterations.some(change => change.type === "remove"),
       ids = new Set(nodes.map((n) => n.id)),
       next = {
         ...current,
         nodes,
-        edges: current.edges.filter(
+        edges: removed ? current.edges.filter(
           (e) => ids.has(e.source) && ids.has(e.target),
-        ),
-        ...(current.siteLinks
+        ) : current.edges,
+        ...(current.siteLinks && removed
           ? {
               siteLinks: current.siteLinks.filter(
                 (link) => ids.has(link.source) && ids.has(link.target),
@@ -778,9 +798,7 @@ function Workspace({
           : {}),
       };
     if (
-      changes
-        .toArray()
-        .some(
+      alterations.some(
           (c) =>
             c.type === "remove" ||
             c.type === "add" ||
@@ -987,9 +1005,10 @@ function Workspace({
     save({ ...ref.current, plan });
     setDialog(null);
   }
-  function selectDevice(id: string, port?: string) {
-    setSelectedId(id); setSelection([id]); setInitialPort(port); setStageOpen(null); setWorkspacePanel(null); showPanel("device");
-  }
+  const selectDevice = useCallback((id: string, port?: string) => {
+    setSelectedId(id); setSelection([id]); setInitialPort(port); setStageOpen(null); setWorkspacePanel(null);
+    setDialog(null); setPanel("device"); setError("");
+  }, []);
   function duplicateSelected(ids: string[]) {
     const result = duplicateCanvasSelection(ref.current, ids);
     if (!result.nodeIds.length) return;
@@ -1001,43 +1020,29 @@ function Workspace({
     setSiteFilter(siteFor(ref.current, node.data).id); closeSearch(); selectDevice(id);
     setTimeout(() => void instance.current?.fitView({ ...fitOptions, nodes: [{ id }] }), 150);
   }
-  const issues = diagnose(topology),
-    visibleVendors = Object.values(vendors).filter(
-      (v) => vendorFilter === "all" || v.id === vendorFilter,
-    ),
-    endpoints = nodes.filter((n) => !["switch", "ap"].includes(n.data.kind));
-  const auditCount = auditTopology(topology).filter(
-    (item) => item.severity !== "info",
-  ).length;
-  const visible = (id: string) =>
-    visibleSite === "all" ||
-    nodes.some(
-      (n) => n.id === id && siteFor(topology, n.data).id === visibleSite,
-    );
-  const displayedNodes = nodes.map((node) => ({
-    ...node,
-    hidden: !visible(node.id),
-    selected: selectedIds.includes(node.id),
-    data: {
-      onEditPort: (port: string) => selectDevice(node.id, port),
-      occupiedPorts: edges.flatMap(edge => [...(edge.source === node.id ? [edge.sourceHandle] : []), ...(edge.target === node.id ? [edge.targetHandle] : [])]),
-      ...node.data,
-      ...(sites.length > 1
-        ? { siteLabel: siteFor(topology, node.data).name }
-        : {}),
-    },
-  }));
+  const issues = useMemo(() => diagnose(history.present), [history.present]);
+  const auditCount = useMemo(() => auditTopology(history.present, issues).filter(item => item.severity !== "info").length, [history.present, issues]);
+  const visibleVendors = Object.values(vendors).filter(v => vendorFilter === "all" || v.id === vendorFilter);
+  const endpoints = nodes.filter(n => !["switch", "ap"].includes(n.data.kind));
+  const nodePresentation = useMemo(() => new Map(history.present.nodes.map(node => [node.id, {
+    ...node.data,
+    onEditPort: (port: string) => selectDevice(node.id, port),
+    occupiedPorts: graphIndex.occupied.get(node.id) ?? [],
+    ...(sitesOf(history.present).length > 1 ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
+  }])), [history.present, graphIndex, selectDevice]);
+  const displayedNodes = useMemo(() => {
+    const selectedSet = new Set(selectedIds);
+    return nodes.map(node => ({ ...node, hidden: !visible(node.id), selected: selectedSet.has(node.id), data: nodePresentation.get(node.id) ?? node.data }));
+  }, [nodes, visible, selectedIds, nodePresentation]);
   function showPanel(next: typeof panel) {
     setDialog(null);
     setPanel(next);
     setError("");
   }
-  const coloredEdges = edges.map((edge) => {
-    const a = nodes
-        .find((n) => n.id === edge.source)
+  const coloredEdges = useMemo(() => edges.map((edge) => {
+    const a = graphIndex.byId.get(edge.source)
         ?.data.ports.find((p) => p.name === edge.sourceHandle),
-      b = nodes
-        .find((n) => n.id === edge.target)
+      b = graphIndex.byId.get(edge.target)
         ?.data.ports.find((p) => p.name === edge.targetHandle);
     const effective =
       a?.mode === "access" ? a : b?.mode === "access" ? b : undefined;
@@ -1071,19 +1076,20 @@ function Workspace({
         strokeWidth: active ? 4 : 2,
       },
     };
-  });
-  const logicalEdges: Edge[] = (topology.siteLinks ?? []).map((link) => ({
+  }), [edges, graphIndex, visible, simulation]);
+  const logicalEdges: Edge[] = useMemo(() => (history.present.siteLinks ?? []).map((link) => ({
     id: `logical-${link.id}`,
     source: link.source,
     target: link.target,
-    sourceHandle: nodes.find((n) => n.id === link.source)?.data.ports[0]?.name,
-    targetHandle: nodes.find((n) => n.id === link.target)?.data.ports[0]?.name,
-    label: link.transport.toUpperCase() + " · logique",
+    sourceHandle: graphIndex.byId.get(link.source)?.data.ports[0]?.name,
+    targetHandle: graphIndex.byId.get(link.target)?.data.ports[0]?.name,
+    label: link.transport.toUpperCase() + (language === "fr" ? " · logique" : " · logical"),
     hidden: !visible(link.source) || !visible(link.target),
     selectable: false,
     deletable: false,
     style: { stroke: "#7b66b2", strokeDasharray: "8 5", strokeWidth: 3 },
-  }));
+  })), [history.present, graphIndex, visible, language]);
+  const displayedEdges = useMemo(() => [...coloredEdges, ...logicalEdges], [coloredEdges, logicalEdges]);
   const catalog = (
     <aside className={mobile ? "mobile-catalog" : "catalog desktop-catalog"}>
       <div className="panel-heading catalog-heading">
@@ -1188,6 +1194,7 @@ function Workspace({
         onChange={(e) => {
           setSiteFilter(e.target.value);
           setSelectedId(null);
+          setSelection([]);
           setTimeout(
             () => void instance.current?.fitView(fitOptions),
             50,
@@ -1225,20 +1232,21 @@ function Workspace({
       </button>
     </>
   );
+  const visibleDeviceCount = nodes.filter(node => visible(node.id)).length;
   const availability: Availability = {
     ...projectAvailability,
-    connect: { disabled: nodes.length < 2, reason: { fr: "Ajoutez deux équipements.", en: "Add two devices." } },
+    connect: { disabled: visibleDeviceCount < 2, reason: { fr: "Ajoutez deux équipements.", en: "Add two devices." } },
     device: { disabled: !selected, reason: { fr: "Sélectionnez un équipement.", en: "Select a device." } },
     organize: { disabled: nodes.length === 0, reason: { fr: "Ajoutez un équipement.", en: "Add a device." } },
   };
   const verifySummary = useMemo(() => {
     if (stageOpen !== "verify") return undefined;
     try {
-      const checks = prepareDeployment(topology).findings;
+      const checks = prepareDeployment(history.present).findings;
       return { errors: checks.filter(item => item.severity === "error").length,
         warnings: checks.filter(item => item.severity === "warning").length };
     } catch { return undefined; }
-  }, [stageOpen, topology]);
+  }, [stageOpen, history.present]);
   function openTool(id: ActionId) {
     if (availability[id]?.disabled || availability[id]?.hidden) return;
     closeSearch();
@@ -1317,7 +1325,7 @@ function Workspace({
           )}
           <div className="drawing-toolbar" role="toolbar" aria-label={language === "fr" ? "Outils du plan" : "Canvas tools"}>
             <button className="drawing-add" aria-expanded={workspacePanel === "catalog"} onClick={() => workspacePanel === "catalog" ? setWorkspacePanel(null) : openTool("catalog")}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
-            <button onClick={() => openTool("connect")} disabled={nodes.length < 2}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
+            <button onClick={() => openTool("connect")} disabled={visibleDeviceCount < 2}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
             <span className="toolbar-divider" aria-hidden="true"/><button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={16}/></button>
             <button onClick={() => openTool("security")} className={`drawing-audit ${auditCount ? "has-alerts" : ""}`}><ShieldCheck size={16}/><span>{auditCount} {language === "fr" ? "alertes" : "alerts"}</span></button>
           </div>
@@ -1340,7 +1348,7 @@ function Workspace({
           >
             <ReactFlow<NetworkNode, Edge>
               nodes={displayedNodes}
-              edges={[...coloredEdges, ...logicalEdges]}
+              edges={displayedEdges}
               nodeTypes={nodeTypes}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
@@ -1420,10 +1428,10 @@ function Workspace({
       {panel === "device" && selected && <DeferredPanel><DeviceEditorDialog key={`${selected.id}-${initialPort ?? ""}`} topology={topology} id={selected.id} initialPort={initialPort} close={() => setPanel(null)} save={save}/></DeferredPanel>}
       {panel === "sites" && (
         <Modal title={t("Gestion multisite")} close={() => setPanel(null)} wide>
-          <SiteManager topology={topology} change={save} />
+          <DeferredPanel><SiteManager topology={topology} change={save} /></DeferredPanel>
         </Modal>
       )}
-      {panel === "acceptance" && <Modal title={language === "fr" ? "Plan de recette et dépendances" : "Acceptance plan and dependencies"} close={() => setPanel(null)} wide><AcceptancePanel topology={topology} change={save} download={download}/></Modal>}
+      {panel === "acceptance" && <Modal title={language === "fr" ? "Plan de recette et dépendances" : "Acceptance plan and dependencies"} close={() => setPanel(null)} wide><DeferredPanel><AcceptancePanel topology={topology} change={save} download={download}/></DeferredPanel></Modal>}
       {panel === "productivity" && <Modal title={language === "fr" ? "Modèles et modifications groupées" : "Templates and batch changes"} close={() => setPanel(null)} wide><DeferredPanel><ProductivityPanel topology={topology} change={save} create={onCreateProject}/></DeferredPanel></Modal>}
       {panel === "ipam" && (
         <Modal
@@ -1431,7 +1439,7 @@ function Workspace({
           close={() => setPanel(null)}
           wide
         >
-          <IpamInventoryPanel topology={topology} />
+          <DeferredPanel><IpamInventoryPanel topology={topology} /></DeferredPanel>
         </Modal>
       )}
       {panel === "physical" && (
@@ -1440,12 +1448,12 @@ function Workspace({
           close={() => setPanel(null)}
           wide
         >
-          <PhysicalRackPanel topology={topology} change={save} />
+          <DeferredPanel><PhysicalRackPanel topology={topology} change={save} /></DeferredPanel>
         </Modal>
       )}
       {panel === "monitor" && (
         <Modal title={t("Supervision réseau")} close={() => setPanel(null)} wide>
-          <MonitorPanel />
+          <DeferredPanel><MonitorPanel /></DeferredPanel>
         </Modal>
       )}
       {(panel === "security" || panel === "change") && (
@@ -1470,12 +1478,12 @@ function Workspace({
       )}
       {panel === "flow-policies" && (
         <Modal title={t("Matrice des flux")} close={() => setPanel(null)} wide>
-          <FlowPolicyPanel topology={topology} update={updateDeviceById} download={download}/>
+          <DeferredPanel><FlowPolicyPanel topology={topology} update={updateDeviceById} download={download}/></DeferredPanel>
         </Modal>
       )}
       {panel === "ipv6" && (
         <Modal title={t("Planification IPv6")} close={() => setPanel(null)} wide>
-          <Ipv6Planner topology={topology} onChange={save}/>
+          <DeferredPanel><Ipv6Planner topology={topology} onChange={save}/></DeferredPanel>
         </Modal>
       )}
       {panel === "lab" && (
@@ -1485,12 +1493,12 @@ function Workspace({
       )}
       {panel === "inventory-export" && (
         <Modal title={t("Inventaire et exports CSV")} close={() => setPanel(null)} wide>
-          <InventoryExport topology={topology}/>
+          <DeferredPanel><InventoryExport topology={topology}/></DeferredPanel>
         </Modal>
       )}
       {panel === "materials" && (
         <Modal title={t("Nomenclature et budget")} close={() => setPanel(null)} wide>
-          <MaterialBudget topology={topology}/>
+          <DeferredPanel><MaterialBudget topology={topology}/></DeferredPanel>
         </Modal>
       )}
       {panel === "learning" && (
@@ -1507,7 +1515,7 @@ function Workspace({
           close={() => setPanel(null)}
           wide
         >
-          <TechnologyGuide />
+          <DeferredPanel><TechnologyGuide /></DeferredPanel>
         </Modal>
       )}
       {dialog && (

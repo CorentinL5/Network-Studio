@@ -2,7 +2,7 @@ import { auditInteroperability } from "./interop.ts";
 import { auditPolicyCoverage } from "./policyAudit.ts";
 import { ipv4ToNumber, type Device } from "./model.ts";
 import { type Topology, type Site } from "./projects.ts";
-import { diagnose } from "./simulation.ts";
+import { diagnose, type Diagnostic } from "./simulation.ts";
 import { contains, validateNetwork } from "./validation.ts";
 export interface AuditFinding {
   severity: "critical" | "warning" | "info";
@@ -28,8 +28,8 @@ function range(network: string, prefix: number) {
   const start = ipv4ToNumber(network);
   return [start, start + 2 ** (32 - prefix)] as const;
 }
-export function auditTopology(topology: Topology): AuditFinding[] {
-  const findings: AuditFinding[] = diagnose(topology).map((issue) => ({
+export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = diagnose(topology)): AuditFinding[] {
+  const findings: AuditFinding[] = diagnostics.map((issue) => ({
     severity: issue.severity === "error" ? "critical" : "warning",
     title: "Cohérence réseau",
     explanation: issue.message,

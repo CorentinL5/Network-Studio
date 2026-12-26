@@ -257,3 +257,14 @@ test(
     );
   },
 );
+
+
+test("agent registry rejects invalid subjects and duplicate UUIDs regardless of case", () => {
+  const entry = { ...identity, projectId: "abcdefab-1234-1234-1234-123456789012", fingerprint: "a".repeat(64) };
+  assert.throws(() => readAgentRegistry(JSON.stringify([{ ...entry, subject: "alice\nother" }])));
+  assert.throws(() => readAgentRegistry(JSON.stringify([
+    entry, { ...entry, fingerprint: "b".repeat(64), projectId: entry.projectId.toUpperCase() },
+  ])));
+  const registry = readAgentRegistry(JSON.stringify([{ ...entry, projectId: entry.projectId.toUpperCase() }]));
+  assert.equal(registry.get(entry.fingerprint)?.projectId, entry.projectId);
+});

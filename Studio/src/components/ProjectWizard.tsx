@@ -15,6 +15,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import {
+  MAX_WIZARD_SITES,
   defaultsFor,
   buildTemplate,
   validateWizardOptions,
@@ -88,7 +89,7 @@ export function ProjectWizard({
   const { t, language } = useLanguage();
   const englishErrors: Record<string, string> = {
     "Le modèle réserve le quatrième port au réseau spécialisé. Désactivez la DMZ dédiée.": "The template reserves the fourth port for the specialized network. Disable the dedicated DMZ.",
-    "Choisissez entre 1 et 5 sites.": "Choose between 1 and 5 sites.",
+    [`Choisissez entre 1 et ${MAX_WIZARD_SITES} sites.`]: `Choose between 1 and ${MAX_WIZARD_SITES} sites.`,
     "Saisissez une adresse réseau privée alignée sur /16, par exemple 10.1.0.0.": "Enter a private /16 network address, for example 10.1.0.0.",
     "Les réseaux des sites doivent rester dans une plage IPv4 privée.": "Site networks must remain in a private IPv4 range.",
     "Choisissez entre 1 et 200 utilisateurs par site.": "Choose between 1 and 200 users per site.",
@@ -174,10 +175,10 @@ export function ProjectWizard({
                 value={choice.siteCount}
                 onChange={(e) => {
                   const n = Number(e.target.value);
-                  if (n >= 2 && n <= 5) setChoice({ ...choice, siteCount: n });
+                  if (n >= 2 && n <= MAX_WIZARD_SITES) setChoice({ ...choice, siteCount: n });
                 }}
               >
-                {[2, 3, 4, 5].map(count => <option key={count} value={count}>{count}</option>)}
+                {Array.from({ length: MAX_WIZARD_SITES - 1 }, (_, index) => index + 2).map(count => <option key={count} value={count}>{count}</option>)}
               </select>
             </label>
           )}

@@ -2,7 +2,7 @@ import { siteFor, sitesOf } from "./audit.ts";
 import { duplicateCanvasSelection } from "./canvasOperations.ts";
 import { ipv4ToNumber, numberToIpv4, type Device } from "./model.ts";
 import { readDevice, readTopology, type Topology } from "./projects.ts";
-import { validateNetwork } from "./validation.ts";
+import { contains, validateNetwork } from "./validation.ts";
 
 const addressKeys = new Set(["address", "gateway", "network", "nextHop", "first", "last", "broadcast", "dns", "routerId", "virtualIp", "externalIp", "mappedIp", "remoteGateway", "localNetwork", "remoteNetwork", "server", "probeTarget", "manager", "destination", "radius", "dhcpRelay", "servers", "forwarders"]);
 
@@ -51,13 +51,49 @@ export function duplicateSite(topology: Topology, sourceId: string, name: string
   const next = cloned.topology;
   next.sites = [...sites, { id, name: name.trim(), network, prefix: source.prefix }];
   const warnings: string[] = [];
+  const offsetX = Math.max(...topology.nodes.map(node => node.position.x)) - Math.min(...next.nodes.filter(node => copied.has(node.id)).map(node => node.position.x)) + 320;
   next.nodes = next.nodes.map(node => {
     if (!copied.has(node.id)) return node;
     const data = readDevice(remap(node.data)) as Device;
     data.siteId = id;
     if (data.firewall?.vpn.length) { data.firewall.vpn = []; warnings.push(`${data.hostname} · VPN à recréer`); }
+    // Provider-assigned WAN addresses cannot be reused by the copied site.
+    const wanNetworks = data.ports.filter(port => port.zone === "wan" && port.address)
+      .map(port => ({ address: port.address, prefix: port.prefix }));
+    if (data.firewall?.sdwan && data.ports.some(port => port.zone === "wan")) {
+      delete data.firewall.sdwan;
+      warnings.push(`${data.hostname} · SD-WAN à reconfigurer`);
+    }
+    if (data.firewall) {
+      const wanPorts = new Set(data.ports.filter(port => port.zone === "wan").map(port => port.name));
+      const removedVips = new Set(data.firewall.vips.filter(vip => wanPorts.has(vip.interface)).map(vip => vip.name));
+      if (removedVips.size) {
+        data.firewall.vips = data.firewall.vips.filter(vip => !removedVips.has(vip.name));
+        data.firewall.policies = data.firewall.policies.filter(policy => {
+          if (!removedVips.has(policy.source) && !removedVips.has(policy.destination)) return true;
+          warnings.push(`${data.hostname} / ${policy.name} · règle liée à un VIP retirée, à recréer`);
+          return false;
+        });
+        warnings.push(`${data.hostname} · VIP WAN retirés, à reconfigurer`);
+      }
+    }
+    for (const port of data.ports.filter(port => port.zone === "wan")) {
+      if (port.address || port.ipv6) warnings.push(`${data.hostname} / ${port.name} · WAN à reconfigurer`);
+      port.address = "";
+      delete port.gateway;
+      delete port.ipv6;
+      delete port.ipv6Gateway;
+      port.enabled = false;
+    }
+    const usesWan = (nextHop: string) => wanNetworks.some(network => {
+      try { return contains(network, nextHop); } catch { return false; }
+    });
+    if (data.routes?.some(route => usesWan(route.nextHop))) {
+      data.routes = data.routes.filter(route => !usesWan(route.nextHop));
+      warnings.push(`${data.hostname} · routes WAN retirées, à recréer`);
+    }
     for (const port of data.ports) if (port.ipv6 || port.address && shift(port.address) === port.address && !((ipv4ToNumber(port.address) >= start) && (ipv4ToNumber(port.address) < start + size))) warnings.push(`${data.hostname} / ${port.name} · adressage à vérifier`);
-    return { ...node, data };
+    return { ...node, position: { x: node.position.x + offsetX, y: node.position.y }, data };
   });
   if (originalPhysical && next.physical) {
     const rackMap = new Map<string, string>();

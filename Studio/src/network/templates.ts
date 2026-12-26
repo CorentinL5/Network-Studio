@@ -1,6 +1,8 @@
 import { vendors } from "../vendors/index.ts";
 import type { DeviceKind, FirewallSettings, DhcpPool } from "./model.ts";
 import type { Topology, NetworkNode, Site } from "./projects.ts";
+// 192.0.2.0/24 provides 63 /30 networks after the reserved first block.
+export const MAX_WIZARD_SITES = 63;
 export type Scenario = "home" | "office" | "school" | "multisite" | "soho" | "hotel" | "retail" | "campus" | "lab";
 
 export const sectorScenarios: readonly Scenario[] = ["soho", "hotel", "retail", "campus", "lab"];
@@ -46,8 +48,8 @@ export function validateWizardOptions(options: WizardOptions) {
   const count = isMultiSite(options.scenario) ? options.siteCount : 1;
   if (sectorScenarios.includes(options.scenario) && options.dmz)
     throw new Error("Le modèle réserve le quatrième port au réseau spécialisé. Désactivez la DMZ dédiée.");
-  if (!Number.isInteger(count) || count < 1 || count > 5)
-    throw new Error("Choisissez entre 1 et 5 sites.");
+  if (!Number.isInteger(count) || count < 1 || count > MAX_WIZARD_SITES)
+    throw new Error(`Choisissez entre 1 et ${MAX_WIZARD_SITES} sites.`);
   const base = options.addressBase ?? "10.1.0.0";
   const parts = base.split(".");
   if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255) ||
@@ -117,7 +119,9 @@ export function buildTemplate(options: WizardOptions): Topology {
       prefix: 16,
     };
     topology.sites!.push(site);
-    const y = (index - 1) * 680;
+    // Use up to three columns so the all-sites view fits a landscape canvas.
+    const xOffset = ((index - 1) % 3) * 940;
+    const y = Math.floor((index - 1) / 3) * 760;
     const net = (v: number, host = 0) => `${first}.${second + index - 1}.${v}.${host}`;
     const wan = `192.0.2.${index * 4 + 2}`;
     function add(
@@ -128,7 +132,7 @@ export function buildTemplate(options: WizardOptions): Topology {
       dy: number,
       profile?: string,
     ) {
-      const n = device(`${id}${index}`, kind, vendor, site, x, y + dy, profile);
+      const n = device(`${id}${index}`, kind, vendor, site, xOffset + x, y + dy, profile);
       topology.nodes.push(n);
       return n;
     }

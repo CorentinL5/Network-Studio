@@ -32,10 +32,45 @@ test("site duplication remaps local addresses, links and racks atomically", () =
   assert.equal(result.topology.nodes.length, originalCount * 2);
   assert.equal(result.topology.edges.length, topology.edges.length * 2);
   assert.equal(result.topology.sites!.length, topology.sites!.length + 1);
+  const copied = result.topology.nodes.filter(node => node.data.siteId === result.siteId);
+  assert.ok(Math.min(...copied.map(node => node.position.x)) - Math.max(...topology.nodes.map(node => node.position.x)) >= 320);
   assert.equal(result.topology.physical!.racks.length, 2);
   assert.equal(result.topology.physical!.placements.length, 2);
   assert.equal(JSON.stringify(topology), before);
   assert.throws(() => duplicateSite(topology, site.id, "Collision", site.network), /chevauche/);
+});
+
+test("duplicating a branch clears the copied WAN and its dependent routes", () => {
+  const topology = buildTemplate({ ...defaultsFor("multisite"), siteCount: 3 });
+  const site = topology.sites![1];
+  const original = topology.nodes.find(node => node.data.siteId === site.id && node.data.kind === "firewall")!;
+  original.data.firewall!.sdwan = {
+    members: [{ interface: "port1", gateway: "192.0.2.9", priority: 1 }],
+    probeTarget: "192.0.2.1", latencyMs: 150, lossPercent: 5,
+  };
+  original.data.firewall!.vips = [{
+    name: "WEB_PUBLIC", interface: "port1", externalIp: "192.0.2.10",
+    mappedIp: "10.2.30.10", externalPort: 443, mappedPort: 443, protocol: "tcp",
+  }];
+  original.data.firewall!.policies.push({
+    name: "WEB_IN", from: "port1", to: "port4", source: "all", destination: "WEB_PUBLIC",
+    services: ["HTTPS"], action: "accept", nat: false,
+  });
+  const result = duplicateSite(topology, site.id, "Nouvelle agence", "10.90.0.0");
+  const copy = result.topology.nodes.find(node => node.data.siteId === result.siteId && node.data.kind === "firewall")!;
+  assert.ok(original.data.ports[0].address);
+  assert.equal(copy.data.ports[0].address, "");
+  assert.equal(copy.data.ports[0].enabled, false);
+  assert.equal(copy.data.routes?.length, 0);
+  assert.equal(copy.data.ports[1].address, "10.90.10.1");
+  assert.equal(copy.data.firewall?.vpn.length, 0);
+  assert.equal(copy.data.firewall?.sdwan, undefined);
+  assert.ok(original.data.firewall?.sdwan);
+  assert.equal(copy.data.firewall?.vips.length, 0);
+  assert.ok(!copy.data.firewall?.policies.some(policy => policy.name === "WEB_IN"));
+  assert.equal(original.data.firewall?.vips.length, 1);
+  assert.ok(result.warnings.some(warning => warning.includes("WEB_IN")));
+  assert.ok(result.warnings.some(warning => warning.includes("WAN à reconfigurer")));
 });
 
 test("personal device preset is detached and multi-device port changes are atomic", () => {

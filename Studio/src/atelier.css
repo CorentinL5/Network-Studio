@@ -256,3 +256,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .studio-dialog .wizard .modal-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 0 2px; }
   .studio-dialog .wizard .modal-actions button { min-height: 44px; }
 }
+
+
+/* Multisite inventory: compact rows with aligned fields. */
+.studio-dialog .site-manager .site-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--line); }
+.site-manager .site-help { color: var(--subtle); font-size: 13px; }
+.site-manager .site-help p { margin: 8px 0 0; }
+.site-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 80px; gap: 5px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.site-row-heading { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; color: var(--subtle); font-size: 12px; }
+.site-row label, .site-row input { min-width: 0; width: 100%; }
+.site-manager > button { justify-self: start; }
+@media (max-width: 700px) {
+  .site-row { grid-template-columns: minmax(0, 1fr) 70px; }
+  .site-row > label:first-of-type { grid-column: 1 / -1; }
+}
