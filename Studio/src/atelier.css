@@ -390,3 +390,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .cable-bundle .react-flow__edge-textbg { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
 .cable-bundle .react-flow__edge-text { font-weight: 650; }
 .cable-focused .react-flow__edge-text { font-weight: 650; }
+
+/* Labels share one drawing layer and are positioned together to avoid overlap. */
+.cable-label-layer { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; }
+.cable-label-leaders { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.cable-label-layer .cable-label-badge { position: absolute; display: grid; place-items: center; padding: 1px 3px; margin: 0; min-height: 0; box-sizing: border-box; border: 0; border-radius: 2px; background: var(--paper); color: var(--ink); font-family: Consolas, monospace; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; box-shadow: none; pointer-events: auto; }
+.cable-label-layer .cable-label-emphasis { border: 1px solid var(--line); background: var(--surface); font-weight: 650; }
+.cable-label-layer button.cable-label-badge:hover { border: 1px solid var(--accent); background: var(--accent-soft); cursor: pointer; }
+.cable-label-layer span.cable-label-badge { pointer-events: none; }

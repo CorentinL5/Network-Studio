@@ -60,7 +60,8 @@ import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
 import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
 import { DeviceNode } from "./components/DeviceNode";
 import { PortCableEdge } from "./components/PortCableEdge";
-import { CableObstacles } from "./components/CableRouteContext";
+import { CableObstacles, CableLabels, createCableLabelStore } from "./components/CableRouteContext";
+import { CableLabelOverlay } from "./components/CableLabelOverlay";
 import { groupPhysicalCables, cableGroupVlans, type CableMember, type CableGroup } from "./network/cableGroups";
 import { deviceFaceLayout } from "./network/portFaceLayout";
 import { CableInspector } from "./components/CableInspector";
@@ -608,6 +609,7 @@ function Workspace({
     historyRef = useRef(history);
   const [multiSelect, setMultiSelect] = useState(false);
   const [cableInspectorIds, setCableInspectorIds] = useState<string[] | null>(null);
+  const [cableLabelStore] = useState(createCableLabelStore);
   const [focusedCableId, setFocusedCableId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [selection, setSelection] = useState<string[]>([]);
@@ -1024,18 +1026,19 @@ function Workspace({
       const trunk = members.some(member => member.trunk) ? "Trunk" : undefined;
       const countLabel = count > 1 ? `${count} ${language === "fr" ? "liaisons" : "links"}` : undefined;
       const detailLabel = [countLabel, mediumLabel, vlanLabel, trunk].filter(Boolean).join(" · ");
-      const label = focusedCable && !focused ? undefined : linkOverview && !focused ? count > 1 && overviewLabelSize ? `×${count}` : undefined : detailLabel || undefined;
+      const compactLabel = [count > 1 ? `×${count}` : undefined, mediumLabel, vlanLabel, trunk].filter(Boolean).join(" · ");
+      const label = focusedCable && !focused ? undefined : linkOverview && !focused ? count > 1 && overviewLabelSize ? `×${count}` : undefined : compactLabel || undefined;
       const stroke = focused ? "#e8b56e" : active ? "#219468" : members.every(member => !member.enabled) ? "#aab2bd"
         : medium === "fiber" ? "#e59b36" : medium === "wireless" ? "#a78bfa" : medium === "dac" ? "#5fb8ce" : medium === "copper" ? "#6eace9"
           : vlans.length === 1 ? vlanColor(vlans[0]) : "#7891ad";
       return { id: representative.id, source: group.source, target: group.target,
         sourceHandle: representative.sourceHandle, targetHandle: representative.targetHandle, type: "portCable",
-        data: { members, routeOffset: focused ? group.offset + 10 : group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
+        data: { members, focused, routeOffset: focused ? group.offset + 10 : group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
         ariaLabel: `${graphIndex.byId.get(group.source)?.data.hostname ?? group.source} ↔ ${graphIndex.byId.get(group.target)?.data.hostname ?? group.target} · ${detailLabel || (language === "fr" ? "Liaison" : "Link")}`,
         selectable: false, deletable: false, animated: active,
         className: count > 1 ? "cable-bundle" : focused ? "cable-focused" : "",
         zIndex: focused ? 1 : 0,
-        style: { stroke, strokeWidth: focused || active ? 4 : count > 1 ? Math.min(7, 2.5 + Math.log2(count)) : medium === "fiber" ? 3 : 2,
+        style: { stroke, strokeWidth: focused || active ? 4 : count > 1 ? Math.min(3.2, 1.8 + Math.log2(count) * 0.45) : medium === "fiber" ? 3 : 2,
           strokeDasharray: medium === "wireless" ? "2 5" : medium === "fiber" ? "12 3 2 3" : medium === "dac" ? "10 3" : undefined,
           opacity: focusedCable && !focused ? 0.28 : 1 },
         labelStyle: { fontWeight: count > 1 || focused ? 650 : 500, fontSize: focused ? 12 : overviewLabelSize || 12 },
@@ -1062,7 +1065,7 @@ function Workspace({
       id: `logical-${link.id}`, source: link.source, target: link.target,
       sourceHandle: graphIndex.byId.get(link.source)?.data.ports[0]?.name,
       targetHandle: graphIndex.byId.get(link.target)?.data.ports[0]?.name,
-      type: "portCable", data: { routeOffset: 32 },
+      type: "portCable", data: { routeOffset: 32, logical: true },
       label: focusedCable || !overviewLabelSize ? undefined : `${link.transport.toUpperCase()}${count > 1 ? ` · ${count}` : ""}${!linkOverview ? (language === "fr" ? " · logique" : " · logical") : ""}`,
       selectable: false, deletable: false, labelStyle: { fontSize: overviewLabelSize || 12 },
       style: { stroke: "#977bbd", strokeDasharray: "8 5", strokeWidth: count > 1 ? 4 : 2.5, opacity: focusedCable ? 0.28 : 1 },
@@ -1364,6 +1367,7 @@ function Workspace({
             }}
             onDrop={drop}
           >
+            <CableLabels.Provider value={cableLabelStore}>
             <CableObstacles.Provider value={cableObstacles}>
             <ReactFlow<NetworkNode, Edge>
               nodes={displayedNodes}
@@ -1404,10 +1408,12 @@ function Workspace({
               <Background id="minor-grid" variant={BackgroundVariant.Lines} className="minor-grid" color="var(--grid-minor)" gap={20} lineWidth={0.65} />
               <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={zoom < 0.25 ? 400 : 100} lineWidth={1} />
               {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(240, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
+              <CableLabelOverlay onSelect={ids => { setSelection([]); setSelectedId(null); setCableInspectorIds(ids); }}/ >
               <Controls fitViewOptions={fitOptions} />
               {!mobile && (visibleDeviceCount > 24 || zoom < 0.4) && <MiniMap pannable zoomable nodeColor="#88989b" style={{ width: 156, height: 106 }} />}
             </ReactFlow>
             </CableObstacles.Provider>
+            </CableLabels.Provider>
             {focusedCable && <div className="selection-tools cable-selection" role="toolbar" aria-label={language === "fr" ? "Liaison sélectionnée" : "Selected link"}>
               <span className="selection-label"><Cable size={15}/>{graphIndex.byId.get(focusedCable.source)?.data.hostname} ↔ {graphIndex.byId.get(focusedCable.target)?.data.hostname}</span>
               <button className="primary" onClick={() => setCableInspectorIds([focusedCable.id])}>{language === "fr" ? "Détails" : "Details"}</button>

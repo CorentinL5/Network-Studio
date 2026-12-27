@@ -1,0 +1,87 @@
+import type { Bounds, Point } from "./portCableRoute.ts";
+
+export type CableSegment = [Point, Point];
+export interface CableLabelEntry {
+  id: string;
+  text: string;
+  members: string[];
+  priority: number;
+  fontSize: number;
+  color: string;
+  preferred: Point;
+  segments: CableSegment[];
+  route: CableSegment[];
+}
+export interface CableLabelPlacement extends CableLabelEntry {
+  x: number; y: number; width: number; height: number;
+  anchor?: Point;
+}
+type Rect = { left: number; top: number; right: number; bottom: number };
+const intersects = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const rectFor = (x: number, y: number, width: number, height: number, padding = 0): Rect => ({ left: x - width / 2 - padding, top: y - height / 2 - padding, right: x + width / 2 + padding, bottom: y + height / 2 + padding });
+
+// A small spatial grid keeps placement local even on maps with hundreds of cables.
+function spatialIndex<T extends Rect>() {
+  const cells = new Map<string, T[]>(), long: T[] = [];
+  const range = (rect: Rect) => ({ l: Math.floor(rect.left / 160), r: Math.floor(rect.right / 160), t: Math.floor(rect.top / 160), b: Math.floor(rect.bottom / 160) });
+  const keys = ({ l,r,t,b }: ReturnType<typeof range>) => {
+    const values: string[] = [];
+    for (let x=l; x<=r; x++) for (let y=t; y<=b; y++) values.push(`${x},${y}`);
+    return values;
+  };
+  return {
+    add(item: T) {
+      const area = range(item);
+      if ((area.r-area.l+1)*(area.b-area.t+1)>256) { long.push(item); return; }
+      for (const key of keys(area)) { const list = cells.get(key) ?? []; list.push(item); cells.set(key, list); }
+    },
+    collides(rect: Rect, exclude?: (item:T)=>boolean) {
+      const seen = new Set<T>();
+      for (const list of [long, ...keys(range(rect)).map(key=>cells.get(key) ?? [])]) {
+        for (const item of list) {
+          if (seen.has(item)) continue;
+          seen.add(item);
+          if (!exclude?.(item) && intersects(rect,item)) return true;
+        }
+      }
+      return false;
+    },
+  };
+}
+
+export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]): CableLabelPlacement[] {
+  const occupied = spatialIndex<Rect>();
+  for (const box of obstacles) occupied.add({ left: box.x-3, top: box.y-3, right: box.x+box.width+3, bottom: box.y+box.height+3 });
+  const strokes = spatialIndex<Rect & { id: string }>();
+  for (const edge of entries) for (const [a,b] of edge.segments) {
+    strokes.add({ id: edge.id, left: Math.min(a.x,b.x)-2, right: Math.max(a.x,b.x)+2, top: Math.min(a.y,b.y)-2, bottom: Math.max(a.y,b.y)+2 });
+  }
+  const placements: CableLabelPlacement[] = [];
+  const ordered = entries.filter(entry => entry.text).sort((a,b)=>b.priority-a.priority || a.id.localeCompare(b.id));
+  for (const entry of ordered) {
+    const width = Math.ceil(entry.text.length * entry.fontSize * 0.66 + 10);
+    const height = Math.ceil(entry.fontSize * 1.35 + 5);
+    const sorted = entry.route.filter(([a,b])=>a.x!==b.x||a.y!==b.y).sort(([a,b],[c,d]) => {
+      const al = Math.hypot(a.x-b.x,a.y-b.y), bl = Math.hypot(c.x-d.x,c.y-d.y);
+      return (b.y===a.y ? -15 : 0) - (d.y===c.y ? -15 : 0) + bl-al;
+    }).slice(0,6);
+    const anchors = [{ point: entry.preferred, horizontal: true }, ...sorted.flatMap(([a,b])=>[.5,.25,.75,.125,.875].map(t=>({point:{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t},horizontal:a.y===b.y})))];
+    let placed: CableLabelPlacement | undefined;
+    for (const anchor of anchors) {
+      // An on-line badge is preferred. A displaced badge uses a short visible leader.
+      const distance = anchor.horizontal ? height/2+7 : width/2+7;
+      for (const displacement of [0, -distance, distance, -distance-10, distance+10, -distance-20, distance+20]) {
+        const x = anchor.point.x + (anchor.horizontal ? 0 : displacement);
+        const y = anchor.point.y + (anchor.horizontal ? displacement : 0);
+        const rect = rectFor(x,y,width,height,3);
+        if (occupied.collides(rect) || strokes.collides(rect, stroke=>stroke.id===entry.id)) continue;
+        placed = { ...entry,x,y,width,height,...(displacement ? { anchor: anchor.point } : {}) };
+        occupied.add(rect);
+        break;
+      }
+      if (placed) break;
+    }
+    if (placed) placements.push(placed);
+  }
+  return placements;
+}
