@@ -482,3 +482,80 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .architecture-controls button { min-width:35px; min-height:35px; }
   .architecture-caption button { min-height:36px; }
 }
+
+/* Architecture controls stay outside the drawing viewport. */
+.architecture-scroll { overscroll-behavior: contain; scrollbar-width: thin; }
+.architecture-controls {
+  position: static;
+  align-self: flex-start;
+  flex: 0 0 auto;
+  margin: 6px 12px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius);
+}
+.architecture-controls button {
+  border-radius: 2px;
+  color: var(--subtle);
+}
+.architecture-controls button:hover,
+.architecture-controls button:focus-visible {
+  background: var(--panel);
+  color: var(--ink);
+}
+.architecture-controls button:focus-visible,
+.manual-segment-handle:focus-visible,
+.manual-waypoint-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.architecture-controls .architecture-arrange {
+  width: auto;
+  display: flex;
+  gap: 5px;
+  padding: 0 8px;
+  border-left: 1px solid var(--line);
+  border-radius: 0 2px 2px 0;
+  color: var(--ink);
+}
+.architecture-controls .architecture-arrange span { padding: 0; font-size: 12px; }
+.architecture-caption {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 34px;
+  color: var(--subtle);
+}
+.architecture-caption > span { flex: 1 1 140px; min-width: 0; }
+.architecture-caption button:hover { background: var(--accent-soft); color: var(--ink); }
+.architecture-svg.layout-editing .architecture-link-label { pointer-events: none; }
+.architecture-svg.layout-editing .architecture-hit { pointer-events: none; }
+.architecture-node:focus-visible .architecture-card { stroke: var(--accent); stroke-width: 3; }
+
+/* Keep routing handles visible at their normal size and enlarge their hit area. */
+.manual-segment-handle, .manual-waypoint-handle { touch-action: none; }
+.manual-handle-hit {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 12px;
+  pointer-events: all;
+}
+.manual-segment-handle .manual-segment,
+.manual-waypoint-handle .manual-waypoint { pointer-events: none; }
+.manual-segment-handle:focus-visible .manual-segment,
+.manual-waypoint-handle:focus-visible .manual-waypoint {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .manual-handle-hit { stroke-width: 30px; }
+  .architecture-controls button { min-width: 42px; min-height: 42px; }
+  .architecture-caption button { min-height: 42px; padding: 6px 10px; }
+  .architecture-caption { padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
+  .architecture-controls { margin: 4px 8px; }
+  .architecture-hit { stroke-width: 28; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__edge-path, .cable-branch { animation: none !important; }
+}

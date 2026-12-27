@@ -70,11 +70,14 @@ test("alignment, distribution and snapping preserve other coordinates and input"
   assert.equal(aligned.nodes[3].position.x, 100);
   assert.equal(aligned.nodes[3].position.y, 90);
   assert.equal(original.nodes[3].position.x, 300);
-  const distributed = distributeCanvasSelection(original, ["n0", "n1", "n3"], "horizontal");
-  assert.equal(distributed.nodes[1].position.x, 150);
+  const fixtureWithSizes={...original,nodes:original.nodes.map((node,index)=>({...node,measured:{width:[100,140,100,80][index],height:[40,50,40,30][index]}}))};
+  const distributed = distributeCanvasSelection(fixtureWithSizes, ["n0", "n1", "n3"], "horizontal");
+  assert.equal(distributed.nodes[1].position.x-100,distributed.nodes[3].position.x-distributed.nodes[1].position.x-140);
+  assert.ok(distributed.nodes[1].position.x>=116);
   assert.equal(distributed.nodes[2].position.x, 200);
   assert.equal(alignCanvasSelection(original, ["n1", "n3"], "top").nodes[3].position.y, 30);
-  assert.equal(distributeCanvasSelection(original, ["n0", "n1", "n3"], "vertical").nodes[1].position.y, 45);
+  const vertical=distributeCanvasSelection(fixtureWithSizes, ["n0", "n1", "n3"], "vertical");
+  assert.equal(vertical.nodes[1].position.y-40,vertical.nodes[3].position.y-vertical.nodes[1].position.y-50);
   assert.deepEqual(snapCanvasPosition({ x: 31, y: -11 }), { x: 40, y: -20 });
   assert.throws(() => snapCanvasPosition({ x: 1, y: 2 }, 0));
   assert.throws(() => duplicateCanvasSelection(original, ["n0"], () => "n0"));

@@ -89,7 +89,7 @@ import {
   isReadableProjectStore,
   writeProjectStore,
   ProjectStorageConflictError,
-  exportProject,
+  exportProject, MAX_PROJECT_BYTES,
   importProject,
   layoutTopology,
   snapshotTopology,
@@ -284,6 +284,7 @@ function App() {
   useEffect(() => {
     const query = matchMedia("(max-width: 700px)");
     const update = () => { setMobile(query.matches); setProjectMenuOpen(false); };
+    update();
     query.addEventListener("change", update);
     window.addEventListener("resize", update);
     return () => { query.removeEventListener("change", update); window.removeEventListener("resize", update); };
@@ -385,7 +386,7 @@ function App() {
   async function importFile(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 5 * 1024 * 1024)
+      if (file.size > MAX_PROJECT_BYTES)
         throw new Error("Fichier JSON trop volumineux.");
       const project = importProject(await file.text());
       ensureVendors(project);
@@ -620,9 +621,10 @@ function Workspace({
   const [focusedLogicalId,setFocusedLogicalId]=useState<string|null>(null);
   const [editingCableRoute, setEditingCableRoute] = useState(false);
   const [alignmentGuides,setAlignmentGuides]=useState<AlignmentGuide[]>([]);
-  const [canvasView, setCanvasView] = useState<"physical"|"logical"|"sites">("physical");
+  const [canvasView, setCanvasView] = useState<"physical"|"logical"|"sites">(()=>project.topology.nodes.length>150&&sitesOf(project.topology).length>1?"sites":"physical");
   const architectureProject=useMemo(()=>({...project,topology:history.present}),[project,history.present]);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(()=>project.topology.nodes.length>150 ? .15 : 1);
+  const [camera,setCamera]=useState<{x:number;y:number;zoom:number;width:number;height:number}|null>(null);
   const [selection, setSelection] = useState<string[]>([]);
   const [initialPort, setInitialPort] = useState<string>();
   const [clipboard, setClipboard] = useState<string[]>([]);
@@ -709,7 +711,12 @@ function Workspace({
         occupied.set(id, ports);
       }
     }
-    return { byId, siteById, occupied, cableGroups: groupPhysicalCables(history.present), portMedia: portMediaPresentation(history.present) };
+    const logicalPorts=new Map<string,string>();
+    for(const link of history.present.siteLinks??[])for(const id of [link.source,link.target]){
+      const port=byId.get(id)?.data.ports[0]?.name;
+      if(port)logicalPorts.set(id,port);
+    }
+    return { byId, siteById, occupied, logicalPorts, cableGroups: groupPhysicalCables(history.present), portMedia: portMediaPresentation(history.present) };
   }, [history.present]);
   const visible = useCallback((id: string) => visibleSite === "all" || graphIndex.siteById.get(id)?.id === visibleSite, [visibleSite, graphIndex]);
   const focusedCable = edges.find(edge => edge.id === focusedCableId && visible(edge.source) && visible(edge.target));
@@ -735,10 +742,12 @@ function Workspace({
   const save = useCallback((next: Topology) => {
     next = prunePhysical(next);
     const clean = snapshotTopology(next),
-      updated = recordHistory(historyRef.current, clean);
+      previous = historyRef.current,
+      updated = recordHistory(previous, clean);
     historyRef.current = updated;
-    setHistory(updated);
     render(next);
+    if (updated === previous) return;
+    setHistory(updated);
     onSave(clean);
     setSimulation(null);
     setBaseline(null);
@@ -762,12 +771,14 @@ function Workspace({
       direction === "undo"
         ? undoHistory(historyRef.current)
         : redoHistory(historyRef.current);
+    if (updated === historyRef.current) return;
     historyRef.current = updated;
     setHistory(updated);
     render(updated.present);
     onSave(updated.present);
     setSelectedId(null);
     setSelection([]);
+    setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); setAlignmentGuides([]);
     setPanel(null);
     setPlan(updated.present.plan ?? []);
     setSimulation(null);
@@ -1028,14 +1039,29 @@ function Workspace({
   const auditCount = useMemo(() => auditTopology(history.present, issues).filter(item => item.severity !== "info").length, [history.present, issues]);
   const visibleVendors = Object.values(vendors).filter(v => vendorFilter === "all" || v.id === vendorFilter);
   const endpoints = nodes.filter(n => !["switch", "ap"].includes(n.data.kind));
-  const nodePresentation = useMemo(() => new Map(history.present.nodes.map(node => [node.id, {
-    ...node.data,
-    onEditPort: (port: string) => selectDevice(node.id, port),
-    occupiedPorts: graphIndex.occupied.get(node.id) ?? [],
-    portPresentation: graphIndex.portMedia.get(node.id),
-    focusedPort: focusedCable?.source === node.id ? focusedCable.sourceHandle : focusedCable?.target === node.id ? focusedCable.targetHandle : undefined,
-    ...(sitesOf(history.present).length > 1 ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
-  }])), [history.present, graphIndex, selectDevice, focusedCable]);
+  const compactPorts=zoom<.4;
+  const nodePresentation = useMemo(() => {
+    const large=history.present.nodes.length>150;
+    return new Map(history.present.nodes.map(node => {
+      const size=deviceFaceLayout(node.data);
+      const outside=large&&camera&&(
+        (node.position.x+size.width)*camera.zoom+camera.x < -100 ||
+        node.position.x*camera.zoom+camera.x > camera.width+100 ||
+        (node.position.y+size.height)*camera.zoom+camera.y < -100 ||
+        node.position.y*camera.zoom+camera.y > camera.height+100);
+      return [node.id, {
+        ...node.data,
+        compactPorts:compactPorts||Boolean(outside),
+        compactHandles:large&&(compactPorts||Boolean(outside)),
+        logicalPort:graphIndex.logicalPorts.get(node.id),
+        onEditPort: (port: string) => selectDevice(node.id, port),
+        occupiedPorts: graphIndex.occupied.get(node.id) ?? [],
+        portPresentation: graphIndex.portMedia.get(node.id),
+        focusedPort: focusedCable?.source === node.id ? focusedCable.sourceHandle : focusedCable?.target === node.id ? focusedCable.targetHandle : undefined,
+        ...(sitesOf(history.present).length > 1 ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
+      }];
+    }));
+  }, [history.present, graphIndex, selectDevice, focusedCable, compactPorts,camera]);
   const displayedNodes = useMemo(() => {
     const selectedSet = new Set(selectedIds);
     return nodes.map(node => ({ ...node, hidden: !visible(node.id), selected: selectedSet.has(node.id), data: nodePresentation.get(node.id) ?? node.data }));
@@ -1071,12 +1097,13 @@ function Workspace({
       const detailLabel = [countLabel, mediumLabel, vlanLabel, trunk].filter(Boolean).join(" · ");
       const compactLabel = [count > 1 ? `×${count}` : undefined, mediumLabel, vlanLabel, trunk].filter(Boolean).join(" · ");
       const label = (focusedCable || activeLogicalId) && !focused ? undefined : linkOverview && !focused ? count > 1 && overviewLabelSize ? `×${count}` : undefined : compactLabel || undefined;
-      const stroke = focused ? "#e8b56e" : active ? "#219468" : members.every(member => !member.enabled) ? "#aab2bd"
+      const printColor = members.every(member => !member.enabled) ? "#aab2bd"
         : medium === "fiber" ? "#e59b36" : medium === "wireless" ? "#a78bfa" : medium === "dac" ? "#5fb8ce" : medium === "copper" ? "#6eace9"
           : vlans.length === 1 ? vlanColor(vlans[0]) : "#7891ad";
+      const stroke = focused ? "#e8b56e" : active ? "#219468" : printColor;
       return { id: representative.id, source: group.source, target: group.target,
         sourceHandle: representative.sourceHandle, targetHandle: representative.targetHandle, type: "portCable",
-        data: { members, focused, pickCable, hitWidth, manual: manualRoutes.get(representative.id), editingRoute: focused && editingCableRoute, moveWaypoint: moveCableWaypoint, commitRoute: (points:CableWaypoint[])=>setCableWaypoints(representative.id,points), routeOffset: group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
+        data: { members, focused, pickCable, hitWidth, printColor, printText:compactLabel, manual: manualRoutes.get(representative.id), editingRoute: focused && editingCableRoute, moveWaypoint: moveCableWaypoint, commitRoute: (points:CableWaypoint[])=>setCableWaypoints(representative.id,points), routeOffset: group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
         ariaLabel: `${graphIndex.byId.get(group.source)?.data.hostname ?? group.source} ↔ ${graphIndex.byId.get(group.target)?.data.hostname ?? group.target} · ${detailLabel || (language === "fr" ? "Liaison" : "Link")}`,
         selectable: false, deletable: false, focusable:false, animated: active,
         className: count > 1 ? "cable-bundle cable-interactive" : focused ? "cable-focused cable-interactive" : "cable-interactive",
@@ -1108,7 +1135,7 @@ function Workspace({
       id: `logical-${link.id}`, source: link.source, target: link.target,
       sourceHandle: graphIndex.byId.get(link.source)?.data.ports[0]?.name,
       targetHandle: graphIndex.byId.get(link.target)?.data.ports[0]?.name,
-      type: "portCable", data: { routeOffset: 32, logical: true, pickCable, hitWidth, focused:activeLogicalId===`logical-${link.id}` },
+      type: "portCable", data: { routeOffset: 32, logical: true, pickCable, hitWidth, printColor:"#977bbd", printText:link.transport.toUpperCase()+(count>1? " · "+count:""), focused:activeLogicalId===`logical-${link.id}` },
       ariaLabel: `${graphIndex.byId.get(link.source)?.data.hostname??link.source} ↔ ${graphIndex.byId.get(link.target)?.data.hostname??link.target} · ${link.transport.toUpperCase()}`,
       className:"cable-interactive", zIndex:activeLogicalId===`logical-${link.id}`?1:0,
       label: focusedCable || (activeLogicalId&&activeLogicalId!==`logical-${link.id}`) || !overviewLabelSize ? undefined : `${link.transport.toUpperCase()}${count > 1 ? ` · ${count}` : ""}${!linkOverview ? (language === "fr" ? " · logique" : " · logical") : ""}`,
@@ -1120,13 +1147,23 @@ function Workspace({
   const focusedLogical=logicalEdges.find(edge=>edge.id===activeLogicalId);
   function printDevices():PrintDevice[] {
     const candidates=ref.current.nodes.filter(node=>visible(node.id));
+    const rendered=new Map(Array.from(flowViewport.current?.querySelectorAll<HTMLElement>(".react-flow__node")??[]).map(element=>[element.dataset.id,element]));
+    const scale=instance.current?.getZoom()??1;
     const result=candidates.flatMap(node=>{
       const internal=instance.current?.getInternalNode(node.id);
       const width=internal?.measured.width,height=internal?.measured.height;
       if(!internal||!width||!height)return [];
       const position=internal.internals.positionAbsolute;
-      const ports=new Map(node.data.ports.map(port=>[port.name,port]));
-      const sockets=(internal.internals.handleBounds?.source??[]).flatMap(handle=>{const port=handle.id?ports.get(handle.id):undefined;return port?[{name:port.name,enabled:port.enabled,ordinal:node.data.ports.indexOf(port)+1,x:position.x+handle.x,y:position.y+handle.y,width:handle.width,height:handle.height}]:[];});
+      const ports=new Map(node.data.ports.map((port,index)=>[port.name,{port,index}]));
+      const element=rendered.get(node.id);
+      if(!element)return [];
+      const rect=element.getBoundingClientRect();
+      const sockets=Array.from(element.querySelectorAll<HTMLElement>("[data-print-port]")).flatMap(socket=>{
+        const item=ports.get(socket.dataset.printPort??"");
+        if(!item)return [];
+        const bounds=socket.getBoundingClientRect();
+        return [{name:item.port.name,enabled:item.port.enabled,ordinal:item.index+1,x:position.x+(bounds.left-rect.left)/scale,y:position.y+(bounds.top-rect.top)/scale,width:bounds.width/scale,height:bounds.height/scale}];
+      });
       return [{id:node.id,hostname:node.data.hostname,model:node.data.model??node.data.vendor,kind:node.data.kind,...position,width,height,sockets}];
     });
     return result.length===candidates.length?result:[];
@@ -1303,7 +1340,7 @@ function Workspace({
     <>
       <button
         className="secondary"
-        title={t("Annuler")}
+        title={t("Annuler")+" (Ctrl+Z)"}
         aria-label={t("Annuler modification")}
         disabled={!history.past.length}
         onClick={() => restore("undo")}
@@ -1312,7 +1349,7 @@ function Workspace({
       </button>
       <button
         className="secondary"
-        title={t("Rétablir")}
+        title={t("Rétablir")+" (Ctrl+Y)"}
         aria-label={t("Rétablir modification")}
         disabled={!history.future.length}
         onClick={() => restore("redo")}
@@ -1384,7 +1421,14 @@ function Workspace({
       <div className={`workspace workspace-popup ${mobile ? "" : "desktop-workspace"} ${dockedCatalog ? "catalog-open" : ""}`}>
         {dockedCatalog && catalog}
 
-        <main className="canvas">
+        <main className="canvas" onKeyDown={event => {
+          if (event.defaultPrevented || document.querySelector("dialog[open]") || (event.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]")) return;
+          const key=event.key.toLowerCase(), modifier=event.ctrlKey||event.metaKey;
+          if (modifier && (key==="z" || key==="y")) {
+            event.preventDefault();
+            restore(key==="y"||event.shiftKey?"redo":"undo");
+          }
+        }}>
           <div className="canvas-header">
             <div className="project-heading">
               <Network size={16} aria-hidden="true"/>
@@ -1418,9 +1462,10 @@ function Workspace({
             className={`flow detail-${zoom < 0.55 ? "overview" : zoom > 1.15 ? "full" : "normal"} ${selectedIds.length ? "has-selection" : ""}`}
             tabIndex={0}
             onKeyDown={event => {
-              if ((event.target as HTMLElement).closest("input,textarea,select,button")) return;
-              if (event.key === "Escape") { setSelection([]); setSelectedId(null); setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); }
-              if (event.key === "Enter" && selectedIds.length === 1) selectDevice(selectedIds[0]);
+              if (event.defaultPrevented || (event.target as HTMLElement).closest("input,textarea,select,button,[contenteditable=true]")) return;
+              if (event.key === "Escape") { event.preventDefault(); setSelection([]); setSelectedId(null); setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); }
+              if (event.key === "Enter" && selectedIds.length === 1) { event.preventDefault(); selectDevice(selectedIds[0]); }
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") { event.preventDefault(); setSelection(nodes.filter(node=>visible(node.id)).map(node=>node.id)); setSelectedId(null); setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); }
               if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && selectedIds.length) { event.preventDefault(); setClipboard(selectedIds); }
               if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v" && clipboard.length) { event.preventDefault(); duplicateSelected(clipboard); }
               if (event.key === "Delete" && selectedIds.length) { event.preventDefault(); setConfirmRemove(true); }
@@ -1450,6 +1495,7 @@ function Workspace({
                 if (Array.isArray(members)) pickCable((members as CableMember[]).map(member=>member.id)); else if(edge.data?.logical)pickCable([],edge.id);
               }}
               onNodeClick={(event, node) => {
+                flowViewport.current?.focus({preventScroll:true});
                 setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false);
                 setInitialPort(undefined);
                 setSelectedId(node.id);
@@ -1457,8 +1503,8 @@ function Workspace({
               }}
               onNodeDoubleClick={(_, node) => selectDevice(node.id)}
               onNodeContextMenu={(event, node) => { event.preventDefault(); setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false);setSelectedId(node.id); setSelection([node.id]); }}
-              onMoveEnd={(_, viewport) => setZoom(viewport.zoom)}
-              onPaneClick={event => { if(editingCableRoute && focusedCable && instance.current) { const point=instance.current.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[5,5]}); setCableWaypoints(focusedCable.id,[...(manualRoutes.get(focusedCable.id)??[]),point]); return; } setSelectedId(null); setSelection([]); setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); }}
+              onMoveEnd={(_, viewport) => {setZoom(viewport.zoom);setCamera({...viewport,width:flowViewport.current?.clientWidth??0,height:flowViewport.current?.clientHeight??0});}}
+              onPaneClick={event => { flowViewport.current?.focus({preventScroll:true}); if(editingCableRoute && focusedCable && instance.current) { const point=instance.current.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[5,5]}); setCableWaypoints(focusedCable.id,[...(manualRoutes.get(focusedCable.id)??[]),point]); return; } setSelectedId(null); setSelection([]); setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); }}
               snapToGrid snapGrid={[20, 20]}
               deleteKeyCode={null}
               onInit={(flow) => {
@@ -1471,8 +1517,8 @@ function Workspace({
               maxZoom={2}
             >
               <Background id="minor-grid" variant={BackgroundVariant.Lines} className="minor-grid" color="var(--grid-minor)" gap={20} lineWidth={0.65} />
-              <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={zoom < 0.25 ? 400 : 100} lineWidth={1} />
-              {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(240, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
+              <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={zoom < 0.25 ? Math.max(400,Math.ceil(60/Math.max(.025,zoom)/100)*100) : 100} lineWidth={1} />
+              {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(520, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
               {alignmentGuides.length>0&&<ViewportPortal><svg className="alignment-guides" width="1" height="1" overflow="visible" aria-hidden="true">{alignmentGuides.map((guide,i)=><line key={i} x1={guide.axis==="x"?guide.coordinate:guide.from} x2={guide.axis==="x"?guide.coordinate:guide.to} y1={guide.axis==="y"?guide.coordinate:guide.from} y2={guide.axis==="y"?guide.coordinate:guide.to} strokeWidth={1.5/Math.max(.1,zoom)} strokeDasharray={`${5/zoom} ${3/zoom}`}/>)}</svg></ViewportPortal>}
               <CableLabelOverlay onSelect={pickCable} zoom={zoom}/>
               <Controls fitViewOptions={fitOptions} />

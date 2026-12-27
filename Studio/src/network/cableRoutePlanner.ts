@@ -60,6 +60,15 @@ function siteBounds(obstacles: CableObstacle[]) {
   return sites;
 }
 
+/** Local candidates stay inside the endpoint envelope plus the largest corridor offset. */
+function corridorObstacles(obstacles: CableObstacle[], a: Bounds, b: Bounds, offset: number) {
+  const padding = Math.max(84, offset) + 10;
+  const left = Math.min(a.x, b.x) - padding, top = Math.min(a.y, b.y) - padding;
+  const right = Math.max(a.x + a.width, b.x + b.width) + padding;
+  const bottom = Math.max(a.y + a.height, b.y + b.height) + padding;
+  return obstacles.filter(box => box.x < right && box.x + box.width > left && box.y < bottom && box.y + box.height > top);
+}
+
 function distanceInside(segment: CableSegment, box: Bounds) {
   const [a,b] = segment;
   const h = horizontal(segment);
@@ -164,7 +173,8 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     const unrelated = intersite ? [...sites].filter(([key])=>key!==sourceSite&&key!==targetSite).map(([,box])=>box) : [];
     const siteCorridors = intersite ? [sites.get(sourceSite),sites.get(targetSite),...unrelated].filter((box): box is Bounds => !!box) : [];
     const direct = request.manual?.length ? manualPortCable(start,end,a,b,sourceSide,targetSide,request.manual,other) : routePortCable(start,end,a,b,sourceSide,targetSide,offset,other);
-    const candidates = request.manual?.length && direct ? [direct] : [...(direct ? [direct] : []),...cableCorridorCandidates(start,end,a,b,sourceSide,targetSide,offset,other,siteCorridors)];
+    const localObstacles = intersite ? other : corridorObstacles(other, a, b, offset);
+    const candidates = request.manual?.length && direct ? [direct] : [...(direct ? [direct] : []),...cableCorridorCandidates(start,end,a,b,sourceSide,targetSide,offset,localObstacles,siteCorridors)];
     const directLength=direct ? segments(direct).reduce((sum,segment)=>sum+length(segment),0) : Infinity;
     const maxLength=directLength+Math.max(300,directLength*0.5);
     alternatives.set(id,candidates.map(points=>{
@@ -184,12 +194,13 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     const current=routes.get(request.id);
     if(!current)continue;
     const before=congestion(request.id,segments(current.points));
-    if(before.overlap<12)continue;
+    if(before.overlap<12&&before.crossings===0)continue;
     let best:{points:Point[];base:number;overlap:number;crossings:number}|undefined;
     for(const candidate of alternatives.get(request.id)??[]) {
       const stats=congestion(request.id,candidate.parts);
-      if(stats.crossings>before.crossings||stats.overlap>before.overlap-8)continue;
-      if(!best||stats.overlap<best.overlap||(stats.overlap===best.overlap&&candidate.base<best.base))best={...candidate,...stats};
+      if(stats.crossings>before.crossings||stats.overlap>before.overlap)continue;
+      if(stats.crossings===before.crossings&&stats.overlap>before.overlap-8)continue;
+      if(!best||stats.crossings<best.crossings||(stats.crossings===best.crossings&&(stats.overlap<best.overlap||(stats.overlap===best.overlap&&candidate.base<best.base))))best={...candidate,...stats};
     }
     if(!best)continue;
     for(const item of assignments.get(request.id)??[])reserved.remove(item);

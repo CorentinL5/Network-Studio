@@ -186,7 +186,12 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
   if (sameBounds(a,b)) return [];
   const candidates: Point[][] = [];
   const seen = new Set<string>();
+  const attempted = new Set<string>();
   const add = (points: Point[]) => {
+    // Several offsets produce the same path. Avoid checking its obstacles twice.
+    const rawKey = JSON.stringify(points);
+    if (attempted.has(rawKey)) return;
+    attempted.add(rawKey);
     if (!clearRoute(points,a,b,other)) return;
     const compacted = compact(points);
     const key = JSON.stringify(compacted);

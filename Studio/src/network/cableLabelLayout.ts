@@ -15,6 +15,9 @@ export interface CableLabelEntry {
   pickSegments?: CablePickSegment[];
   gaps?: Point[];
   logical?: boolean;
+  pending?: boolean;
+  printText?: string;
+  printColor?: string;
 }
 export interface CableLabelPlacement extends CableLabelEntry {
   x: number; y: number; width: number; height: number;

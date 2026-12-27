@@ -72,7 +72,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
         {paths.map(route=>{
           if(!route.label)return null;
           const {x,y}=route.label,width=Math.max(26,route.text.length*7+10);
-          return <g key={route.links[0].number} className="architecture-link-label selectable" role="button" aria-label={route.links[0].detail} onClick={()=>setSelectedPath(route.links[0].number)}>{route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} stroke="#7891ad"/>}<rect x={x-width/2} y={y-10} width={width} height={20} rx="2"/><text x={x} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text></g>;
+          return <g key={route.links[0].number} className="architecture-link-label selectable" aria-hidden="true" onClick={()=>{if(!editingLayout)setSelectedPath(route.links[0].number);}}>{route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} stroke="#7891ad"/>}<rect x={x-width/2} y={y-10} width={width} height={20} rx="2"/><text x={x} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text></g>;
         })}
         {!diagram.nodes.length&&<text className="architecture-name" x={32} y={100}>{tr("Aucun équipement","No devices")}</text>}
       </svg>
@@ -82,7 +82,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
       <button title={tr("Zoom avant","Zoom in")} aria-label={tr("Zoom avant","Zoom in")} onClick={()=>setMagnification(value=>Math.min(5,value*1.25))}><Plus size={17}/></button>
       <button title={tr("Ajuster","Fit view")} aria-label={tr("Ajuster","Fit view")} onClick={()=>setMagnification(1)}><Maximize size={16}/></button>
       <span>{Math.round(scale*100)}%</span>
-      <button title={tr("Organiser la vue","Arrange view")} aria-label={tr("Organiser la vue","Arrange view")} aria-pressed={editingLayout} onClick={()=>{setEditingLayout(value=>!value);setSelectedPath(null);}}><Move size={17}/></button>
+      <button className="architecture-arrange" title={tr("Organiser la vue","Arrange view")} aria-pressed={editingLayout} onClick={()=>{setEditingLayout(value=>!value);setSelectedPath(null);}}><Move size={17}/><span>{tr("Organiser","Arrange")}</span></button>
     </div>
     <div className="architecture-caption"><Network size={13}/>{editingLayout ? <><span>{tr("Glissez les équipements pour organiser la vue.","Drag devices to arrange the view.")}</span><button onClick={()=>onArrange([])}>{tr("Automatique","Automatic")}</button><button onClick={()=>setEditingLayout(false)}>{tr("Terminer","Done")}</button></> : selected ? <><span className="architecture-selected-text">{selected.links[0].source.hostname} ↔ {selected.links[0].target.hostname} · {selected.links[0].transport?.toUpperCase()??`${selectedPhysical.length} ${tr("liaison(s)","link(s)")}`}</span><button onClick={()=>selectedPhysical.length?onLinks(selectedPhysical):onLogical()}>{tr("Détails","Details")}</button><button aria-label={tr("Désélectionner","Clear selection")} onClick={()=>setSelectedPath(null)}>×</button></>:mode==="sites"?tr("Sélectionnez un site ou une liaison.","Select a site or link."):tr("Sélectionnez un équipement ou une liaison.","Select a device or link.")}</div>
   </div>;

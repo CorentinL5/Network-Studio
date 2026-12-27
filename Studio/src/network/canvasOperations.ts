@@ -181,9 +181,17 @@ export function distributeCanvasSelection(
   const nodes = topology.nodes.filter(node => selected.has(node.id))
     .sort((a, b) => a.position[coordinate] - b.position[coordinate] || a.id.localeCompare(b.id));
   if (nodes.length < 3) return topology;
+  const dimension = axis === "horizontal" ? "width" : "height";
+  const sizes = nodes.map(node => canvasNodeSize(node)[dimension]);
   const start = nodes[0].position[coordinate];
-  const end = nodes[nodes.length - 1].position[coordinate];
-  const positions = new Map(nodes.map((node, index) => [node.id, start + (end - start) * index / (nodes.length - 1)]));
+  const end = Math.max(...nodes.map((node,index)=>node.position[coordinate]+sizes[index]));
+  const gap = Math.max(16,(end-start-sizes.reduce((sum,size)=>sum+size,0))/(nodes.length-1));
+  let cursor=start;
+  const positions = new Map(nodes.map((node,index)=>{
+    const position=cursor;
+    cursor+=sizes[index]+gap;
+    return [node.id,position];
+  }));
   return { ...topology, nodes: topology.nodes.map(node => positions.has(node.id)
     ? { ...node, position: { ...node.position, [coordinate]: positions.get(node.id)! } } : node) };
 }

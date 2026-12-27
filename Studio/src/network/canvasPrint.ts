@@ -26,22 +26,34 @@ export function buildCanvasPrint(project:Project,devices:PrintDevice[],entries:C
   if(!devices.length)return undefined;
   const ids=new Set(devices.map(device=>device.id));
   const links=new Map(project.topology.edges.filter(edge=>ids.has(edge.source)&&ids.has(edge.target)).map(edge=>[edge.id,edge]));
-  const logical=new Map((project.topology.siteLinks??[]).filter(link=>ids.has(link.source)&&ids.has(link.target)).map(link=>[`logical-${link.id}`,link]));
-  const valid=entries.filter(entry=>(entry.pickSegments?.length||entry.route.length)&&(entry.logical?logical.has(entry.id):entry.members.some(id=>links.has(id))));
+  const logical=new Map<string,NonNullable<Project["topology"]["siteLinks"]>[number]>();
+  const logicalGroups=new Set<string>();
+  for(const link of project.topology.siteLinks??[]){
+    if(!ids.has(link.source)||!ids.has(link.target))continue;
+    const key=JSON.stringify([[link.source,link.target].sort(),link.transport]);
+    if(logicalGroups.has(key))continue;
+    logicalGroups.add(key);
+    logical.set("logical-"+link.id,link);
+  }
+  const valid=entries.filter(entry=>!entry.pending&&(entry.pickSegments?.length||entry.route.length)&&(entry.logical?logical.has(entry.id):entry.members.some(id=>links.has(id))));
   // A stale or not-yet-mounted plan cannot silently lose physical cables.
   const actual=new Set(valid.flatMap(entry=>entry.members));
   if([...links.keys()].some(id=>!actual.has(id)))return undefined;
-  const points=valid.flatMap(entry=>entry.pickSegments?.flatMap(part=>part.segment)??entry.route.flat());
-  const minX=Math.min(...devices.map(node=>node.x),...points.map(point=>point.x));
-  const minY=Math.min(...devices.map(node=>node.y),...points.map(point=>point.y));
-  const maxX=Math.max(...devices.map(node=>node.x+node.width),...points.map(point=>point.x));
-  const maxY=Math.max(...devices.map(node=>node.y+node.height),...points.map(point=>point.y));
+  const visibleLogical=new Set(valid.filter(entry=>entry.logical).map(entry=>entry.id));
+  if([...logical.keys()].some(id=>!visibleLogical.has(id)))return undefined;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  function include(point:Point) {
+    minX=Math.min(minX,point.x); minY=Math.min(minY,point.y);
+    maxX=Math.max(maxX,point.x); maxY=Math.max(maxY,point.y);
+  }
+  for(const node of devices){include(node);include({x:node.x+node.width,y:node.y+node.height});}
+  for(const entry of valid)for(const segment of entry.pickSegments?.map(part=>part.segment)??entry.route)for(const point of segment)include(point);
   const dx=40-minX,dy=76-minY;
   const translate=(point:Point)=>({x:point.x+dx,y:point.y+dy});
   const shifted=devices.map(node=>({...node,x:node.x+dx,y:node.y+dy,sockets:node.sockets.map(socket=>({...socket,x:socket.x+dx,y:socket.y+dy}))}));
   const labels=placeCableLabels(valid.map(entry=>{
     const segments=entry.pickSegments?.map(part=>part.segment)??entry.route;
-    const label=entry.logical?logical.get(entry.id)!.transport.toUpperCase():entry.members.length>1?`×${entry.members.length}`:"";
+    const label=entry.printText|| (entry.logical?logical.get(entry.id)!.transport.toUpperCase():entry.members.length>1?`×${entry.members.length}`:"");
     return {...entry,text:label||entry.text,fontSize:12,segments,priority:entry.members.length>1?3:2};
   }),devices);
   const labelById=new Map(labels.map(label=>[label.id,label]));
@@ -50,7 +62,7 @@ export function buildCanvasPrint(project:Project,devices:PrintDevice[],entries:C
     const parts=entry.pickSegments?.map(part=>part.segment)??entry.route;
     const label=labelById.get(entry.id);
     // Keep medium/VLAN color and ensure strong contrast on white paper.
-    const color=paperColor(entry.color);
+    const color=paperColor(entry.printColor??entry.color);
     return {id:entry.id,color,logical:Boolean(entry.logical),segments:parts.map(([a,b])=>[translate(a),translate(b)] as CableSegment),
       gaps:(entry.gaps??[]).map(translate),members:entry.members.flatMap(id=>{const edge=links.get(id);return edge?[`${hostnameById.get(edge.source)} ${edge.sourceHandle} ↔ ${hostnameById.get(edge.target)} ${edge.targetHandle}`]:[];}),
       ...(label?{label:{...translate(label),text:label.text}}:{})};

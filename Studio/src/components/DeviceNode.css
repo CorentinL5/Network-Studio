@@ -167,3 +167,6 @@
 .device-node.port-card:has(.dense-panel) .device-title :is(strong,small) { width: fit-content; max-width: 100%; background: var(--paper); }
 
 .device-node.port-card .device-chassis:is(.pc,.ap) .port-card-rows:has(.port-slot:nth-child(3)) { max-width: none; }
+
+/* Keep free-socket positions stable when the overview omits interactive handles. */
+.detail-overview .device-node.port-card .port-number { display:block; height:14px; }

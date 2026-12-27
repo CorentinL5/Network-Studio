@@ -334,3 +334,13 @@ Depuis la vue Physique, sélectionnez **Plan dessiné** dans l'export des schém
 Alignment guides appear while moving a device. Manual waypoints snap in 5-unit increments. Routing searches for a path around equipment and marks remaining conflicts. Use **Arrange view** in the Logical and Multisite views to move objects. Each arrangement is saved in the project and can be reset independently.
 
 From the Physical view, select the drawn canvas in the diagram export to download the visible plan as SVG, PNG or PDF. The printable plan preserves equipment coordinates, sockets and manual cable paths in a print-friendly style.
+
+### Consolidation de l'éditeur / Editor consolidation (0.8.15)
+
+Sur les projets de plus de 150 équipements et plusieurs sites, la vue multisite s'ouvre par défaut. Sélectionnez une agence pour accéder à son plan physique. À faible zoom, les prises conservent leur position mais le rendu est allégé. Zoomez sur les équipements pour modifier les ports. La sélection multiple et les commandes Espacer H/V tiennent compte de la taille des châssis. Ctrl+A sélectionne les équipements du plan, Ctrl+Z annule et Ctrl+Y rétablit.
+
+Large projects with more than 150 devices and multiple sites open in the multisite view. Select a site to access its physical canvas. At overview zoom, port positions stay fixed while socket rendering is simplified. Zoom in to edit ports. Space H/V accounts for chassis dimensions. Ctrl+A selects devices on the canvas, Ctrl+Z undoes and Ctrl+Y redoes.
+
+Le test de charge couvre 500 commutateurs et 1 500 liaisons. Le moteur cherche à réduire les croisements et les superpositions sans déplacer les points de passage manuels. Les croisements restants sont signalés graphiquement. Les exports reprennent les couleurs et les libellés des liaisons, même après un changement de zoom ou de sélection. Les fichiers d'import restent limités à 5 Mio.
+
+The load test covers 500 switches and 1,500 links. Routing reduces crossings and overlaps where possible while preserving manual waypoints. Remaining crossings have visual gaps. Exports retain cable colors and labels across zoom and selection changes. The import file limit remains 5 MiB.

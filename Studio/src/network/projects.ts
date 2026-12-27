@@ -254,7 +254,7 @@ function checkBounds(value: unknown): void {
   let count = 0;
   while (pending.length) {
     const item = pending.pop()!;
-    if (++count > 100000 || item.depth > 32) fail();
+    if (++count > 400000 || item.depth > 32) fail();
     if (typeof item.value === "string" && !text(item.value)) fail();
     if (Array.isArray(item.value)) {
       if (item.value.length > 10000) fail();
@@ -618,6 +618,7 @@ export function readTopology(value: unknown): Topology {
       !record(node.position) ||
       !finite(node.position.x) ||
       !finite(node.position.y) ||
+      Math.abs(node.position.x) > 1_000_000 || Math.abs(node.position.y) > 1_000_000 ||
       (node.type !== undefined && node.type !== "device")
     )
       fail();
