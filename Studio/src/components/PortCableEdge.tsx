@@ -1,7 +1,8 @@
-import { useContext, useEffect, useId, useMemo, useSyncExternalStore } from "react";
-import { BaseEdge, getSmoothStepPath, useInternalNode, type EdgeProps } from "@xyflow/react";
-import { roundedPortCable, routePortCable, type Bounds, type Point, type SocketDirection } from "../network/portCableRoute";
+import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { BaseEdge, getSmoothStepPath, useInternalNode, useReactFlow, type EdgeProps } from "@xyflow/react";
+import { roundedPortCable, routePortCable, manualPortCable, type Bounds, type Point, type SocketDirection } from "../network/portCableRoute";
 import type { CableMember } from "../network/cableGroups";
+import { useLanguage } from "../i18n/Language";
 
 import { CableLabels, CableObstacles, CableRoutes } from "./CableRouteContext";
 import type { CableRouteRequest } from "../network/cableRoutePlanner";
@@ -43,6 +44,18 @@ export function PortCableEdge(props: EdgeProps) {
   const registry = useContext(CableLabels);
   const planner = useContext(CableRoutes);
   const maskId = useId();
+  const flow = useReactFlow();
+  const {language}=useLanguage();
+  const [dragged, setDragged] = useState<{ index:number; point:Point } | null>(null);
+  const manual = Array.isArray(data?.manual) ? data.manual as Point[] : undefined;
+  const editing = Boolean(data?.editingRoute);
+  const moveWaypoint = data?.moveWaypoint as ((index:number, point:Point)=>void) | undefined;
+  const commitRoute = data?.commitRoute as ((points:Point[])=>void) | undefined;
+  const [segmentDrag,setSegmentDrag]=useState<{index:number;original:Point[];point:Point}|null>(null);
+  function segmentWaypoints(points:Point[],index:number,point:Point) {
+    const horizontal=points[index].y===points[index+1].y;
+    return points.slice(1,-1).map((value,i)=>i===index-1||i===index?{...value,...(horizontal?{y:point.y}:{x:point.x})}:value);
+  }
   const offset = typeof data?.routeOffset === "number" ? data.routeOffset : 18;
   const members = Array.isArray(data?.members) ? data.members as CableMember[] : noMembers;
   const sourceSide = sourcePosition === "top" ? "top" : "bottom";
@@ -63,8 +76,8 @@ export function PortCableEdge(props: EdgeProps) {
   const request = useMemo<CableRouteRequest | undefined>(()=>aBounds && bBounds ? {
     id, source, target, start:start.point, end:end.point, a:aBounds, b:bBounds, sourceSide,targetSide,
     offset:bundled ? 12 : offset, branches:[...start.segments,...end.segments], logical:Boolean(data?.logical),
-    priority: data?.logical ? 2 : bundled ? 0 : 1,
-  } : undefined,[id,source,target,start,end,aBounds,bBounds,sourceSide,targetSide,bundled,offset,data?.logical]);
+    priority: data?.logical ? 2 : bundled ? 0 : 1, manual,
+  } : undefined,[id,source,target,start,end,aBounds,bBounds,sourceSide,targetSide,bundled,offset,data?.logical,manual]);
   const key = request ? JSON.stringify(request) : "";
   useEffect(()=>{
     if (planner && request) planner.set(request,key,obstacles);
@@ -73,13 +86,19 @@ export function PortCableEdge(props: EdgeProps) {
   const planned = useSyncExternalStore(planner?.subscribe ?? noSubscribe,()=>planner?.get(id));
   const currentPlan = planned?.key===key ? planned?.route : undefined;
   const route = useMemo(() => {
+    if(aBounds&&bBounds&&segmentDrag){const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,segmentWaypoints(segmentDrag.original,segmentDrag.index,segmentDrag.point));return {...roundedPortCable(points),points};}
+    if (aBounds && bBounds && manual?.length && (dragged || !currentPlan)) {
+      const waypoints=manual.map((point,index)=>dragged?.index===index ? dragged.point : point);
+      const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,waypoints);
+      return {...roundedPortCable(points),points};
+    }
     if (currentPlan) return { ...roundedPortCable(currentPlan.points), points:currentPlan.points };
     const points = aBounds && bBounds ? routePortCable(start.point, end.point, aBounds, bBounds, sourceSide, targetSide, bundled ? 12 : offset, obstacles.filter(obstacle => obstacle.id !== source && obstacle.id !== target)) : undefined;
     if (points) return { ...roundedPortCable(points), points };
     const fallback = getSmoothStepPath({ sourceX: start.point.x, sourceY: start.point.y, targetX: end.point.x, targetY: end.point.y, sourcePosition, targetPosition, offset: Math.min(24, offset), borderRadius: 6 });
     return { path: fallback[0], labelX: fallback[1], labelY: fallback[2], points: [] as Point[] };
-  }, [currentPlan, aBounds, bBounds, start, end, sourceSide, targetSide, bundled, offset, obstacles, source, target, sourcePosition, targetPosition]);
-  const text = typeof label === "string" ? label : "";
+  }, [currentPlan, manual, dragged, segmentDrag, aBounds, bBounds, start, end, sourceSide, targetSide, bundled, offset, obstacles, source, target, sourcePosition, targetPosition]);
+  const text = !editing && typeof label === "string" ? label : "";
   const fontSize = typeof labelStyle?.fontSize === "number" ? labelStyle.fontSize : 12;
   const priority = data?.focused ? 4 : bundled ? 3 : data?.logical ? 2 : 1;
   const stroke = typeof style?.stroke === "string" ? style.stroke : "#7891ad";
@@ -92,11 +111,33 @@ export function PortCableEdge(props: EdgeProps) {
       segments: dimmed ? [] : [...routeSegments, ...start.segments, ...end.segments] });
     return () => registry.remove(id);
   }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed]);
-  const gaps = currentPlan?.gaps ?? [];
+  const gaps = dragged || segmentDrag ? [] : currentPlan?.gaps ?? [];
   const bounds = gaps.length ? { x:Math.min(...route.points.map(p=>p.x))-20, y:Math.min(...route.points.map(p=>p.y))-20, width:Math.max(...route.points.map(p=>p.x))-Math.min(...route.points.map(p=>p.x))+40, height:Math.max(...route.points.map(p=>p.y))-Math.min(...route.points.map(p=>p.y))+40 } : undefined;
   return <>
     {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={5} fill="black"/>)}</mask></defs>}
     {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.2" strokeDasharray={style?.strokeDasharray} opacity={Math.min(0.85, Number(style?.opacity ?? 1))} pointerEvents="none"/>}
     <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={bounds ? {...style,mask:`url(#${maskId})`} : style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={interactionWidth}/>
+    {editing && (segmentDrag?.original??route.points).slice(1,-2).map((point,i)=>{
+      const original=segmentDrag?.original??route.points,index=i+1,next=original[index+1];
+      if(original.length>34||Math.hypot(next.x-point.x,next.y-point.y)<60)return null;
+      const horizontal=point.y===next.y,center={x:(point.x+next.x)/2,y:(point.y+next.y)/2};
+      if(segmentDrag?.index===index){if(horizontal)center.y=segmentDrag.point.y;else center.x=segmentDrag.point.x;}
+      return <rect key={"segment-"+index} x={center.x-6} y={center.y-6} width={12} height={12} rx={2} className="manual-segment nodrag nopan" style={{cursor:horizontal?"ns-resize":"ew-resize"}} aria-label={language==="fr"?"Déplacer le segment":"Move cable segment"} role="button" tabIndex={0}
+        onPointerDown={event=>{event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);setSegmentDrag({index,original,point:center});}}
+        onPointerMove={event=>{if(segmentDrag?.index===index)setSegmentDrag({...segmentDrag,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})});}}
+        onPointerUp={event=>{event.stopPropagation();if(segmentDrag?.index===index)commitRoute?.(segmentWaypoints(original,index,flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})));setSegmentDrag(null);}}
+        onPointerCancel={()=>setSegmentDrag(null)} onClick={event=>event.stopPropagation()} onKeyDown={event=>{const delta=horizontal?(event.key==="ArrowUp"?-20:event.key==="ArrowDown"?20:0):(event.key==="ArrowLeft"?-20:event.key==="ArrowRight"?20:0);if(delta){event.preventDefault();event.stopPropagation();commitRoute?.(segmentWaypoints(original,index,{x:center.x+(horizontal?0:delta),y:center.y+(horizontal?delta:0)}));}}}/>;
+    })}
+    {editing && manual?.map((point,index)=>{
+      const position=dragged?.index===index ? dragged.point : point;
+      return <circle key={index} cx={position.x} cy={position.y} r={8} className="manual-waypoint nodrag nopan"
+        role="button" tabIndex={0} aria-label={`${language==="fr"?"Point de passage":"Waypoint"} ${index+1}`}
+        onPointerDown={event=>{ event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); setDragged({index,point}); }}
+        onPointerMove={event=>{ if(dragged?.index===index) setDragged({index,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})}); }}
+        onPointerUp={event=>{ event.stopPropagation(); if(dragged?.index===index) moveWaypoint?.(index,flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})); setDragged(null); }}
+        onPointerCancel={()=>setDragged(null)} onClick={event=>event.stopPropagation()}
+        onKeyDown={event=>{const delta:Record<string,Point>={ArrowLeft:{x:-20,y:0},ArrowRight:{x:20,y:0},ArrowUp:{x:0,y:-20},ArrowDown:{x:0,y:20}};const change=delta[event.key];if(change){event.preventDefault();event.stopPropagation();moveWaypoint?.(index,{x:point.x+change.x,y:point.y+change.y});}}}
+      />;
+    })}
   </>;
 }

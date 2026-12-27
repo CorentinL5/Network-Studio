@@ -194,11 +194,13 @@ export function validPhysical(
 
 /** Remove references invalidated by topology edits. Preserve all remaining physical data. */
 export function prunePhysical(topology: Topology): Topology {
+  const edges = new Set(topology.edges.map((e) => e.id));
+  const cableRoutes=topology.cableRoutes?.filter(route=>edges.has(route.edgeId));
+  if(cableRoutes && cableRoutes.length!==topology.cableRoutes?.length)topology={...topology,cableRoutes};
   const p = topology.physical;
   if (!p) return topology;
   const nodes = new Map(topology.nodes.map((n) => [n.id, n]));
   const sites = new Set((topology.sites ?? []).map((s) => s.id));
-  const edges = new Set(topology.edges.map((e) => e.id));
   const racks = p.racks.filter((r) => !r.siteId || sites.has(r.siteId));
   const byRack = new Map(racks.map((r) => [r.id, r]));
   return {

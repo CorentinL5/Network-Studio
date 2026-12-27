@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import type { Diagram } from "./diagrams.ts";
+import { diagramPaths, type Diagram } from "./diagrams.ts";
 
 const ink = rgb(0.14, 0.17, 0.18);
 const blue = rgb(0.66, 0.27, 0.16);
@@ -36,26 +36,28 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4") {
     page.drawRectangle({ x: x(group.x), y: y(group.y + group.height), width: group.width * scale, height: group.height * scale, borderColor: border, borderWidth: 0.7 });
     page.drawText(fit(group.name, 14 * scale, group.width * scale - 12, bold), { x: x(group.x + 12), y: y(group.y + 24), size: 14 * scale, font: bold, color: blue });
   }
-  for (const link of diagram.links) {
-    page.drawLine({
-      start: { x: x(link.source.x + 125), y: y(link.source.y + 54) },
-      end: { x: x(link.target.x + 125), y: y(link.target.y + 54) },
-      thickness: Math.max(0.5, 2 * scale), color: link.logical ? rgb(0.5, 0.35, 0.7) : muted,
-      ...(link.logical ? { dashArray: [4, 3] } : {}),
-    });
+  const paths=diagramPaths(diagram);
+  for (const route of paths) {
+    for(let i=1;i<route.points.length;i++){
+      const a=route.points[i-1],b=route.points[i];
+      page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(0.5,2*scale),
+        color:route.links[0].logical?rgb(0.5,0.35,0.7):muted,...(route.links[0].logical?{dashArray:[4,3]}:{})});
+    }
   }
   for (const node of diagram.nodes) {
     page.drawRectangle({ x: x(node.x), y: y(node.y + 108), width: 250 * scale, height: 108 * scale, color: rgb(1,1,1), borderColor: border, borderWidth: 0.8 });
     page.drawText(fit(node.hostname, 18 * scale, 222 * scale, bold), { x: x(node.x + 12), y: y(node.y + 26), font: bold, size: 18 * scale, color: ink });
     page.drawText(fit(node.model, 12 * scale, 222 * scale, regular), { x: x(node.x + 12), y: y(node.y + 48), font: regular, size: 12 * scale, color: muted });
-    page.drawText(fit(node.detail, 12 * scale, 222 * scale, regular), { x: x(node.x + 12), y: y(node.y + 78), font: regular, size: 12 * scale, color: blue });
+    page.drawText(fit(node.detail, 12 * scale, 222 * scale, regular), { x: x(node.x + 12), y: y(node.y + 76), font: regular, size: 12 * scale, color: blue });
+    if(node.zones?.length)page.drawText(fit(node.zones.join(" · "),10*scale,222*scale,regular),{x:x(node.x+12),y:y(node.y+96),font:regular,size:10*scale,color:node.zones.includes("DMZ")?blue:muted});
   }
-  for (const link of diagram.links) {
-    const cx = x((link.source.x + link.target.x + 250) / 2);
-    const cy = y((link.source.y + link.target.y + 108) / 2);
-    page.drawCircle({ x: cx, y: cy, size: 9 * scale, color: rgb(1,1,1), borderColor: muted, borderWidth: 0.5 });
-    const label = String(link.number), size = 10 * scale;
-    page.drawText(label, { x: cx - bold.widthOfTextAtSize(label, size) / 2, y: cy - 3 * scale, font: bold, size, color: ink });
+  for (const route of paths) {
+    if(!route.label)continue;
+    const cx=x(route.label.x),cy=y(route.label.y),size=Math.max(5,10*scale);
+    if(route.anchor)page.drawLine({start:{x:x(route.anchor.x),y:y(route.anchor.y)},end:{x:cx,y:cy},color:muted,thickness:0.5});
+    const label=printable(route.text,bold),w=bold.widthOfTextAtSize(label,size)+8;
+    page.drawRectangle({x:cx-w/2,y:cy-size/2-2,width:w,height:size+4,color:rgb(1,1,1),borderColor:muted,borderWidth:0.5});
+    page.drawText(label,{x:cx-bold.widthOfTextAtSize(label,size)/2,y:cy-size/3,font:bold,size,color:ink});
   }
   page.drawText("Network Studio · Design topology · See numbered links in register", { x: margin, y: 25, size: 9, font: regular, color: muted });
   if (diagram.links.length) {

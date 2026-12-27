@@ -6,7 +6,7 @@ import { sitesOf } from "../network/audit";
 import type { Project } from "../network/projects";
 
 export function DiagramExport({ project }: { project: Project }) {
-  const { t } = useLanguage();
+  const { t,language } = useLanguage();
   const [view, setView] = useState<DiagramView>("physical");
   const [site, setSite] = useState("");
   const [paper, setPaper] = useState<"A4" | "A3">("A4");
@@ -34,11 +34,11 @@ export function DiagramExport({ project }: { project: Project }) {
       <div className="settings-grid">
         <label>{t("Vue")}
           <select value={view} disabled={busy} onChange={(e) => { setView(e.target.value as DiagramView); setAsset(null); }}>
-            {Object.entries(diagramTitles).map(([key]) => <option key={key} value={key}>{t(({ physical: "Physique / L1", switching: "Commutation / L2", routing: "Routage / L3" })[key as DiagramView])}</option>)}
+            {Object.entries(diagramTitles).map(([key]) => <option key={key} value={key}>{t(({ physical: "Physique / L1", switching: "Commutation / L2", routing: "Routage / L3", multisite: "Multisite / WAN" })[key as DiagramView])}</option>)}
           </select>
         </label>
         <label>{t("Site")}
-          <select value={site} disabled={busy} onChange={(e) => { setSite(e.target.value); setAsset(null); }}>
+          <select value={site} disabled={busy || view==="multisite"} onChange={(e) => { setSite(e.target.value); setAsset(null); }}>
             <option value="">{t("Tous les sites")}</option>
             {sitesOf(project.topology).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
@@ -49,7 +49,7 @@ export function DiagramExport({ project }: { project: Project }) {
           </select>
         </label>
       </div>
-      <p className="muted">{diagram.nodes.length} {t("équipements")} · {diagram.links.length} {t("liaisons")}. {t("Les vues représentent la conception enregistrée. Les liaisons logiques intersites apparaissent en L3.")}</p>
+      <p className="muted">{diagram.nodes.length} {t(view==="multisite"?"site(s)":"équipements")} · {diagram.links.length} {t("liaisons")}. {language==="fr"?"Schémas de synthèse générés à partir du projet. Les liaisons logiques intersites apparaissent dans les vues L3 et multisite.":"Summary diagrams generated from the project. Logical intersite links appear in the L3 and multisite views."}</p>
       {svgUrl && <div className="diagram-preview"><img src={svgUrl} alt={diagram.title} /></div>}
       <div className="modal-actions">
         {svgUrl && <a className="secondary report-download" href={svgUrl} download={`${filename}.svg`}><Download size={16}/> SVG</a>}

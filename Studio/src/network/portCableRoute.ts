@@ -219,3 +219,26 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
   }
   return candidates;
 }
+
+/** Preserve the user's canvas waypoints while keeping the route orthogonal and
+ * the first and last segments attached to the socket rows. */
+export function manualPortCable(source: Point, target: Point, a: Bounds, b: Bounds,
+  sourceSide: SocketDirection, targetSide: SocketDirection, waypoints: Point[]): Point[] {
+  const exit=(p:Point,box:Bounds,side:SocketDirection):Point=>({
+    x:p.x, y:side==="top" ? Math.min(p.y,box.y)-12 : Math.max(p.y,box.y+box.height)+12,
+  });
+  const start=exit(source,a,sourceSide), end=exit(target,b,targetSide);
+  const points=[source,start];
+  for(const waypoint of [...waypoints,end]) {
+    const previous=points.at(-1)!;
+    if(previous.x!==waypoint.x && previous.y!==waypoint.y) {
+      // Prefer leaving the endpoint horizontally once the vertical socket lead has escaped.
+      const options=[{x:waypoint.x,y:previous.y},{x:previous.x,y:waypoint.y}];
+      const elbow=options.find(p=>![a,b].some(box=>crosses(previous,p,box)||crosses(p,waypoint,box))) ?? options[0];
+      points.push(elbow);
+    }
+    points.push(waypoint);
+  }
+  points.push(target);
+  return compact(points);
+}

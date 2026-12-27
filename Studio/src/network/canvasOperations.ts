@@ -132,6 +132,7 @@ export function duplicateCanvasSelection(
     ...topology,
     nodes: [...topology.nodes.map(node => node.selected ? { ...node, selected: false } : node), ...copies],
     edges: [...topology.edges, ...links],
+    ...(topology.cableRoutes?{cableRoutes:[...topology.cableRoutes,...topology.cableRoutes.flatMap(route=>{const edgeId=edgeMap.get(route.edgeId);return edgeId?[{edgeId,points:route.points.map(point=>({x:point.x+40,y:point.y+40}))}]:[];})]}:{}),
     ...(p ? { physical: {
       ...p,
       ports: [...p.ports, ...p.ports.flatMap(port => {
@@ -185,4 +186,26 @@ export function distributeCanvasSelection(
   const positions = new Map(nodes.map((node, index) => [node.id, start + (end - start) * index / (nodes.length - 1)]));
   return { ...topology, nodes: topology.nodes.map(node => positions.has(node.id)
     ? { ...node, position: { ...node.position, [coordinate]: positions.get(node.id)! } } : node) };
+}
+
+/** Magnetically align edges and centers only with nearby equipment. */
+export function magnetizeCanvasNode(node:NetworkNode, nodes:readonly NetworkNode[], threshold=12):NetworkNode {
+  const size=canvasNodeSize(node), original=node.position;
+  const peers=nodes.filter(other=>other.id!==node.id && other.data.siteId===node.data.siteId);
+  const position={...original};
+  for(const axis of ["x","y"] as const) {
+    const cross=axis==="x"?"y":"x", dimension=axis==="x"?"width":"height", otherDimension=axis==="x"?"height":"width";
+    let delta=threshold+1;
+    for(const peer of peers) {
+      const other=canvasNodeSize(peer);
+      if(Math.max(0,peer.position[cross]-original[cross]-size[otherDimension],original[cross]-peer.position[cross]-other[otherDimension])>500)continue;
+      for(const ratio of [0,.5,1]) {
+        const shift=peer.position[axis]+other[dimension]*ratio-(original[axis]+size[dimension]*ratio);
+        if(Math.abs(shift)<Math.abs(delta))delta=shift;
+      }
+    }
+    if(Math.abs(delta)<=threshold)position[axis]+=delta;
+  }
+  if(peers.some(peer=>overlapsCanvasNode(position,size,peer)))return node;
+  return position.x===original.x&&position.y===original.y?node:{...node,position};
 }

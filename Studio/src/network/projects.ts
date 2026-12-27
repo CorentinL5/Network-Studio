@@ -38,6 +38,8 @@ export interface FlowTest {
   expected: "reachable" | "blocked";
   failureEdge?: string;
 }
+export type CableWaypoint = { x: number; y: number };
+export type CableRoute = { edgeId: string; points: CableWaypoint[] };
 export type Topology = {
   nodes: NetworkNode[];
   edges: Edge[];
@@ -46,6 +48,7 @@ export type Topology = {
   siteLinks?: SiteLink[];
   physical?: PhysicalPlan;
   flowTests?: FlowTest[];
+  cableRoutes?: CableRoute[];
 };
 export type ProjectSnapshot = { name: string; topology: Topology; dossier?: DossierDetails };
 export type ProjectVersion = { id: string; label: string; createdAt: string; snapshot: ProjectSnapshot };
@@ -699,6 +702,7 @@ export function readTopology(value: unknown): Topology {
     )
       fail();
   }
+  const cableRoutes = readCableRoutes(value.cableRoutes, edgeIds);
   const siteData = readSites(value, nodes);
   const flowTests = readFlowTests(value.flowTests);
   if (
@@ -726,12 +730,26 @@ export function readTopology(value: unknown): Topology {
       : {}),
     ...siteData,
     ...(flowTests ? { flowTests } : {}),
+    ...(cableRoutes?.length ? { cableRoutes } : {}),
     ...(value.physical !== undefined
       ? { physical: value.physical as PhysicalPlan }
       : {}),
   };
 }
 
+function readCableRoutes(value: unknown, edgeIds: Set<string>): CableRoute[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > edgeIds.size) fail();
+  const used = new Set<string>();
+  return value.map(item => {
+    if (!record(item) || !text(item.edgeId) || !edgeIds.has(item.edgeId) || used.has(item.edgeId) ||
+        !Array.isArray(item.points) || !item.points.length || item.points.length > 32 ||
+        !item.points.every(point => record(point) && finite(point.x) && finite(point.y) &&
+          Math.abs(point.x) <= 1_000_000 && Math.abs(point.y) <= 1_000_000)) fail();
+    used.add(item.edgeId);
+    return { edgeId: item.edgeId, points: item.points.map(({x,y})=>({x,y})) };
+  });
+}
 export function readFlowTests(value: unknown): FlowTest[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 100 || !value.every(item => record(item) &&
@@ -809,7 +827,10 @@ function readSites(
 
 /** Remove React Flow's transient selection and measurement state before saving. */
 export function snapshotTopology(topology: Topology): Topology {
+  const edgeIds = new Set(topology.edges.map(edge=>edge.id));
+  const cableRoutes = readCableRoutes(topology.cableRoutes?.filter(route=>edgeIds.has(route.edgeId)),edgeIds);
   return {
+    ...(cableRoutes?.length ? { cableRoutes } : {}),
     ...(topology.flowTests ? { flowTests: readFlowTests(topology.flowTests) } : {}),
     ...(topology.physical
       ? {

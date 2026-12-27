@@ -33,6 +33,7 @@ export function groupPhysicalCables(topology: Topology): CableGroup[] {
     return [node.id, byName] as const;
   }));
   const media = new Map(topology.physical?.cables.map(cable => [cable.edgeId, cable.medium]));
+  const manual = new Set(topology.cableRoutes?.map(route=>route.edgeId));
   const groups = new Map<string, CableGroup>();
   const laneCounts = new Map<string, number>();
   for (const edge of topology.edges) {
@@ -46,7 +47,7 @@ export function groupPhysicalCables(topology: Topology): CableGroup[] {
     const medium = media.get(edge.id);
     const sourceSide = a?.side ?? "bottom", targetSide = b?.side ?? "bottom";
     const pair = JSON.stringify([source, target]);
-    const key = JSON.stringify([pair, sourceSide, targetSide, medium ?? null, a && b ? null : edge.id]);
+    const key = JSON.stringify([pair, sourceSide, targetSide, medium ?? null, a && b && !manual.has(edge.id) ? null : edge.id]);
     let group = groups.get(key);
     if (!group) {
       const lane = laneCounts.get(pair) ?? 0;
