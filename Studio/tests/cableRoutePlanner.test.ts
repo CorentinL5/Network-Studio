@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cableCrossing, visualCableCrossing, planCableRoutes, markCableCrossings, type PlannedCable, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
+import { cableCrossing, visualCableCrossing, planCableRoutes, markCableCrossings, sameCableRequest, type PlannedCable, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
 import { CABLE_GAP_RADIUS, splitCableSegments } from "../src/network/cableLabelLayout.ts";
 import { cableLaneCandidates, manualPortCable, routePortCable, type Point } from "../src/network/portCableRoute.ts";
 
@@ -8,6 +8,17 @@ function request(id:string,a:CableObstacle,b:CableObstacle,start:Point,end:Point
   return {id,source:a.id,target:b.id,a,b,start,end,sourceSide:"top",targetSide:"top",offset:18,branches:[],logical:false,priority:1};
 }
 const parts=(points:Point[])=>points.slice(1).map((p,i)=>[points[i],p] as [Point,Point]);
+
+test("zoom measurement jitter does not change a routing request, but real moves do",()=>{
+  const a={id:"a",x:0,y:0,width:190,height:100},b={id:"b",x:300,y:0,width:190,height:100};
+  const original=request("wire",a,b,{x:50,y:-10},{x:350,y:-10});
+  original.branches=[[{x:20,y:0},{x:20,y:-10}]];
+  const jitter={...original,start:{x:50.4,y:-10.2},branches:[[{x:20.1,y:0},{x:20.1,y:-10}]] as [Point,Point][]};
+  assert.ok(sameCableRequest(original,jitter));
+  assert.equal(sameCableRequest(original,{...original,a:{...a,x:20}}),false);
+  assert.equal(sameCableRequest(original,{...original,branches:[]}),false);
+  assert.equal(sameCableRequest(original,{...original,manual:[{x:150,y:-100}]}),false);
+});
 
 test("unrelated cables at a bend receive a visible gap, including branch ends",()=>{
   const horizontal:[Point,Point]=[{x:0,y:20},{x:40,y:20}];

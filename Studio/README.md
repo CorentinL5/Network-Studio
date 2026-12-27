@@ -388,3 +388,9 @@ The spatial routing index reuses segment cells and bounds. Large architecture dr
 Les exports PNG draw.io contenant un modèle XML intégré sont lus localement avant la reconnaissance optique. Les équipements nommés, les symboles réseau et les connexions explicites sont récupérés dans la fenêtre de vérification. Les labels de légende sont écartés. La reconnaissance des captures sans données intégrées conserve davantage de résolution et accepte les noms d'équipements français. Les ports, adresses et VLAN doivent encore être confirmés ou configurés dans le projet.
 
 Draw.io PNG exports containing an embedded XML model are parsed locally before OCR. Named equipment, network symbols and explicit connections are recovered in the review dialog. Legend labels are excluded. Raster-only recognition retains more resolution and supports French equipment labels. Ports, addresses and VLANs still require confirmation or configuration in the project.
+
+### Stabilité des câbles / Cable stability (0.8.22)
+
+Le zoom et la sélection conservent les trajets, faisceaux et points d'ancrage des libellés existants. Une branche sélectionnée est mise en évidence dans son faisceau. L'ouverture du mode de modification conserve également le trajet. Seule une modification de la géométrie ou une action de routage explicite recalcule les liaisons.
+
+Zoom and selection preserve existing routes, bundles and label anchors. A selected branch is highlighted within its bundle. Entering route editing also preserves geometry. Actual geometry changes or explicit routing edits trigger recalculation.

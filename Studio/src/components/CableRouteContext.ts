@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import { planCableRoutes, unresolvedCable, type CableObstacle, type CableRouteRequest, type PlannedCable } from "../network/cableRoutePlanner";
+import { planCableRoutes, sameCableRequest, unresolvedCable, type CableObstacle, type CableRouteRequest, type PlannedCable } from "../network/cableRoutePlanner";
 import type { CableLabelEntry } from "../network/cableLabelLayout";
 
 export const CableObstacles = createContext<CableObstacle[]>([]);
@@ -30,7 +30,7 @@ export function createCableRouteStore() {
   const listeners = new Map<string,Set<()=>void>>();
   let obstacles: CableObstacle[] = [];
   let publishedObstacles: CableObstacle[] | undefined;
-  let snapshot = new Map<string, { key:string; route:PlannedCable }>();
+  let snapshot = new Map<string, { key:string; request:CableRouteRequest; route:PlannedCable }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let worker: Worker | undefined;
   function cancel() {
@@ -45,14 +45,14 @@ export function createCableRouteStore() {
       timer=undefined;
       const entries=[...requests.values()];
       const input={requests:entries.map(item=>item.request),obstacles};
-      const keys=new Map(entries.map(({request,key})=>[request.id,key]));
+      const byId=new Map(entries.map(entry=>[entry.request.id,entry]));
       const publish=(planned:Map<string,PlannedCable>)=>{
-        const previous=snapshot,next=new Map<string,{key:string;route:PlannedCable}>();
+        const previous=snapshot,next=new Map<string,{key:string;request:CableRouteRequest;route:PlannedCable}>();
         const geometryChanged=publishedObstacles!==input.obstacles;
         const samePoints=(a:PlannedCable["points"],b:PlannedCable["points"])=>a.length===b.length&&a.every((point,i)=>point.x===b[i].x&&point.y===b[i].y);
         for(const [id,route] of planned){
-          const key=keys.get(id)!,old=previous.get(id);
-          next.set(id,old?.key===key&&old.route.conflict===route.conflict&&samePoints(old.route.points,route.points)&&samePoints(old.route.gaps,route.gaps)?old:{key,route});
+          const entry=byId.get(id)!;const old=previous.get(id);
+          next.set(id,old?.key===entry.key&&old.route.conflict===route.conflict&&samePoints(old.route.points,route.points)&&samePoints(old.route.gaps,route.gaps)?old:{...entry,route});
         }
         snapshot=next;
         publishedObstacles=input.obstacles;
@@ -80,7 +80,8 @@ export function createCableRouteStore() {
   }
   return {
     set(request: CableRouteRequest, key: string, nextObstacles: CableObstacle[]) {
-      const changed=obstacles!==nextObstacles || requests.get(request.id)?.key!==key;
+      const previous=requests.get(request.id);
+      const changed=obstacles!==nextObstacles || !previous || (previous.key!==key&&!sameCableRequest(previous.request,request));
       obstacles=nextObstacles;
       if (!changed) return;
       requests.set(request.id,{key,request}); schedule();

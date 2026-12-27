@@ -24,7 +24,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
   const handleKey=compactHandles?JSON.stringify([data.occupiedPorts,data.logicalPort]):portNames;
   useEffect(() => {
     updateNodeInternals(id);
-  }, [id, portNames, handleKey, compactPorts, compactHandles, data.kind, data.model, updateNodeInternals]);
+  }, [id, portNames, handleKey, compactHandles, data.kind, data.model, updateNodeInternals]);
   const layout = deviceFaceLayout(data);
   const { rows, columns, width, sidePanel } = layout;
   return (

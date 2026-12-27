@@ -1,7 +1,7 @@
 import { useContext, useMemo, useSyncExternalStore } from "react";
 import { ViewportPortal, useReactFlow } from "@xyflow/react";
 import { CableLabels, CableObstacles } from "./CableRouteContext";
-import { placeCableLabels, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
+import { placeCanvasCableLabels, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
 
 const empty: CableLabelEntry[] = [];
 const noSubscribe = () => () => {};
@@ -11,7 +11,7 @@ export function CableLabelOverlay({ onSelect,zoom,moving=false }: { onSelect: (i
   const registry = useContext(CableLabels), obstacles = useContext(CableObstacles);
   const flow=useReactFlow();
   const labels = useSyncExternalStore(registry?.subscribe ?? noSubscribe, registry?.snapshot ?? noSnapshot);
-  const placed = useMemo(() => moving?[]:placeCableLabels(labels, obstacles), [labels, obstacles,moving]);
+  const placed = useMemo(() => moving?[]:placeCanvasCableLabels(labels, obstacles), [labels, obstacles,moving]);
   if(moving)return null;
   return <ViewportPortal><div className="cable-label-layer">
     <svg className="cable-branch-hits" width="1" height="1" aria-hidden="true" overflow="visible">

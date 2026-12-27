@@ -24,6 +24,17 @@ export interface PlannedCable {
   conflict?: boolean;
 }
 
+/** React Flow measures socket offsets in screen space. Sub-pixel changes
+ * during zoom are not edits to the underlying drawing. */
+export function sameCableRequest(a:CableRouteRequest,b:CableRouteRequest):boolean {
+  const near=(p:Point,q:Point)=>Math.abs(p.x-q.x)<=1&&Math.abs(p.y-q.y)<=1;
+  const sameBounds=(p:Bounds,q:Bounds)=>p.x===q.x&&p.y===q.y&&p.width===q.width&&p.height===q.height;
+  return a.id===b.id&&a.source===b.source&&a.target===b.target&&a.sourceSide===b.sourceSide&&a.targetSide===b.targetSide&&a.offset===b.offset&&a.logical===b.logical&&a.priority===b.priority&&
+    sameBounds(a.a,b.a)&&sameBounds(a.b,b.b)&&near(a.start,b.start)&&near(a.end,b.end)&&
+    a.branches.length===b.branches.length&&a.branches.every(([p,q],index)=>near(p,b.branches[index][0])&&near(q,b.branches[index][1]))&&
+    (a.manual?.length??0)===(b.manual?.length??0)&&(a.manual??[]).every((point,index)=>point.x===b.manual![index].x&&point.y===b.manual![index].y);
+}
+
 /** Preserve every connection even when no valid corridor exists. Mark it for correction. */
 export function unresolvedCable(request: CableRouteRequest): PlannedCable {
   const {start,end,a,b,sourceSide,targetSide,manual}=request;

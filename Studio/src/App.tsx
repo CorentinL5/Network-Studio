@@ -1112,11 +1112,11 @@ function Workspace({
       const stroke = focused ? "#e8b56e" : active ? "#219468" : printColor;
       return { id: representative.id, source: group.source, target: group.target,
         sourceHandle: representative.sourceHandle, targetHandle: representative.targetHandle, type: "portCable",
-        data: { members, focused, pickCable, printColor, printText:compactLabel, manual: manualRoutes.get(representative.id), editingRoute: focused && editingCableRoute, moveWaypoint: moveCableWaypoint, commitRoute: (points:CableWaypoint[])=>setCableWaypoints(representative.id,points), routeOffset: group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
+        data: { members, focused, focusedMember:focused?focusedCable?.id:undefined, pickCable, printColor, printText:compactLabel, manual: manualRoutes.get(representative.id), editingRoute: focused && editingCableRoute, moveWaypoint: moveCableWaypoint, commitRoute: (points:CableWaypoint[])=>setCableWaypoints(focused&&focusedCable?focusedCable.id:representative.id,points), routeOffset: group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
         ariaLabel: `${graphIndex.byId.get(group.source)?.data.hostname ?? group.source} ↔ ${graphIndex.byId.get(group.target)?.data.hostname ?? group.target} · ${detailLabel || (language === "fr" ? "Liaison" : "Link")}`,
         selectable: false, deletable: false, focusable:false, animated: active,
-        className: count > 1 ? "cable-bundle cable-interactive" : focused ? "cable-focused cable-interactive" : "cable-interactive",
-        zIndex: focused ? 1 : 0,
+        className: `${count>1?"cable-bundle ":""}${focused?"cable-focused ":""}cable-interactive`,
+        zIndex: 0,
         style: { stroke, strokeWidth: focused || active ? 2.8 : count > 1 ? 2.45 : medium === "fiber" ? 2 : 1.65,
           strokeDasharray: medium === "wireless" ? "2 5" : medium === "fiber" ? "12 3 2 3" : medium === "dac" ? "10 3" : undefined,
           opacity: (focusedCable||activeLogicalId) && !focused ? 0.35 : 1 },
@@ -1126,9 +1126,8 @@ function Workspace({
     }
     return graphIndex.cableGroups.flatMap(group => {
       if (!visible(group.source) || !visible(group.target)) return [];
-      const focus = focusedCable && group.members.find(member => member.id === focusedCable.id);
-      const remaining = focus ? group.members.filter(member => member.id !== focus.id) : group.members;
-      return [...(remaining.length ? [drawGroup(group, remaining)] : []), ...(focus ? [drawGroup(group, [focus], true)] : [])];
+      const focused = Boolean(focusedCable&&group.members.some(member=>member.id===focusedCable.id));
+      return [drawGroup(group, group.members, focused)];
     });
   }, [graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable]);
   const logicalEdges: Edge[] = useMemo(() => {
@@ -1146,7 +1145,7 @@ function Workspace({
       targetHandle: graphIndex.byId.get(link.target)?.data.ports[0]?.name,
       type: "portCable", data: { routeOffset: 32, logical: true, pickCable, printColor:"#977bbd", printText:link.transport.toUpperCase()+(count>1? " · "+count:""), focused:activeLogicalId===`logical-${link.id}` },
       ariaLabel: `${graphIndex.byId.get(link.source)?.data.hostname??link.source} ↔ ${graphIndex.byId.get(link.target)?.data.hostname??link.target} · ${link.transport.toUpperCase()}`,
-      className:"cable-interactive", zIndex:activeLogicalId===`logical-${link.id}`?1:0,
+      className:"cable-interactive", zIndex:0,
       label: focusedCable || (activeLogicalId&&activeLogicalId!==`logical-${link.id}`) || !overviewLabelSize ? undefined : `${link.transport.toUpperCase()}${count > 1 ? ` · ${count}` : ""}${!linkOverview ? (language === "fr" ? " · logique" : " · logical") : ""}`,
       selectable: false, deletable: false, focusable:false, labelStyle: { fontSize: overviewLabelSize || 12 },
       style: { stroke: activeLogicalId===`logical-${link.id}`?"#e8b56e":"#977bbd", strokeDasharray: "8 5", strokeWidth: activeLogicalId===`logical-${link.id}`?3:2.1, opacity: focusedCable||(activeLogicalId&&activeLogicalId!==`logical-${link.id}`)?0.35:1 },

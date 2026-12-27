@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeCableLabels, type CableLabelEntry, type CableSegment } from "../src/network/cableLabelLayout.ts";
+import { placeCableLabels, placeCanvasCableLabels, type CableLabelEntry, type CableSegment } from "../src/network/cableLabelLayout.ts";
 
 function entry(id: string, text: string, y: number, priority = 1): CableLabelEntry {
   const path: CableSegment[] = [[{x:0,y},{x:240,y}]];
@@ -25,4 +25,11 @@ test("blocked positions are omitted, prioritized bundle labels remain clickable"
   const recovered = placeCableLabels([entry("one","VLAN 1",0), entry("two","×8 · VLAN 1",0,3)], []);
   assert.equal(recovered[0].id,"two");
   assert.deepEqual(recovered[0].members,["two"]);
+});
+
+test("canvas labels retain their anchor when zoom or selection changes their presentation",()=>{
+  const entries=[{...entry("single","VLAN 1",0),printText:"VLAN 1"},{...entry("bundle","×6 · VLAN 20",7),members:["a","b"],printText:"×6 · VLAN 20"}];
+  const before=placeCanvasCableLabels(entries,[]).find(label=>label.id==="bundle")!;
+  const after=placeCanvasCableLabels([{...entries[0],text:""},{...entries[1],text:"×6",fontSize:26,priority:4}],[]).find(label=>label.id==="bundle")!;
+  assert.deepEqual({x:after.x,y:after.y,anchor:after.anchor},{x:before.x,y:before.y,anchor:before.anchor});
 });

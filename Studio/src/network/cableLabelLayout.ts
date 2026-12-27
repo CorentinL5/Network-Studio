@@ -126,6 +126,19 @@ export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]
   return placements;
 }
 
+/** Reserve the same label anchors for all zoom levels and focus states. The
+ * current presentation can shorten or hide a badge without moving it. */
+export function placeCanvasCableLabels(entries:CableLabelEntry[],obstacles:Bounds[]):CableLabelPlacement[] {
+  const byId=new Map(entries.map(entry=>[entry.id,entry]));
+  const canonical=entries.map(entry=>({...entry,text:(entry.printText??entry.text)+(entry.logical&&entry.printText?" · logical":""),fontSize:12,priority:entry.members.length>1?3:entry.logical?2:1}));
+  return placeCableLabels(canonical,obstacles).flatMap(({id,x,y,anchor})=>{
+    const entry=byId.get(id)!;
+    if(!entry.text)return [];
+    const width=Math.ceil(entry.text.length*entry.fontSize*.66+10),height=Math.ceil(entry.fontSize*1.35+5);
+    return [{...entry,x,y,width,height,anchor}];
+  });
+}
+
 export type CablePick = { members:string[]; logicalId?:string };
 
 function distanceToSegment(point:Point,[a,b]:CableSegment) {
