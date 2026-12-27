@@ -667,3 +667,79 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     box-shadow: inset 0 2px var(--accent);
   }
 }
+
+/* Architecture sheets use the same symbols, spacing and labels as the exports. */
+.architecture-view {
+  --sheet-line: #8297a1;
+  --sheet-wire: #536b78;
+  --sheet-logical: #70589a;
+  background-color: var(--paper);
+  background-image: radial-gradient(var(--grid-major) 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
+}
+:root[data-theme="dark"] .architecture-view {
+  --sheet-line: #708088;
+  --sheet-wire: #9eb4bf;
+  --sheet-logical: #b6a1d9;
+}
+.architecture-scroll { padding: 12px; }
+.architecture-svg { overflow: visible; font-family: "Segoe UI", Arial, sans-serif; }
+.architecture-group {
+  fill: var(--surface);
+  fill-opacity: .38;
+  stroke: var(--sheet-line);
+  stroke-width: 1;
+  stroke-dasharray: none;
+}
+.architecture-group-title { font-size: 16px; font-weight: 650; fill: var(--ink); }
+.architecture-group-summary { font-size: 10px; fill: var(--subtle); }
+.architecture-card { fill: var(--surface); stroke: var(--sheet-line); stroke-width: 1; }
+.architecture-node.boundary .architecture-card { stroke: var(--sheet-logical); stroke-dasharray: 6 3; }
+.architecture-node { outline: none; }
+.architecture-node:hover .architecture-card,
+.architecture-node:focus-visible .architecture-card,
+.architecture-node.dragging .architecture-card {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.architecture-node:focus-visible .architecture-card { stroke-dasharray: 4 2; }
+.architecture-divider { stroke: var(--line); stroke-width: 1; }
+.architecture-name { font: 700 16px "Segoe UI", Arial, sans-serif; fill: var(--ink); }
+.architecture-detail { font: 11px "Segoe UI", Arial, sans-serif; fill: var(--subtle); }
+.architecture-address { font: 550 12px Consolas, "Courier New", monospace; fill: var(--ink); }
+.architecture-zone { font: 10px "Segoe UI", Arial, sans-serif; fill: var(--subtle); }
+.architecture-line { stroke: var(--sheet-wire); stroke-width: 2; stroke-linejoin: round; }
+.architecture-link.logical .architecture-line { stroke: var(--sheet-logical); stroke-dasharray: 7 5; }
+.architecture-link.conflict .architecture-line { stroke: #b65b39; stroke-dasharray: 5 4; }
+.architecture-link:hover .architecture-line,
+.architecture-link:focus-within .architecture-line,
+.architecture-link.selected .architecture-line { stroke: var(--accent); stroke-width: 3; }
+.architecture-hit { stroke-width: 16; }
+.architecture-hit:focus-visible { stroke: var(--accent); stroke-opacity: .2; }
+.architecture-link-label rect { fill: var(--surface); stroke: var(--sheet-line); stroke-width: 1; }
+.architecture-link-label text { fill: var(--ink); font: 10px Consolas, "Courier New", monospace; }
+.architecture-label-leader, .architecture-annotation line { stroke: var(--sheet-line); stroke-width: 1; }
+.architecture-annotation { pointer-events: none; }
+.architecture-annotation rect { fill: var(--surface); stroke: var(--sheet-line); stroke-width: .8; }
+.architecture-annotation text { font: 11px Consolas, "Courier New", monospace; fill: var(--ink); }
+.architecture-annotation text:first-of-type { font-weight: 650; }
+.architecture-controls {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  margin: 4px 12px;
+  padding: 2px;
+  box-shadow: none;
+}
+.architecture-caption {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  justify-content: flex-start;
+  padding: 6px 12px;
+}
+@media (max-width: 700px) {
+  .architecture-scroll { padding: 8px; }
+  .architecture-controls { margin: 4px 8px; }
+  .architecture-controls button { min-width: 42px; min-height: 42px; }
+  .architecture-caption { padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
+}

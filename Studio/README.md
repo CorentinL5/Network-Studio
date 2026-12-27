@@ -354,3 +354,13 @@ The canvas marks routes that cannot be confirmed clear. Cables remain selectable
 La préparation contrôle les ports utilisés plusieurs fois, les noms de fichiers incompatibles, les passerelles IPv4 et des incohérences VLAN/DHCP. Les générateurs Cisco, Huawei VRP, H3C Comware et Junos ont des contrôles supplémentaires sur les profils pris en charge. La qualification des commandes sur le matériel et la version réels reste nécessaire.
 
 Preparation checks duplicate port use, incompatible filenames, IPv4 gateways and VLAN/DHCP inconsistencies. Cisco, Huawei VRP, H3C Comware and Junos generators have additional checks for supported profiles. Commands still require qualification on the actual hardware and version.
+
+### Schémas d'architecture / Architecture diagrams (0.8.17)
+
+La vue logique organise les routeurs, pare-feux, commutateurs, serveurs et clients par niveau de réseau. Les notes sur les liaisons reprennent les interfaces, modes Access/Trunk/routé, VLAN, adresses, masques et passerelles du projet. Les faisceaux et leurs interfaces restent consultables dans le registre. Choisissez un site pour afficher son plan et les connexions externes réellement déclarées. Les marqueurs WAN et les agences distantes sont des représentations du plan, sans ajout d'équipement au projet.
+
+The logical view arranges routers, firewalls, switches, servers and clients by network tier. Link notes use the actual project interfaces, Access/Trunk/routed modes, VLANs, addresses, prefixes and gateways. Bundles and their interfaces remain available in the link register. Select a site to inspect its plan and declared external connections. WAN and remote-site markers are diagram representations and do not add equipment to the project.
+
+La vue multisite place un site central selon ses connexions déclarées et distingue les supports physiques, WAN et VPN. Les exports SVG, PNG et PDF utilisent les mêmes symboles et trajets. Le ZIP de préparation comprend les plans L3 et multisites en SVG et PDF lorsque plusieurs sites sont présents. Les notes détaillées sont affichées selon l'espace disponible. Pour les topologies denses, le registre conserve les détails de toutes les interfaces.
+
+The multisite view positions a central site according to its declared connections and distinguishes physical links, WAN and VPN. SVG, PNG and PDF exports use the same symbols and routes. The preparation ZIP includes L3 and multisite diagrams in SVG and PDF for multiple sites. Detailed notes are displayed when space permits. The link register retains all interface details on dense topologies.

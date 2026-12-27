@@ -137,7 +137,7 @@ export function prepareDeployment(topology: Topology) {
       stage: graph.stages.get(id),
     };
   });
-  const filenames = new Set(["deploiement.md", "verification.md", "inventaire.md", "topologie.json", "dossier.pdf", "manifeste.json", "recette.csv", "cablage.csv", "qualification.md", "intervention.md", "dependances.csv", "matrice-flux.csv", "inventaire-ipv6.csv", "nomenclature.csv", "schema-l1.pdf", "schema-l1.svg", "schema-l2.svg", "schema-l3.svg", "qualification.csv", "recette-flux.csv", "recette-materiel.json", "dependances-services.csv", "informations-client.json"]);
+  const filenames = new Set(["deploiement.md", "verification.md", "inventaire.md", "topologie.json", "dossier.pdf", "manifeste.json", "recette.csv", "cablage.csv", "qualification.md", "intervention.md", "dependances.csv", "matrice-flux.csv", "inventaire-ipv6.csv", "nomenclature.csv", "schema-l1.pdf", "schema-l1.svg", "schema-l2.svg", "schema-l3.svg", "schema-l3.pdf", "schema-multisite.svg", "schema-multisite.pdf", "qualification.csv", "recette-flux.csv", "recette-materiel.json", "dependances-services.csv", "informations-client.json"]);
   const candidateNames = new Set<string>();
   for (const { configuration } of devices) {
     if (!configuration) continue;

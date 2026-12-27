@@ -1,9 +1,10 @@
 import { siteFor, sitesOf } from "./audit.ts";
 import type { Device, Port } from "./model.ts";
 import type { Project } from "./projects.ts";
-import { planCableRoutes, type CableRouteRequest } from "./cableRoutePlanner.ts";
+import { planCableRoutes, unresolvedCable, type CableRouteRequest } from "./cableRoutePlanner.ts";
 import { placeCableLabels, type CableSegment } from "./cableLabelLayout.ts";
 import { roundedPortCable, routePortCable, type Point, type SocketDirection } from "./portCableRoute.ts";
+import { diagramSymbol } from "./diagramSymbols.ts";
 
 export type DiagramView = "physical" | "switching" | "routing" | "multisite";
 export const diagramTitles: Record<DiagramView, string> = {
@@ -32,6 +33,11 @@ export interface DiagramNode {
   deviceCount?: number;
   gatewayCount?: number;
   siteId?: string;
+  vendor?: string;
+  summaryLines?: string[];
+  boundary?: boolean;
+  remoteSiteId?: string;
+  externalTransport?: string;
   x: number;
   y: number;
 }
@@ -44,9 +50,12 @@ export interface DiagramLink {
   transport?: string;
   caption?: string;
   members?: string[];
+  sourceLabel?: string[];
+  targetLabel?: string[];
 }
-export interface DiagramGroup { name: string; x: number; y: number; width: number; height: number }
+export interface DiagramGroup { name: string; x: number; y: number; width: number; height: number; summary?:string }
 export interface Diagram {
+  view?: DiagramView;
   title: string;
   width: number;
   height: number;
@@ -71,6 +80,16 @@ function portLabel(port: Port | undefined, view: DiagramView) {
   }
   return port.name;
 }
+/** Interface details come from the project. Do not infer a gateway or address. */
+function interfaceLines(port:Port|undefined):string[] {
+  if(!port)return ["Port ?"];
+  const mode=port.mode==="access" ? `Access · VLAN ${port.vlan}` :
+    port.mode==="trunk" ? `Trunk · VLAN ${port.allowedVlans || "—"}${port.nativeVlan!==undefined?` · Native ${port.nativeVlan}`:""}` : "Routed";
+  const addresses=[port.address?`${port.address}/${port.prefix}`:"",port.ipv6??"",port.dhcp?"DHCP":"",
+    ...(port.subinterfaces??[]).filter(sub=>sub.enabled&&sub.address).map(sub=>`VLAN ${sub.vlan} · ${sub.address}/${sub.prefix}`)].filter(Boolean);
+  return [port.name,[mode,port.zone?.toUpperCase(),port.enabled?"":"Disabled"].filter(Boolean).join(" · "),
+    ...addresses,...(port.gateway?[`GW ${port.gateway}`]:[]),...(port.ipv6Gateway?[`GW6 ${port.ipv6Gateway}`]:[])];
+}
 
 /** Apply the saved arrangement only to the matching view and site scope. */
 export function buildDiagram(project:Project,view:DiagramView,onlySite?:string,maximumColumns=4):Diagram {
@@ -79,13 +98,21 @@ export function buildDiagram(project:Project,view:DiagramView,onlySite?:string,m
   if(!saved.length)return diagram;
   const byId=new Map(saved.map(position=>[position.id,position]));
   const nodes=diagram.nodes.map(node=>{const position=byId.get(node.id);return position?{...node,x:position.x,y:position.y}:node;});
+  // An external WAN marker is derived from declared links and must not overwrite
+  // a manually arranged device position from an earlier project version.
+  const occupied=nodes.filter(node=>!node.boundary);
+  for(const marker of nodes.filter(node=>node.boundary)){
+    if(occupied.some(node=>marker.x<node.x+cardWidth+20&&marker.x+cardWidth+20>node.x&&marker.y<node.y+cardHeight+20&&marker.y+cardHeight+20>node.y))
+      marker.x=Math.max(...occupied.map(node=>node.x+cardWidth))+80;
+    occupied.push(marker);
+  }
   const nodeById=new Map(nodes.map(node=>[node.id,node]));
   const links=diagram.links.map(link=>({...link,source:nodeById.get(link.source.id)!,target:nodeById.get(link.target.id)!}));
   const groups=view==="multisite"?[]:sitesOf(project.topology).flatMap(site=>{
     const members=nodes.filter(node=>node.siteId===site.id);
     if(!members.length)return [];
     const x=Math.max(0,Math.min(...members.map(node=>node.x))-24),y=Math.max(70,Math.min(...members.map(node=>node.y))-42);
-    return [{name:site.name,x,y,width:Math.max(...members.map(node=>node.x+cardWidth))+24-x,height:Math.max(...members.map(node=>node.y+cardHeight))+42-y}];
+    return [{name:site.name,x,y,width:Math.max(...members.map(node=>node.x+cardWidth))+24-x,height:Math.max(...members.map(node=>node.y+cardHeight))+42-y,summary:site.network?`${site.network}/${site.prefix}`:undefined}];
   });
   const cleanGroups=groups.filter(group=>!groups.some(other=>other!==group&&group.x<other.x+other.width&&group.x+group.width>other.x&&group.y<other.y+other.height&&group.y+group.height>other.y));
   const width=Math.max(400,...nodes.map(node=>node.x+cardWidth+60),...cleanGroups.map(group=>group.x+group.width+16));
@@ -98,14 +125,57 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
   const sites = sitesOf(topology).filter((site) => !onlySite || site.id === onlySite);
   const groups: DiagramGroup[] = [], nodes: DiagramNode[] = [];
   const devices = new Map(topology.nodes.map((node) => [node.id, node.data]));
+  const owners=new Map(topology.nodes.map(node=>[node.id,siteFor(topology,node.data).id]));
   const neighbors=new Map(topology.nodes.map(node=>[node.id,new Set<string>()]));
   for(const edge of topology.edges){neighbors.get(edge.source)?.add(edge.target);neighbors.get(edge.target)?.add(edge.source);}
   const placements = new Map(topology.physical?.placements.map((placement) => [placement.nodeId, placement]) ?? []);
   const racks = new Map(topology.physical?.racks.map((rack) => [rack.id, rack.name]) ?? []);
   const cables = new Map(topology.physical?.cables.map((cable) => [cable.edgeId, cable.medium]) ?? []);
-  const columns = Math.max(1,Math.min(maximumColumns,Math.max(1,...sites.map(site=>topology.nodes.filter(node=>siteFor(topology,node.data).id===site.id).length))));
-  const width = columns * cardWidth + (columns + 1) * gapX;
-  let rowY = 90;
+  const rank:Record<Device["kind"],number>={router:0,firewall:1,switch:2,server:3,nas:3,ap:3,pc:4};
+  const columns = Math.max(1,Math.min(maximumColumns,Math.max(1,...sites.map(site=>{
+    const members=topology.nodes.filter(node=>siteFor(topology,node.data).id===site.id);
+    if(view!=="routing")return members.length;
+    const tiers=new Map<number,number>();
+    for(const node of members)tiers.set(rank[node.data.kind],(tiers.get(rank[node.data.kind])??0)+1);
+    return Math.max(1,...tiers.values());
+  }))));
+  const logicalGap=view==="routing"?(maximumColumns===1?150:116):gapY;
+  const width = view==="routing"?Math.max(maximumColumns===1?400:620,columns*(cardWidth+gapX)+gapX+120):columns * cardWidth + (columns + 1) * gapX;
+  const external=new Map<string,{site:ReturnType<typeof sitesOf>[number];transport:string;id:string}>();
+  const externalLinks=view==="routing"&&onlySite?(topology.siteLinks??[]).filter(link=>{
+    const a=owners.get(link.source),b=owners.get(link.target);
+    return !!a&&!!b&&a!==b&&(a===onlySite||b===onlySite);
+  }):[];
+  const knownIds=new Set(devices.keys());
+  function declareBoundary(remote:string|undefined,transport:string){
+    const site=sitesOf(topology).find(item=>item.id===remote);
+    if(!site)return;
+    const key=JSON.stringify([site.id,transport]);
+    if(external.has(key))return;
+    let id=`external-${external.size}`;
+    while(knownIds.has(id))id+="-";
+    knownIds.add(id);external.set(key,{site,transport,id});
+  }
+  for(const link of externalLinks){
+    const remote=owners.get(link.source)===onlySite?owners.get(link.target):owners.get(link.source);
+    declareBoundary(remote,link.transport);
+  }
+  const physicalBoundaryTransport=new Map<string,string>();
+  if(view==="routing"&&onlySite)for(const edge of topology.edges){
+    const a=owners.get(edge.source),b=owners.get(edge.target);
+    if(!a||!b||a===b||(a!==onlySite&&b!==onlySite))continue;
+    const declared=externalLinks.find(link=>(link.source===edge.source&&link.target===edge.target)||(link.target===edge.source&&link.source===edge.target));
+    const transport=declared?.transport??"physical";
+    declareBoundary(a===onlySite?b:a,transport);
+    physicalBoundaryTransport.set(edge.id,transport);
+  }
+  const boundaryRows=Math.ceil(external.size/columns);
+  [...external.values()].forEach(({site,transport,id},index)=>{
+    const count=Math.min(columns,external.size-Math.floor(index/columns)*columns);
+    nodes.push({id,hostname:site.name,model:transport.toUpperCase(),kind:"router",detail:site.network?`${site.network}/${site.prefix}`:"—",boundary:true,remoteSiteId:site.id,externalTransport:transport,
+      x:(width-count*(cardWidth+gapX)+gapX)/2+(index%columns)*(cardWidth+gapX),y:90+Math.floor(index/columns)*(cardHeight+64)});
+  });
+  let rowY = 90+(boundaryRows?boundaryRows*(cardHeight+64)+10:0);
   for (const site of sites) {
     const candidates = topology.nodes.filter((node) => siteFor(topology, node.data).id === site.id)
       .sort((a, b) => kindOrder[a.data.kind] - kindOrder[b.data.kind] || a.data.hostname.localeCompare(b.data.hostname));
@@ -120,9 +190,28 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
       }
     }
     if (!siteNodes.length) continue;
-    const rows = Math.ceil(siteNodes.length / columns);
-    const height = 50 + rows * (cardHeight + gapY);
-    groups.push({ name: site.name, x: 16, y: rowY, width: width - 32, height });
+    // L3 follows the path from the edge to access and endpoints. Keep each
+    // tier together, even when the equipment was added in a different order.
+    const positions=new Map<string,Point>();
+    let rows=0;
+    if(view==="routing"){
+      const tiers=new Map<number,typeof siteNodes>();
+      for(const node of siteNodes){
+        const tier=rank[node.data.kind];
+        tiers.set(tier,[...(tiers.get(tier)??[]),node]);
+      }
+      for(const [,tier] of [...tiers].sort(([a],[b])=>a-b)){
+        for(let i=0;i<tier.length;i++){
+          const row=Math.floor(i/columns), count=Math.min(columns,tier.length-row*columns);
+          positions.set(tier[i].id,{x:(width-count*(cardWidth+gapX)+gapX)/2+(i%columns)*(cardWidth+gapX),y:rowY+48+(rows+row)*(cardHeight+logicalGap)});
+        }
+        rows+=Math.ceil(tier.length/columns);
+      }
+    }else{
+      rows=Math.ceil(siteNodes.length/columns);
+    }
+    const height = 50 + rows * (cardHeight + logicalGap);
+    groups.push({ name: site.name, x: 16, y: rowY, width: width - 32, height, summary:site.network?`${site.network}/${site.prefix}`:undefined });
     siteNodes.forEach(({ id, data }, index) => {
       const placement = placements.get(id);
       const detail = view === "physical"
@@ -135,8 +224,12 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
             ]).filter(Boolean).join(" · ") || (data.ports.some((port) => port.dhcp) ? "DHCP" : "—");
       nodes.push({
         id, hostname: data.hostname, model: data.model || data.vendor,
-        kind: data.kind, detail, siteId:site.id, zones:[...new Set([...data.ports.filter(port=>port.enabled&&port.zone).map(port=>port.zone!.toUpperCase()),...data.vlans.map(vlan=>"VLAN "+vlan.id+" "+vlan.name),...data.ports.filter(port=>port.enabled&&port.mode==="access"&&!data.vlans.some(vlan=>vlan.id===port.vlan)).map(port=>"VLAN "+port.vlan)])], x: gapX + index % columns * (cardWidth + gapX),
-        y: rowY + 48 + Math.floor(index / columns) * (cardHeight + gapY),
+        kind: data.kind, detail, siteId:site.id, vendor:data.vendor,
+        summaryLines:[...(data.ospf?[`OSPF · ${data.ospf.routerId}`]:[]),...(data.bgp?[`BGP · AS ${data.bgp.asn}`]:[]),
+          ...(data.firewall?["Firewall"]:[]),...(data.services?.dns?["DNS"]:[]),...(data.services?.dhcp||data.dhcpPools?.length?["DHCP"]:[])],
+        zones:[...new Set([...data.ports.filter(port=>port.enabled&&port.zone).map(port=>port.zone!.toUpperCase()),...data.vlans.map(vlan=>"VLAN "+vlan.id+" "+vlan.name),...data.ports.filter(port=>port.enabled&&port.mode==="access"&&!data.vlans.some(vlan=>vlan.id===port.vlan)).map(port=>"VLAN "+port.vlan)])],
+        x: positions.get(id)?.x ?? gapX + index % columns * (cardWidth + gapX),
+        y: positions.get(id)?.y ?? rowY + 48 + Math.floor(index / columns) * (cardHeight + gapY),
       });
     });
     rowY += height + 24;
@@ -144,38 +237,66 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const links: DiagramLink[] = [];
   for (const edge of topology.edges) {
-    const source = byId.get(edge.source), target = byId.get(edge.target);
+    let source = byId.get(edge.source), target = byId.get(edge.target);
+    const boundaryTransport=physicalBoundaryTransport.get(edge.id);
+    if(boundaryTransport&&(!source||!target)){
+      const remote=source?owners.get(edge.target):target?owners.get(edge.source):undefined;
+      const marker=external.get(JSON.stringify([remote,boundaryTransport]));
+      if(marker){if(!source)source=byId.get(marker.id);else if(!target)target=byId.get(marker.id);}
+    }
     if (!source || !target) continue;
     const a = devices.get(edge.source)?.ports.find((port) => port.name === edge.sourceHandle);
     const b = devices.get(edge.target)?.ports.find((port) => port.name === edge.targetHandle);
     const vlans=[...new Set([a,b].flatMap(port=>port?.mode==="access"?[port.vlan]:[]))];
     const caption=[...new Set([a,b].flatMap(port=>port?.zone?[port.zone.toUpperCase()]:[])),...(vlans.length?["VLAN "+vlans.join(",")]:[]),...([a,b].some(port=>port?.mode==="trunk")?["Trunk"]:[])].join(" · ");
-    const detail = `${source.hostname} ${portLabel(a, view)} ↔ ${target.hostname} ${portLabel(b, view)}` +
+    const detail = view==="routing"
+      ? `${devices.get(edge.source)?.hostname??source.hostname} · ${interfaceLines(a).join(" · ")} ↔ ${devices.get(edge.target)?.hostname??target.hostname} · ${interfaceLines(b).join(" · ")}`
+      : `${source.hostname} ${portLabel(a, view)} ↔ ${target.hostname} ${portLabel(b, view)}` +
       (view === "physical" ? ` · ${cables.get(edge.id) ?? "medium ?"}` : "") +
       (!a?.enabled || !b?.enabled ? " · disabled" : "");
-    links.push({ number: links.length + 1, source, target, detail, logical: false, caption, members:[edge.id] });
+    links.push({ number: links.length + 1, source, target, detail, logical: false, caption, members:[edge.id],
+      ...(view==="routing"?{sourceLabel:interfaceLines(a),targetLabel:interfaceLines(b)}:{}) });
   }
   if (view === "routing")
     for (const edge of topology.siteLinks ?? []) {
-      const source = byId.get(edge.source), target = byId.get(edge.target);
+      let source = byId.get(edge.source), target = byId.get(edge.target);
+      if(onlySite&&(!source||!target)){
+        const remote=source?owners.get(edge.target):target?owners.get(edge.source):undefined;
+        const boundary=external.get(JSON.stringify([remote,edge.transport]));
+        if(boundary){if(!source)source=byId.get(boundary.id);else if(!target)target=byId.get(boundary.id);}
+      }
       if (source && target)
-        links.push({ number: links.length + 1, source, target, detail: `${source.hostname} ↔ ${target.hostname} · ${edge.transport.toUpperCase()} (logical)`, logical: true, transport:edge.transport });
+        links.push({ number: links.length + 1, source, target, detail: `${devices.get(edge.source)?.hostname??source.hostname} ↔ ${devices.get(edge.target)?.hostname??target.hostname} · ${edge.transport.toUpperCase()} (logical)`, logical: true, transport:edge.transport, members:[edge.id] });
     }
   const graphHeight = Math.max(rowY, 170);
   const height = graphHeight + 68 + links.length * 22;
-  return { title: `${project.name} · ${diagramTitles[view]}`, width, height, graphHeight, nodes, links, groups };
+  return { view, title: `${project.name} · ${diagramTitles[view]}`, width, height, graphHeight, nodes, links, groups };
 }
 
 function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram {
   const {topology}=project;
   const sites=sitesOf(topology);
   const owners=new Map(topology.nodes.map(node=>[node.id,siteFor(topology,node.data).id]));
-  const columns=Math.max(1,Math.min(maximumColumns,Math.ceil(Math.sqrt(sites.length))));
-  const nodes:DiagramNode[]=sites.map((site,index)=>{
+  const degree=new Map(sites.map(site=>[site.id,new Set<string>()]));
+  for(const link of [...topology.edges,...(topology.siteLinks??[])]){
+    const a=owners.get(link.source),b=owners.get(link.target);
+    if(a&&b&&a!==b){degree.get(a)?.add(b);degree.get(b)?.add(a);}
+  }
+  const ordered=[...sites].sort((a,b)=>(degree.get(b.id)?.size??0)-(degree.get(a.id)?.size??0)||a.name.localeCompare(b.name));
+  const hub=ordered.length>2&&(degree.get(ordered[0].id)?.size??0)>1;
+  const columns=Math.max(1,Math.min(maximumColumns,Math.ceil(Math.sqrt(sites.length-(hub?1:0)))));
+  const rows:typeof sites[]=hub?[[ordered[0]]]:[];
+  const remaining=hub?ordered.slice(1):ordered;
+  for(let i=0;i<remaining.length;i+=columns)rows.push(remaining.slice(i,i+columns));
+  const width=Math.max(400,columns*(cardWidth+100));
+  const positions=new Map(rows.flatMap((row,y)=>row.map((site,x)=>[site.id,{
+    x:(width-row.length*(cardWidth+100))/2+50+x*(cardWidth+100),y:105+y*(cardHeight+104)
+  }] as const)));
+  const nodes:DiagramNode[]=ordered.map(site=>{
     const devices=topology.nodes.filter(node=>owners.get(node.id)===site.id);
     const gateways=devices.filter(node=>node.data.kind==="router"||node.data.kind==="firewall").length;
     return {id:site.id,siteId:site.id,hostname:site.name,kind:"router",model:`${devices.length} devices · ${gateways} gateways`,
-      detail:`${site.network}/${site.prefix}`,deviceCount:devices.length,gatewayCount:gateways,x:gapX+index%columns*(cardWidth+100),y:105+Math.floor(index/columns)*(cardHeight+104)};
+      detail:site.network?`${site.network}/${site.prefix}`:"—",deviceCount:devices.length,gatewayCount:gateways,...positions.get(site.id)!};
   });
   const byId=new Map(nodes.map(node=>[node.id,node]));
   const grouped=new Map<string,DiagramLink>();
@@ -191,11 +312,10 @@ function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram 
     group.detail=`${group.source.hostname} ↔ ${group.target.hostname} · ${transport.toUpperCase()} ×${group.members!.length}`;
   }
   for(const edge of topology.edges) add(owners.get(edge.source)??"",owners.get(edge.target)??"","physical",edge.id);
-  for(const link of topology.siteLinks??[]) add(owners.get(link.source)??"",owners.get(link.target)??"",link.transport);
-  const width=Math.max(400,columns*(cardWidth+100));
-  const graphHeight=Math.max(220,105+Math.ceil(nodes.length/columns)*(cardHeight+104));
+  for(const link of topology.siteLinks??[]) add(owners.get(link.source)??"",owners.get(link.target)??"",link.transport,link.id);
+  const graphHeight=Math.max(220,105+rows.length*(cardHeight+104));
   const links=[...grouped.values()];
-  return {title:`${project.name} · ${diagramTitles.multisite}`,width,height:graphHeight+68+links.length*22,graphHeight,nodes,links,groups:[]};
+  return {view:"multisite",title:`${project.name} · ${diagramTitles.multisite}`,width,height:graphHeight+68+links.length*22,graphHeight,nodes,links,groups:[]};
 }
 
 export interface DiagramPath {
@@ -205,6 +325,50 @@ export interface DiagramPath {
   label?: Point;
   anchor?: Point;
   text: string;
+  annotations?: {x:number;y:number;lines:string[];anchor?:Point}[];
+  gaps?: Point[];
+  conflict?: boolean;
+}
+
+/** Place interface notes beside their sockets without covering equipment or other notes. */
+function placeInterfaceNotes(diagram:Diagram, raw:{links:DiagramLink[];points:Point[]}[]) {
+  const occupied=[...diagram.nodes.map(node=>({x:node.x,y:node.y,width:cardWidth,height:cardHeight})),
+    ...diagram.groups.map(group=>({x:group.x+8,y:group.y+5,width:Math.min(group.width-16,Math.max(145,group.name.length*9+22)),height:40}))];
+  const result=new Map<number,NonNullable<DiagramPath["annotations"]>>();
+  if(diagram.view!=="routing"||raw.length>100)return result;
+  for(let index=0;index<raw.length;index++){
+    const route=raw[index],link=route.links[0],notes:NonNullable<DiagramPath["annotations"]>=[];
+    for(const [lines,anchor] of [[link.sourceLabel,route.points[0]],[link.targetLabel,route.points.at(-1)]] as const){
+      if(!lines?.length||!anchor)continue;
+      const shown=lines.slice(0,4).map((line,i)=>compact(i===0&&route.links.length>1?`${line} +${route.links.length-1}`:line,34));
+      const width=Math.max(36,...shown.map(line=>line.length*6.3+16)),height=shown.length*14+12;
+      const candidates:Point[]=[];
+      const neighbor=anchor===route.points[0]?route.points[1]:route.points.at(-2);
+      const outward=neighbor&&neighbor.y<anchor.y?-1:1;
+      for(const distance of [8,20,40,64,96]){
+        const y=outward>0?anchor.y+distance:anchor.y-height-distance;
+        for(const side of [12,25,48])candidates.push({x:anchor.x+side,y},{x:anchor.x-width-side,y});
+      }
+      for(const distance of [10,28,52,84,120,168]){
+        candidates.push({x:anchor.x+distance,y:anchor.y-height/2},{x:anchor.x-distance-width,y:anchor.y-height/2},
+          {x:anchor.x-width/2,y:anchor.y+distance},{x:anchor.x-width/2,y:anchor.y-distance-height});
+      }
+      const crossings=(point:Point)=>raw.reduce((count,other,otherIndex)=>count+other.points.slice(1).filter((b,i)=>{
+        const a=other.points[i];
+        return Math.max(a.x,b.x)>point.x&&Math.min(a.x,b.x)<point.x+width&&Math.max(a.y,b.y)>point.y&&Math.min(a.y,b.y)<point.y+height;
+      }).length*(otherIndex===index?1:3),0);
+      const chosen=candidates.filter(p=>p.x>=4&&p.y>=4&&p.x+width<=diagram.width-4&&p.y+height<=diagram.graphHeight-4)
+        .filter(p=>(p.y+height/2-anchor.y)*outward>=-1)
+        .filter(p=>!occupied.some(box=>p.x<box.x+box.width+4&&p.x+width+4>box.x&&p.y<box.y+box.height+4&&p.y+height+4>box.y))
+        .map(point=>({point,score:crossings(point)*1000+Math.hypot(point.x+width/2-anchor.x,point.y+height/2-anchor.y)}))
+        .sort((a,b)=>a.score-b.score)[0]?.point;
+      if(!chosen)continue;
+      notes.push({...chosen,lines:shown,anchor});
+      occupied.push({...chosen,width,height});
+    }
+    if(notes.length)result.set(index,notes);
+  }
+  return result;
 }
 
 /** One visible path per device pair and transport. The register keeps every cable. */
@@ -237,21 +401,28 @@ export function diagramPaths(diagram:Diagram):DiagramPath[] {
   const raw=specs.map((request,index)=>{
     const links=groups[index],first=links[0];
     const {start,end,a,b,sourceSide,targetSide,offset}=request;
-    const points:Point[]=planned.get(request.id)?.points??routePortCable(start,end,a,b,sourceSide,targetSide,offset,boxes)??[start,{x:start.x,y:end.y},end];
+    const plan=planned.get(request.id);
+    const direct=plan?.points??routePortCable(start,end,a,b,sourceSide,targetSide,offset,boxes);
+    const points:Point[]=direct??unresolvedCable(request).points;
     const rounded=roundedPortCable(points);
     const captions=[...new Set(links.map(link=>link.caption).filter(Boolean))];
-    const count=first.members?.length??1;
+    const count=links.reduce((sum,link)=>sum+(link.members?.length??1),0);
     const text=first.transport ? `${first.transport.toUpperCase()}${count>1 ? " ×"+count : ""}` :
       `#${first.number}${links.length>1 ? " +"+(links.length-1) : ""}${captions.length===1?" · "+captions[0]:""}`;
     const segments:CableSegment[]=points.slice(1).map((point,i)=>[points[i],point]);
-    return {links,points,path:rounded.path,preferred:{x:rounded.labelX,y:rounded.labelY},text,segments};
+    return {links,points,path:rounded.path,preferred:{x:rounded.labelX,y:rounded.labelY},text,segments,gaps:plan?.gaps,conflict:plan?.conflict||!direct};
   });
-  const labels=placeCableLabels(raw.map((route,index)=>({id:String(index),text:route.text,members:[],priority:route.links[0].logical?3:2,
-    fontSize:10,color:"#7891ad",preferred:route.preferred,segments:route.segments,route:route.segments})),boxes);
+  const annotations=placeInterfaceNotes(diagram,raw);
+  const annotationBoxes=[...annotations.values()].flatMap(notes=>notes.map(note=>({x:note.x,y:note.y,width:Math.max(36,...note.lines.map(line=>line.length*6.3+16)),height:note.lines.length*14+12})));
+  const groupHeaders=diagram.groups.map(group=>({x:group.x+8,y:group.y+5,width:Math.min(group.width-16,Math.max(145,group.name.length*9+22)),height:40}));
+  const labels=placeCableLabels(raw.map((route,index)=>({id:String(index),text:route.text+(route.links[0].logical?"    ":""),members:[],priority:route.links[0].logical?3:2,
+    fontSize:10,color:"#7891ad",preferred:route.preferred,segments:route.segments,route:route.segments})),[...boxes,...annotationBoxes,...groupHeaders]);
   const labelById=new Map(labels.map(label=>[label.id,label]));
   return raw.map((route,index)=>{
     const placement=labelById.get(String(index));
     return {links:route.links,points:route.points,path:route.path,text:route.text,
+      ...(annotations.has(index)?{annotations:annotations.get(index)}:{}),
+      ...(route.gaps?.length?{gaps:route.gaps}:{}),...(route.conflict?{conflict:true}:{}),
       ...(placement?{label:{x:placement.x,y:placement.y},anchor:placement.anchor}: {})};
   });
 }
@@ -260,23 +431,62 @@ function escapeXml(value: string) {
     .replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!);
 }
 
-export function diagramSvg(diagram: Diagram) {
+function registerRows(diagram: Diagram): string[] {
+  const limit=Math.max(24,Math.floor((diagram.width-60)/7));
+  return diagram.links.flatMap(link=>{
+    let remaining=`#${link.number}  ${link.detail}`,rows:string[]=[];
+    while(remaining.length>limit){
+      const separator=remaining.lastIndexOf(" ",limit);
+      const end=separator>limit/2?separator:limit;
+      rows.push(remaining.slice(0,end));remaining=remaining.slice(end).trimStart();
+    }
+    if(remaining)rows.push(remaining);
+    return rows;
+  });
+}
+function diagramExportHeight(diagram:Diagram) {
+  return Math.max(diagram.height,diagram.graphHeight+68+registerRows(diagram).length*18);
+}
+
+export function diagramDocumentTitle(diagram:Diagram,language:"fr"|"en") {
+  if(language==="en"||!diagram.view)return diagram.title;
+  const titles:Record<DiagramView,string>={physical:"Physique / L1",switching:"Commutation / L2",routing:"Architecture logique / L3",multisite:"Multisite / WAN"};
+  const suffix=` · ${diagramTitles[diagram.view]}`;
+  return diagram.title.endsWith(suffix)?diagram.title.slice(0,-suffix.length)+` · ${titles[diagram.view]}`:diagram.title;
+}
+
+export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
   const text = (value: string, x: number, y: number, color = "#18324f", size = 14, weight = 400) =>
     `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}">${escapeXml(value)}</text>`;
   const paths=diagramPaths(diagram);
+  const architectural=diagram.view==="routing"||diagram.view==="multisite";
+  const height=diagramExportHeight(diagram),tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const title=diagramDocumentTitle(diagram,language);
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${diagram.width}" height="${diagram.height}" viewBox="0 0 ${diagram.width} ${diagram.height}" role="img">`,
-    `<title>${escapeXml(diagram.title)}</title>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${diagram.width}" height="${height}" viewBox="0 0 ${diagram.width} ${height}" role="img">`,
+    `<title>${escapeXml(title)}</title>`,
     "<g font-family='system-ui, Arial, sans-serif'>",
-    `<rect width="${diagram.width}" height="${diagram.height}" fill="#f3f6fa"/>`,
-    text(compact(diagram.title, 90), 30, 42, "#18324f", 27, 700),
-    text("Network Studio · Design topology · Numbered links / link register below", 30, 65, "#536d88", 13),
+    `<rect width="${diagram.width}" height="${height}" fill="#fff"/>`,
+    text(compact(title, Math.max(20,Math.floor((diagram.width-60)/13))), 30, 38, "#233c48", 22, 700),
+    text(compact(tr("Network Studio · Plan réseau · Registre des liaisons ci-dessous","Network Studio · Network diagram · Link register below"),Math.floor((diagram.width-60)/6.2)), 30, 59, "#536671", 11),
+    `<line x1="30" y1="70" x2="${diagram.width-30}" y2="70" stroke="#b6c4ca"/>`,
     ...diagram.groups.map((group) =>
-      `<rect x="${group.x}" y="${group.y}" width="${group.width}" height="${group.height}" rx="14" fill="#ffffff" stroke="#d5e0ec"/>` +
-      text(compact(group.name, 110), group.x + 14, group.y + 28, "#2165ad", 17, 650)),
-    ...paths.map(route=>`<path d="${route.path}" fill="none" stroke="${route.links[0].logical?"#7a55a0":"#7c9ab7"}" stroke-width="2.5"${route.links[0].logical?' stroke-dasharray="7 5"':""}/>`),
+      `<rect x="${group.x}" y="${group.y}" width="${group.width}" height="${group.height}" fill="#f8fafb" stroke="#aebec6" stroke-dasharray="5 4"/>` +
+      text(compact(group.name, Math.max(10,Math.floor((group.width-28)/8))), group.x + 14, group.y + 24, "#304b5a", 15, 650)+
+      (group.summary?text(compact(group.summary,Math.floor((group.width-28)/6.4)),group.x+14,group.y+40,"#536671",10):"")),
+    ...paths.map((route,index)=>{
+      const gaps=route.gaps??[],mask=gaps.length?`<defs><mask id="cross-${index}" maskUnits="userSpaceOnUse" x="0" y="0" width="${diagram.width}" height="${diagram.graphHeight}"><rect width="${diagram.width}" height="${diagram.graphHeight}" fill="white"/>${gaps.map(point=>`<circle cx="${point.x}" cy="${point.y}" r="4.5" fill="black"/>`).join("")}</mask></defs>`:"";
+      return mask+`<path d="${route.path}" fill="none" stroke="${route.conflict?"#a2482d":route.links[0].logical?"#70589a":"#536b78"}" stroke-width="2"${route.links[0].logical||route.conflict?' stroke-dasharray="7 5"':""}${gaps.length?` mask="url(#cross-${index})"`:""}/>`;
+    }),
     ...diagram.nodes.map((node) =>
-      `<rect x="${node.x}" y="${node.y}" width="${cardWidth}" height="${cardHeight}" rx="10" fill="white" stroke="#b8c9da"/>` +
+      architectural?`<g><title>${escapeXml([node.hostname,node.model,node.detail,...(node.zones??[]),...(node.summaryLines??[])].join(" · "))}</title><rect x="${node.x}" y="${node.y}" width="250" height="108" rx="2" fill="white" stroke="#8297a1"/>`+
+        diagramSymbol(node.boundary?(node.externalTransport==="physical"?"site":"wan"):diagram.view==="multisite"?"site":node.kind,node.x+10,node.y+9,40)+
+        text(compact(node.hostname,23),node.x+58,node.y+25,"#233c48",16,700)+
+        text(compact(node.model,30),node.x+58,node.y+42,"#536671",11)+
+        `<line x1="${node.x+10}" y1="${node.y+57}" x2="${node.x+240}" y2="${node.y+57}" stroke="#d5dee2"/>`+
+        text(compact(node.detail,36),node.x+12,node.y+75,"#304b5a",12,550)+
+        text(compact([...(node.zones??[]),...(node.summaryLines??[])].join(" · "),40),node.x+12,node.y+91,"#536671",10)+"</g>":
+      `<rect x="${node.x}" y="${node.y}" width="${cardWidth}" height="${cardHeight}" rx="2" fill="white" stroke="#b8c9da"/>` +
       `<rect x="${node.x}" y="${node.y}" width="7" height="${cardHeight}" rx="3" fill="${kindColor[node.kind]}"/>` +
       text(compact(node.hostname, 25), node.x + 15, node.y + 27, "#18324f", 18, 700) +
       text(compact(node.model, 32), node.x + 15, node.y + 49, "#536d88", 12) +
@@ -284,18 +494,25 @@ export function diagramSvg(diagram: Diagram) {
       text(compact((node.zones??[]).join(" · "), 36), node.x+15,node.y+96,node.zones?.includes("DMZ")?"#b45138":"#536d88",10)),
     ...paths.flatMap(route=>{
       if(!route.label)return [];
-      const {x,y}=route.label, width=Math.max(26,route.text.length*7+10);
+      const {x,y}=route.label,cloud=architectural&&route.links[0].logical&&!!route.links[0].transport,width=Math.max(26,route.text.length*7+10)+(cloud?24:0);
       return (route.anchor?`<line x1="${route.anchor.x}" y1="${route.anchor.y}" x2="${x}" y2="${y}" stroke="#7891ad"/>`:"")+`<rect x="${x-width/2}" y="${y-10}" width="${width}" height="20" rx="2" fill="white" stroke="#7891ad"/>`+
-        `<text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" fill="#18324f">${escapeXml(route.text)}</text>`;
+        (cloud?diagramSymbol("wan",x-width/2+3,y-10,20):"")+`<text x="${x+(cloud?10:0)}" y="${y+4}" text-anchor="middle" font-size="10" fill="#18324f">${escapeXml(route.text)}</text>`;
     }),
-    text("Link register", 30, diagram.graphHeight + 26, "#18324f", 17, 650),
-    ...diagram.links.map((link, index) => text(`#${link.number}  ${compact(link.detail, 175)}`, 30, diagram.graphHeight + 52 + index * 22)),
+    ...paths.flatMap(route=>(route.annotations??[]).map(annotation=>{
+      const {x,y,lines,anchor}=annotation,w=Math.max(36,...lines.map(line=>line.length*6.3+16)),h=lines.length*14+12;
+      return (anchor?`<line x1="${anchor.x}" y1="${anchor.y}" x2="${x+w/2}" y2="${y+h/2}" stroke="#8297a1"/>`:"")+
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="white" stroke="#aebec6"/>`+
+        lines.map((line,index)=>text(line,x+8,y+15+index*14,"#304b5a",11,index===0?650:400)).join("");
+    })),
+    `<line x1="30" y1="${diagram.graphHeight+6}" x2="${diagram.width-30}" y2="${diagram.graphHeight+6}" stroke="#b6c4ca"/>`,
+    text(tr("Registre des liaisons","Link register"), 30, diagram.graphHeight + 26, "#18324f", 17, 650),
+    ...registerRows(diagram).map((line, index) => text(line, 30, diagram.graphHeight + 52 + index * 18,"#304b5a",12)),
     "</g></svg>",
   ].join("\n");
 }
 
 /** Rasterize only the locally generated SVG. Bound memory consumption on mobile. */
-export function diagramPng(diagram: Diagram): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram),diagram.width,diagram.height); }
+export function diagramPng(diagram: Diagram,language:"fr"|"en"="en"): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram,language),diagram.width,diagramExportHeight(diagram)); }
 export async function rasterizeDiagramSvg(svg:string,width:number,height:number):Promise<Blob> {
   const scale = Math.min(2, 4096 / width, 8192 / height, Math.sqrt(16_000_000 / (width * height)));
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));

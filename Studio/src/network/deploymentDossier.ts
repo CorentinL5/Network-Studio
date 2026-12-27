@@ -18,6 +18,7 @@ import { flowTestCsv, serviceDependencyCsv } from "./acceptanceTests.ts";
 import { qualificationCsv } from "./qualificationCsv.ts";
 import { exportFieldEvidence } from "./fieldEvidence.ts";
 import { validateLabEvidence, type LabEvidence } from "./labEvidence.ts";
+import { sitesOf } from "./audit.ts";
 
 /** Build all deliverables from one detached and validated design snapshot. */
 export async function createDeploymentDossier(
@@ -40,10 +41,17 @@ export async function createDeploymentDossier(
   }
   Object.assign(files, commissioningFiles(snapshot, preparation.devices, preparation.matrix, qualification, revision));
   const physical = buildDiagram(snapshot, "physical");
-  files["SCHEMA-L1.svg"] = strToU8(diagramSvg(physical));
-  files["SCHEMA-L2.svg"] = strToU8(diagramSvg(buildDiagram(snapshot, "switching")));
-  files["SCHEMA-L3.svg"] = strToU8(diagramSvg(buildDiagram(snapshot, "routing")));
-  files["SCHEMA-L1.pdf"] = await diagramPdf(physical, "A3");
+  const routing = buildDiagram(snapshot, "routing");
+  files["SCHEMA-L1.svg"] = strToU8(diagramSvg(physical,"fr"));
+  files["SCHEMA-L2.svg"] = strToU8(diagramSvg(buildDiagram(snapshot, "switching"),"fr"));
+  files["SCHEMA-L3.svg"] = strToU8(diagramSvg(routing,"fr"));
+  files["SCHEMA-L1.pdf"] = await diagramPdf(physical, "A3","fr");
+  files["SCHEMA-L3.pdf"] = await diagramPdf(routing, "A3","fr","auto");
+  if(sitesOf(snapshot.topology).length>1){
+    const multisite=buildDiagram(snapshot,"multisite");
+    files["SCHEMA-MULTISITE.svg"]=strToU8(diagramSvg(multisite,"fr"));
+    files["SCHEMA-MULTISITE.pdf"]=await diagramPdf(multisite,"A3","fr","auto");
+  }
   files["MATRICE-FLUX.csv"] = strToU8(policyCsv(snapshot.topology));
   if (snapshot.topology.flowTests?.length) files["RECETTE-FLUX.csv"] = strToU8(flowTestCsv(snapshot.topology));
   files["DEPENDANCES-SERVICES.csv"] = strToU8(serviceDependencyCsv(snapshot.topology));

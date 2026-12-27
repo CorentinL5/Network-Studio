@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Plus, Maximize, Network, Router, Shield, Server, Monitor, Wifi, HardDrive, Building2, Move } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Minus, Plus, Maximize, Network, Move, MousePointer2 } from "lucide-react";
 import { buildDiagram, diagramPaths } from "../network/diagrams";
+import { diagramSymbol } from "../network/diagramSymbols";
 import type { DiagramPosition, Project } from "../network/projects";
 
 export function ArchitectureView({project,mode,site,language,onDevice,onSite,onLinks,onLogical,onArrange}:{
@@ -8,11 +9,13 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   onDevice:(id:string)=>void; onSite:(id:string)=>void; onLinks:(ids:string[])=>void; onLogical:()=>void; onArrange:(positions:DiagramPosition[])=>void;
 }) {
   const viewRef=useRef<HTMLDivElement>(null);
+  const maskPrefix=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [available,setAvailable]=useState({width:800,height:500});
-  const [magnification,setMagnification]=useState(1);
+  const [zoom,setZoom]=useState<number|null>(null);
   const [selectedPath,setSelectedPath]=useState<number|null>(null);
   const [editingLayout,setEditingLayout]=useState(false);
   const [drag,setDrag]=useState<{id:string;startX:number;startY:number;originX:number;originY:number;x:number;y:number}|null>(null);
+  // Automatic arrangements adapt to a phone; explicitly saved positions remain independent.
   const columns=available.width<600?1:4;
   const diagram=useMemo(()=>buildDiagram(project,mode==="sites"?"multisite":"routing",site,columns),[project,mode,site,columns]);
   const paths=useMemo(()=>diagramPaths(diagram),[diagram]);
@@ -25,65 +28,90 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
     observer.observe(element);
     return ()=>observer.disconnect();
   },[]);
-  const fitWidth=(available.width-32)/diagram.width,fitHeight=(available.height-24)/diagram.graphHeight;
-  const scale=Math.min(1.25,Math.max(0.15,mode==="sites"&&columns>1?Math.min(fitWidth,fitHeight):fitWidth))*magnification;
   const tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const fitWidth=(available.width-24)/diagram.width;
+  const fit=Math.min(fitWidth,(available.height-24)/diagram.graphHeight);
+  const scale=zoom??Math.min(1,Math.max(0.72,columns===1?fitWidth:fit));
   const view=mode==="sites"?"multisite":"routing";
   const scope=mode==="logical"?site:undefined;
-  const moveNode=(id:string,x:number,y:number)=>onArrange(diagram.nodes.map(node=>({view,site:scope,id:node.id,x:node.id===id?x:node.x,y:node.id===id?y:node.y})));
+  const moveNode=(id:string,x:number,y:number)=>onArrange(diagram.nodes.filter(node=>!node.boundary).map(node=>({view,site:scope,id:node.id,x:node.id===id?x:node.x,y:node.id===id?y:node.y})));
   const snap=(value:number,min:number)=>Math.max(min,Math.min(1_000_000,Math.round(value/10)*10));
-  const symbols={router:Router,firewall:Shield,switch:Network,server:Server,nas:HardDrive,ap:Wifi,pc:Monitor};
-  const keyboard=(event:React.KeyboardEvent,action:()=>void)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();action();}};
+  const keyboard=(event:KeyboardEvent,action:()=>void)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();action();}};
+  const changeZoom=(factor:number)=>setZoom(Math.min(3,Math.max(0.15,scale*factor)));
   return <div className="architecture-view">
     <div className="architecture-scroll" ref={viewRef}>
       <svg className={`architecture-svg ${editingLayout?"layout-editing":""}`} width={diagram.width*scale} height={diagram.graphHeight*scale}
         viewBox={`0 0 ${diagram.width} ${diagram.graphHeight}`} role="group" aria-label={mode==="sites"?tr("Architecture multisite","Multisite architecture"):tr("Architecture logique","Logical architecture")}>
-        {diagram.groups.map(group=><g key={group.name+"-"+group.y}><rect className="architecture-group" x={group.x} y={group.y} width={group.width} height={group.height} rx="3"/><text className="architecture-group-title" x={group.x+14} y={group.y+28}>{group.name}</text></g>)}
+        {diagram.groups.map(group=><g key={group.name+"-"+group.y} className="architecture-site-frame" aria-hidden="true">
+          <rect className="architecture-group" x={group.x} y={group.y} width={group.width} height={group.height} rx="4"/>
+          <text className="architecture-group-title" x={group.x+14} y={group.y+25}>{group.name}</text>
+          {group.summary&&<text className="architecture-group-summary" x={group.x+14} y={group.y+40}>{group.summary}</text>}
+        </g>)}
         {paths.map(route=>{
           const number=route.links[0].number;
-          const select=()=>setSelectedPath(number);
-          return <g key={route.links[0].number} className={`architecture-link ${route.links[0].logical?"logical":""} ${selectedPath===number?"selected":""}`}>
-            <path d={route.path} className="architecture-line"/>
-            <path d={route.path} className="architecture-hit" vectorEffect="non-scaling-stroke" onClick={select} role="button" aria-label={route.links[0].detail} tabIndex={0} onKeyDown={event=>keyboard(event,select)}/>
+          const select=()=>{if(!editingLayout)setSelectedPath(number);};
+          const maskId=`${maskPrefix}-cross-${number}`;
+          return <g key={number} className={`architecture-link ${route.links[0].logical?"logical":""} ${route.conflict?"conflict":""} ${selectedPath===number?"selected":""}`}>
+            {!!route.gaps?.length&&<defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={diagram.width} height={diagram.graphHeight}>
+              <rect width={diagram.width} height={diagram.graphHeight} fill="white"/>
+              {route.gaps.map((point,index)=><circle key={index} cx={point.x} cy={point.y} r="4.5" fill="black"/>)}
+            </mask></defs>}
+            <path d={route.path} className="architecture-line" mask={route.gaps?.length?`url(#${maskId})`:undefined}/>
+            <path d={route.path} className="architecture-hit" vectorEffect="non-scaling-stroke" onClick={select} role="button" aria-label={route.links.map(link=>link.detail).join("; ")} tabIndex={0} onKeyDown={event=>keyboard(event,select)}/>
           </g>;
         })}
         {diagram.nodes.map(node=>{
-          const action=()=>{if(!editingLayout){if(mode==="sites")onSite(node.id);else onDevice(node.id);}};
-          const Icon=mode==="sites"?Building2:symbols[node.kind];
+          const action=()=>{if(!editingLayout){if(node.boundary&&node.remoteSiteId)onSite(node.remoteSiteId);else if(mode==="sites")onSite(node.id);else onDevice(node.id);}};
           const active=drag?.id===node.id;
           const transform=active?`translate(${drag.x-node.x} ${drag.y-node.y})`:undefined;
-          const title=node.hostname.length>28?node.hostname.slice(0,27)+"…":node.hostname;
-          const detail=node.detail.length>35?node.detail.slice(0,34)+"…":node.detail;
-          const zones=(node.zones??[]).slice(0,4).join(" · ");
-          return <g key={node.id} className={`architecture-node kind-${node.kind}${active?" dragging":""}`} transform={transform} role="button" tabIndex={0} aria-label={`${title} · ${mode==="sites"?tr("Ouvrir le site","Open site"):tr("Configurer","Configure")}`}
-            onClick={action} onKeyDown={event=>{if(editingLayout){const delta:Record<string,[number,number]>={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]};if(delta[event.key]){event.preventDefault();const [dx,dy]=delta[event.key];moveNode(node.id,snap(node.x+dx,20),snap(node.y+dy,90));}}else keyboard(event,action);}}
-            onPointerDown={event=>{if(!editingLayout)return;event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);setDrag({id:node.id,startX:event.clientX,startY:event.clientY,originX:node.x,originY:node.y,x:node.x,y:node.y});}}
+          const lines=[node.detail,[...(node.zones??[]),...(node.summaryLines??[])].join(" · ")];
+          const title=node.hostname.length>23?node.hostname.slice(0,22)+"…":node.hostname;
+          const model=mode==="sites"?`${node.deviceCount} ${tr("équip.","devices")} · ${node.gatewayCount} ${node.gatewayCount===1?tr("passerelle","gateway"):tr("passerelles","gateways")}`:node.externalTransport==="physical"?tr("Liaison physique","Physical link"):node.model||node.vendor||"";
+          const compact=(value:string,n:number)=>value.length>n?value.slice(0,n-1)+"…":value;
+          return <g key={node.id} className={`architecture-node kind-${node.kind}${node.boundary?" boundary":""}${active?" dragging":""}`} transform={transform} role="button" tabIndex={0}
+            aria-label={`${node.hostname} · ${mode==="sites"||node.boundary?tr("Ouvrir le site","Open site"):tr("Configurer","Configure")}`}
+            onClick={action} onKeyDown={event=>{if(editingLayout&&!node.boundary){const delta:Record<string,[number,number]>={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]};if(delta[event.key]){event.preventDefault();const [dx,dy]=delta[event.key];moveNode(node.id,snap(node.x+dx,20),snap(node.y+dy,90));}}else keyboard(event,action);}}
+            onPointerDown={event=>{if(!editingLayout||node.boundary)return;event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);setDrag({id:node.id,startX:event.clientX,startY:event.clientY,originX:node.x,originY:node.y,x:node.x,y:node.y});}}
             onPointerMove={event=>{if(drag?.id!==node.id)return;setDrag({...drag,x:snap(drag.originX+(event.clientX-drag.startX)/scale,20),y:snap(drag.originY+(event.clientY-drag.startY)/scale,90)});}}
             onPointerCancel={()=>setDrag(null)} onPointerUp={event=>{if(drag?.id!==node.id)return;event.preventDefault();const x=snap(drag.originX+(event.clientX-drag.startX)/scale,20),y=snap(drag.originY+(event.clientY-drag.startY)/scale,90);setDrag(null);if(x!==drag.originX||y!==drag.originY)moveNode(node.id,x,y);}}>
-            <title>{[node.hostname,node.model,node.detail,...(node.zones??[])].join(" · ")}</title>
-            <rect x={node.x} y={node.y} width={250} height={108} rx="3" className="architecture-card"/>
-            <rect x={node.x} y={node.y} width={5} height={108} className="architecture-kind"/>
-            <Icon x={node.x+12} y={node.y+12} width={22} height={22} strokeWidth={1.7} className="architecture-symbol" aria-hidden="true"/><text x={node.x+42} y={node.y+27} className="architecture-name">{title.slice(0,23)}</text>
-            <text x={node.x+14} y={node.y+45} className="architecture-detail">{mode==="sites" ? `${node.deviceCount} ${tr("équip.","devices")} · ${node.gatewayCount} ${node.gatewayCount===1?tr("passerelle","gateway"):tr("passerelles","gateways")}` : node.model.slice(0,35)}</text>
-            <text x={node.x+14} y={node.y+67} className="architecture-address">{detail}</text>
-            {zones&&<text x={node.x+14} y={node.y+91} className={node.zones?.includes("DMZ")?"architecture-zone dmz":"architecture-zone"}>{zones.slice(0,36)}</text>}
+            <title>{[node.hostname,node.model,...lines].join(" · ")}</title>
+            <rect x={node.x} y={node.y} width={250} height={108} rx="4" className="architecture-card"/>
+            <g aria-hidden="true" dangerouslySetInnerHTML={{__html:diagramSymbol(node.boundary?(node.externalTransport==="physical"?"site":"wan"):mode==="sites"?"site":node.kind,node.x+10,node.y+9,40)}}/>
+            <text x={node.x+58} y={node.y+25} className="architecture-name">{title}</text>
+            <text x={node.x+58} y={node.y+42} className="architecture-detail">{compact(model,30)}</text>
+            <line x1={node.x+10} y1={node.y+57} x2={node.x+240} y2={node.y+57} className="architecture-divider"/>
+            {lines.map((line,index)=><text key={index} x={node.x+12} y={node.y+75+index*16} className={index===0?"architecture-address":"architecture-zone"}>{compact(line,index===0?36:40)}</text>)}
           </g>;
         })}
         {paths.map(route=>{
           if(!route.label)return null;
-          const {x,y}=route.label,width=Math.max(26,route.text.length*7+10);
-          return <g key={route.links[0].number} className="architecture-link-label selectable" aria-hidden="true" onClick={()=>{if(!editingLayout)setSelectedPath(route.links[0].number);}}>{route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} stroke="#7891ad"/>}<rect x={x-width/2} y={y-10} width={width} height={20} rx="2"/><text x={x} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text></g>;
+          const {x,y}=route.label,cloud=route.links[0].logical && !!route.links[0].transport;
+          const width=Math.max(26,route.text.length*7+10)+(cloud?24:0);
+          return <g key={route.links[0].number} className="architecture-link-label selectable" aria-hidden="true" onClick={()=>{if(!editingLayout)setSelectedPath(route.links[0].number);}}>
+            {route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} className="architecture-label-leader"/>}
+            <rect x={x-width/2} y={y-10} width={width} height={20} rx="3"/>
+            {cloud&&<g dangerouslySetInnerHTML={{__html:diagramSymbol("wan",x-width/2+3,y-10,20)}}/>}
+            <text x={x+(cloud?10:0)} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text>
+          </g>;
         })}
+        {paths.flatMap(route=>(route.annotations??[]).map((annotation,index)=>{
+          const {x,y,lines,anchor}=annotation,w=Math.max(36,...lines.map(line=>line.length*6.3+16)),h=lines.length*14+12;
+          return <g key={route.links[0].number+"-note-"+index} className="architecture-annotation" aria-hidden="true">
+            {anchor&&<line x1={anchor.x} y1={anchor.y} x2={x+w/2} y2={y+h/2}/>}
+            <rect x={x} y={y} width={w} height={h} rx="2"/>
+            {lines.map((line,i)=><text key={i} x={x+8} y={y+15+i*14}>{line}</text>)}
+          </g>;
+        }))}
         {!diagram.nodes.length&&<text className="architecture-name" x={32} y={100}>{tr("Aucun équipement","No devices")}</text>}
       </svg>
     </div>
     <div className="architecture-controls" aria-label={tr("Zoom de la vue","View zoom")}>
-      <button title={tr("Zoom arrière","Zoom out")} aria-label={tr("Zoom arrière","Zoom out")} onClick={()=>setMagnification(value=>Math.max(0.4,value/1.25))}><Minus size={17}/></button>
-      <button title={tr("Zoom avant","Zoom in")} aria-label={tr("Zoom avant","Zoom in")} onClick={()=>setMagnification(value=>Math.min(5,value*1.25))}><Plus size={17}/></button>
-      <button title={tr("Ajuster","Fit view")} aria-label={tr("Ajuster","Fit view")} onClick={()=>setMagnification(1)}><Maximize size={16}/></button>
+      <button title={tr("Zoom arrière","Zoom out")} aria-label={tr("Zoom arrière","Zoom out")} onClick={()=>changeZoom(0.8)}><Minus size={16}/></button>
+      <button title={tr("Zoom avant","Zoom in")} aria-label={tr("Zoom avant","Zoom in")} onClick={()=>changeZoom(1.25)}><Plus size={16}/></button>
+      <button title={tr("Ajuster","Fit view")} aria-label={tr("Ajuster","Fit view")} onClick={()=>setZoom(Math.max(0.15,Math.min(1,fit)))}><Maximize size={16}/></button>
       <span>{Math.round(scale*100)}%</span>
-      <button className="architecture-arrange" title={tr("Organiser la vue","Arrange view")} aria-pressed={editingLayout} onClick={()=>{setEditingLayout(value=>!value);setSelectedPath(null);}}><Move size={17}/><span>{tr("Organiser","Arrange")}</span></button>
+      <button className="architecture-arrange" title={tr("Organiser la vue","Arrange view")} aria-pressed={editingLayout} onClick={()=>{setEditingLayout(value=>!value);setSelectedPath(null);}}><Move size={16}/><span>{tr("Organiser","Arrange")}</span></button>
     </div>
-    <div className="architecture-caption"><Network size={13}/>{editingLayout ? <><span>{tr("Glissez les équipements pour organiser la vue.","Drag devices to arrange the view.")}</span><button onClick={()=>onArrange([])}>{tr("Automatique","Automatic")}</button><button onClick={()=>setEditingLayout(false)}>{tr("Terminer","Done")}</button></> : selected ? <><span className="architecture-selected-text">{selected.links[0].source.hostname} ↔ {selected.links[0].target.hostname} · {selected.links[0].transport?.toUpperCase()??`${selectedPhysical.length} ${tr("liaison(s)","link(s)")}`}</span><button onClick={()=>selectedPhysical.length?onLinks(selectedPhysical):onLogical()}>{tr("Détails","Details")}</button><button aria-label={tr("Désélectionner","Clear selection")} onClick={()=>setSelectedPath(null)}>×</button></>:mode==="sites"?tr("Sélectionnez un site ou une liaison.","Select a site or link."):tr("Sélectionnez un équipement ou une liaison.","Select a device or link.")}</div>
+    <div className="architecture-caption">{editingLayout ? <><Move size={14}/><span>{tr("Glissez les équipements pour organiser la vue.","Drag devices to arrange the view.")}</span><button onClick={()=>onArrange([])}>{tr("Automatique","Automatic")}</button><button onClick={()=>setEditingLayout(false)}>{tr("Terminer","Done")}</button></> : selected ? <><Network size={14}/><span className="architecture-selected-text">{selected.links[0].source.hostname} ↔ {selected.links[0].target.hostname} · {selected.links[0].transport?.toUpperCase()??`${selectedPhysical.length} ${tr("liaison(s)","link(s)")}`}</span><button onClick={()=>selectedPhysical.length?onLinks(selectedPhysical):onLogical()}>{tr("Détails","Details")}</button><button aria-label={tr("Désélectionner","Clear selection")} onClick={()=>setSelectedPath(null)}>×</button></>:<><MousePointer2 size={14}/><span>{mode==="sites"?tr("Sélectionnez un site ou une liaison.","Select a site or link."):paths.length>100?tr("Sélectionnez une liaison ou un site pour ses détails.","Select a link or site for its details."):tr("Sélectionnez un équipement ou une liaison.","Select a device or link.")}</span></>}</div>
   </div>;
 }

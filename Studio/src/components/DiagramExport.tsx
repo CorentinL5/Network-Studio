@@ -6,6 +6,7 @@ import { sitesOf } from "../network/audit";
 import type { Project } from "../network/projects";
 import {buildCanvasPrint,canvasPrintSvg,type PrintDevice} from "../network/canvasPrint";
 import type {CableLabelEntry} from "../network/cableLabelLayout";
+import type { PaperOrientation } from "../network/diagramPdf";
 const emptyEntries:CableLabelEntry[]=[];
 const noSnapshot=()=>emptyEntries;
 const noSubscribe=()=>()=>{};
@@ -14,7 +15,7 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
   const { t,language } = useLanguage();
   const [view, setView] = useState<DiagramView|"drawn">(canvasSource?"drawn":initialView);
   const [site, setSite] = useState(initialSite??"");
-  const [paper, setPaper] = useState<"A4" | "A3">("A4");
+  const [formatPaper, setFormatPaper] = useState<`${"A4"|"A3"}-${PaperOrientation}`>("A4-auto");
   const [asset, setAsset] = useState<{ url: string; filename: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +23,7 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
   const diagram=useMemo(()=>view==="drawn"?undefined:buildDiagram(project,view,site||undefined),[project,view,site]);
   const canvas=useMemo(()=>view==="drawn"&&canvasSource?buildCanvasPrint(project,canvasSource.getDevices(),entries,language):undefined,[project,view,canvasSource,entries,language]);
   const filename = `${project.name.replace(/[^a-zA-Z0-9._-]/g, "-") || "network"}-${view}`;
-  const svg=useMemo(()=>canvas?canvasPrintSvg(canvas):diagram?diagramSvg(diagram):"",[canvas,diagram]);
+  const svg=useMemo(()=>canvas?canvasPrintSvg(canvas):diagram?diagramSvg(diagram,language):"",[canvas,diagram,language]);
   const svgUrl=svg?"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg):"";
   useEffect(() => () => { if (asset) URL.revokeObjectURL(asset.url); }, [asset]);
   async function prepare(format: "png" | "pdf") {
@@ -32,7 +33,8 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
     try {
       if(!canvas&&!diagram)throw new Error(language==="fr"?"Le plan est en cours de calcul.":"The canvas is still being calculated.");
       const pdf=()=>import("../network/diagramPdf");
-      const file=format==="png"?canvas?await rasterizeDiagramSvg(svg,canvas.width,canvas.height):await diagramPng(diagram!):new Blob([Uint8Array.from(canvas?await (await pdf()).canvasPrintPdf(canvas,paper):await (await pdf()).diagramPdf(diagram!,paper)).buffer],{type:"application/pdf"});
+      const [paper,orientation]=formatPaper.split("-") as ["A4"|"A3",PaperOrientation];
+      const file=format==="png"?canvas?await rasterizeDiagramSvg(svg,canvas.width,canvas.height):await diagramPng(diagram!,language):new Blob([Uint8Array.from(canvas?await (await pdf()).canvasPrintPdf(canvas,paper,orientation):await (await pdf()).diagramPdf(diagram!,paper,language,orientation)).buffer],{type:"application/pdf"});
       setAsset({ url: URL.createObjectURL(file), filename: `${filename}.${format}` });
     } catch (e) {
       setError((e as Error).message);
@@ -53,13 +55,13 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
             {sitesOf(project.topology).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        <label>{t("PDF paysage")}
-          <select value={paper} disabled={busy} onChange={(e) => { setPaper(e.target.value as "A4" | "A3"); setAsset(null); }}>
-            <option>A4</option><option>A3</option>
+        <label>{language==="fr"?"Format PDF":"PDF paper"}
+          <select value={formatPaper} disabled={busy} onChange={(e) => { setFormatPaper(e.target.value as typeof formatPaper); setAsset(null); }}>
+            {(["A4","A3"] as const).flatMap(paper=>(["auto","portrait","landscape"] as const).map(orientation=><option key={`${paper}-${orientation}`} value={`${paper}-${orientation}`}>{paper} · {orientation==="auto"?(language==="fr"?"Automatique":"Auto"):orientation==="portrait"?"Portrait":language==="fr"?"Paysage":"Landscape"}</option>))}
           </select>
         </label>
       </div>
-      <p className="muted">{canvas?language==="fr"?`${canvas.devices.length} équipements · plan physique et trajets visibles.`:`${canvas.devices.length} devices · physical canvas and visible routes.`:diagram?`${diagram.nodes.length} ${t(view==="multisite"?"site(s)":"équipements")} · ${diagram.links.length} ${t("liaisons")}`:language==="fr"?"Le plan visible est en cours de calcul.":"The visible canvas is still being calculated."}</p>
+      <p className="muted">{canvas?language==="fr"?`${canvas.devices.length} équipements · plan physique et trajets visibles.`:`${canvas.devices.length} devices · physical canvas and visible routes.`:diagram?`${diagram.nodes.filter(node=>!node.boundary).length} ${t(view==="multisite"?"site(s)":"équipements")} · ${diagram.links.length} ${t("liaisons")}`:language==="fr"?"Le plan visible est en cours de calcul.":"The visible canvas is still being calculated."}</p>
       {svgUrl && <div className="diagram-preview"><img src={svgUrl} alt={canvas?.title??diagram?.title??project.name} /></div>}
       <div className="modal-actions">
         {svgUrl && <a className="secondary report-download" href={svgUrl} download={`${filename}.svg`}><Download size={16}/> SVG</a>}

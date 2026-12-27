@@ -1,10 +1,17 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import { diagramPaths, type Diagram } from "./diagrams.ts";
+import { diagramDocumentTitle, diagramPaths, type Diagram } from "./diagrams.ts";
+import { diagramSymbolPaths, type DiagramSymbolKind } from "./diagramSymbols.ts";
+import { visiblePrintSegments } from "./canvasPrint.ts";
 
 const ink = rgb(0.14, 0.17, 0.18);
 const blue = rgb(0.66, 0.27, 0.16);
 const muted = rgb(0.33, 0.43, 0.55);
 const border = rgb(0.78, 0.83, 0.89);
+export type PaperOrientation = "auto" | "portrait" | "landscape";
+function paperSize(paper:"A4"|"A3",orientation:PaperOrientation,width:number,height:number):[number,number] {
+  const [long,short]=paper==="A3"?[1190.55,841.89]:[841.89,595.28];
+  return orientation==="portrait"||(orientation==="auto"&&height>width*1.15)?[short,long]:[long,short];
+}
 
 function printable(value: string, font: PDFFont) {
   return [...value].map((char) => {
@@ -20,32 +27,51 @@ function fit(value: string, size: number, width: number, font: PDFFont) {
 }
 
 /** Vector diagram and paginated link register, with landscape paper dimensions. */
-export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4") {
+export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4", language:"fr"|"en"="en", orientation:PaperOrientation="landscape") {
   const document = await PDFDocument.create();
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   const regular = await document.embedFont(StandardFonts.Helvetica);
-  const [width, height] = paper === "A3" ? [1190.55, 841.89] : [841.89, 595.28];
+  const [width,height]=paperSize(paper,orientation,diagram.width,diagram.graphHeight);
   const margin = 30;
-  document.setTitle(printable(diagram.title, bold));
+  const architectural=diagram.view==="routing"||diagram.view==="multisite";
+  const tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const title=diagramDocumentTitle(diagram,language);
+  document.setTitle(printable(title, bold));
   const page = document.addPage([width, height]);
-  page.drawText(fit(diagram.title, 20, width - margin * 2, bold), { x: margin, y: height - 38, font: bold, size: 20, color: ink });
+  page.drawText(fit(title, 20, width - margin * 2, bold), { x: margin, y: height - 38, font: bold, size: 20, color: ink });
   const scale = Math.min((width - margin * 2) / diagram.width, (height - 110) / (diagram.graphHeight - 80));
   const x = (value: number) => margin + value * scale;
   const y = (value: number) => height - 60 - (value - 80) * scale;
+  const hex=(value:string)=>rgb(parseInt(value.slice(1,3),16)/255,parseInt(value.slice(3,5),16)/255,parseInt(value.slice(5,7),16)/255);
+  function drawSymbol(kind:DiagramSymbolKind,px:number,py:number,size:number){
+    for(const shape of diagramSymbolPaths(kind)) page.drawSvgPath(shape.d,{x:x(px),y:y(py),scale:size*scale/48,
+      ...(shape.fill&&shape.fill!=="none"?{color:hex(shape.fill)}:{}),
+      ...(shape.stroke&&shape.stroke!=="none"?{borderColor:hex(shape.stroke),borderWidth:shape.strokeWidth??1.5}:{})});
+  }
   for (const group of diagram.groups) {
     page.drawRectangle({ x: x(group.x), y: y(group.y + group.height), width: group.width * scale, height: group.height * scale, borderColor: border, borderWidth: 0.7 });
-    page.drawText(fit(group.name, 14 * scale, group.width * scale - 12, bold), { x: x(group.x + 12), y: y(group.y + 24), size: 14 * scale, font: bold, color: blue });
+    page.drawText(fit(group.name, 15 * scale, (group.width-28) * scale, bold), { x: x(group.x + 14), y: y(group.y + 24), size: 15 * scale, font: bold, color: ink });
+    if(group.summary)page.drawText(fit(group.summary,10*scale,(group.width-28)*scale,regular),{x:x(group.x+14),y:y(group.y+40),size:10*scale,font:regular,color:muted});
   }
   const paths=diagramPaths(diagram);
   for (const route of paths) {
-    for(let i=1;i<route.points.length;i++){
-      const a=route.points[i-1],b=route.points[i];
+    const strokes=visiblePrintSegments({id:"",segments:route.points.slice(1).map((point,index)=>[route.points[index],point]),gaps:route.gaps??[],color:"",logical:false,members:[]});
+    for(const [a,b] of strokes){
       page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(0.5,2*scale),
-        color:route.links[0].logical?rgb(0.5,0.35,0.7):muted,...(route.links[0].logical?{dashArray:[4,3]}:{})});
+        color:route.conflict?blue:route.links[0].logical?rgb(0.5,0.35,0.7):muted,...(route.links[0].logical||route.conflict?{dashArray:[4,3]}:{})});
     }
   }
   for (const node of diagram.nodes) {
     page.drawRectangle({ x: x(node.x), y: y(node.y + 108), width: 250 * scale, height: 108 * scale, color: rgb(1,1,1), borderColor: border, borderWidth: 0.8 });
+    if(architectural){
+      drawSymbol(node.boundary?(node.externalTransport==="physical"?"site":"wan"):diagram.view==="multisite"?"site":node.kind,node.x+10,node.y+9,40);
+      page.drawText(fit(node.hostname,16*scale,180*scale,bold),{x:x(node.x+58),y:y(node.y+25),size:16*scale,font:bold,color:ink});
+      page.drawText(fit(node.model,11*scale,180*scale,regular),{x:x(node.x+58),y:y(node.y+42),size:11*scale,font:regular,color:muted});
+      page.drawLine({start:{x:x(node.x+10),y:y(node.y+57)},end:{x:x(node.x+240),y:y(node.y+57)},color:border,thickness:.5});
+      page.drawText(fit(node.detail,12*scale,226*scale,regular),{x:x(node.x+12),y:y(node.y+75),size:12*scale,font:regular,color:ink});
+      page.drawText(fit([...(node.zones??[]),...(node.summaryLines??[])].join(" · "),10*scale,226*scale,regular),{x:x(node.x+12),y:y(node.y+91),size:10*scale,font:regular,color:muted});
+      continue;
+    }
     page.drawText(fit(node.hostname, 18 * scale, 222 * scale, bold), { x: x(node.x + 12), y: y(node.y + 26), font: bold, size: 18 * scale, color: ink });
     page.drawText(fit(node.model, 12 * scale, 222 * scale, regular), { x: x(node.x + 12), y: y(node.y + 48), font: regular, size: 12 * scale, color: muted });
     page.drawText(fit(node.detail, 12 * scale, 222 * scale, regular), { x: x(node.x + 12), y: y(node.y + 76), font: regular, size: 12 * scale, color: blue });
@@ -53,17 +79,24 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4") {
   }
   for (const route of paths) {
     if(!route.label)continue;
-    const cx=x(route.label.x),cy=y(route.label.y),size=Math.max(5,10*scale);
+    const cx=x(route.label.x),cy=y(route.label.y),size=10*scale,cloud=architectural&&route.links[0].logical&&!!route.links[0].transport;
     if(route.anchor)page.drawLine({start:{x:x(route.anchor.x),y:y(route.anchor.y)},end:{x:cx,y:cy},color:muted,thickness:0.5});
-    const label=printable(route.text,bold),w=bold.widthOfTextAtSize(label,size)+8;
+    const label=printable(route.text,bold),w=(Math.max(26,route.text.length*7+10)+(cloud?24:0))*scale;
     page.drawRectangle({x:cx-w/2,y:cy-size/2-2,width:w,height:size+4,color:rgb(1,1,1),borderColor:muted,borderWidth:0.5});
-    page.drawText(label,{x:cx-bold.widthOfTextAtSize(label,size)/2,y:cy-size/3,font:bold,size,color:ink});
+    if(cloud)drawSymbol("wan",route.label.x-w/scale/2+3,route.label.y-10,20);
+    page.drawText(label,{x:cx+(cloud?10*scale:0)-bold.widthOfTextAtSize(label,size)/2,y:cy-size/3,font:bold,size,color:ink});
   }
-  page.drawText("Network Studio · Design topology · See numbered links in register", { x: margin, y: 25, size: 9, font: regular, color: muted });
+  for(const route of paths)for(const {x:px,y:py,lines,anchor} of route.annotations??[]){
+    const w=Math.max(36,...lines.map(line=>line.length*6.3+16)),h=lines.length*14+12;
+    if(anchor)page.drawLine({start:{x:x(anchor.x),y:y(anchor.y)},end:{x:x(px+w/2),y:y(py+h/2)},color:muted,thickness:.5});
+    page.drawRectangle({x:x(px),y:y(py+h),width:w*scale,height:h*scale,color:rgb(1,1,1),borderColor:border,borderWidth:.5});
+    lines.forEach((line,index)=>page.drawText(printable(line,index===0?bold:regular),{x:x(px+8),y:y(py+15+index*14),font:index===0?bold:regular,size:11*scale,color:ink}));
+  }
+  page.drawText(tr("Network Studio · Plan réseau · Voir le registre des liaisons","Network Studio · Network diagram · See link register"), { x: margin, y: 25, size: 9, font: regular, color: muted });
   if (diagram.links.length) {
     let list = document.addPage([width, height]), cursor = height - 48;
     function header() {
-      list.drawText("Link register", { x: margin, y: cursor, size: 16, font: bold, color: blue });
+      list.drawText(tr("Registre des liaisons","Link register"), { x: margin, y: cursor, size: 16, font: bold, color: blue });
       cursor -= 30;
     }
     header();
@@ -83,10 +116,10 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4") {
   return document.save();
 }
 
-export async function canvasPrintPdf(plan:import("./canvasPrint.ts").CanvasPrintPlan,paper:"A4"|"A3"="A4") {
+export async function canvasPrintPdf(plan:import("./canvasPrint.ts").CanvasPrintPlan,paper:"A4"|"A3"="A4",orientation:PaperOrientation="landscape") {
   const {visiblePrintSegments,canvasPrintSitePlans}=await import("./canvasPrint.ts");
   const document=await PDFDocument.create(),font=await document.embedFont(StandardFonts.Helvetica),bold=await document.embedFont(StandardFonts.HelveticaBold);
-  const [width,height]=paper==="A3"?[1190.55,841.89]:[841.89,595.28];
+  const [width,height]=paperSize(paper,orientation,plan.width,plan.height);
   const tr=(fr:string,en:string)=>plan.language==="fr"?fr:en;
   const color=(value:string)=>rgb(parseInt(value.slice(1,3),16)/255,parseInt(value.slice(3,5),16)/255,parseInt(value.slice(5,7),16)/255);
   document.setTitle(printable(plan.title,bold));
