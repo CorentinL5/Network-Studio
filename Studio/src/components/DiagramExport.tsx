@@ -7,6 +7,7 @@ import type { Project } from "../network/projects";
 import {buildCanvasPrint,canvasPrintSvg,type PrintDevice} from "../network/canvasPrint";
 import type {CableLabelEntry} from "../network/cableLabelLayout";
 import type { PaperOrientation } from "../network/diagramPdf";
+import { useDiagramPaths } from "./useDiagramPaths";
 const emptyEntries:CableLabelEntry[]=[];
 const noSnapshot=()=>emptyEntries;
 const noSubscribe=()=>()=>{};
@@ -21,9 +22,10 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
   const [error, setError] = useState("");
   const entries=useSyncExternalStore(canvasSource?.subscribe??noSubscribe,canvasSource?.snapshot??noSnapshot);
   const diagram=useMemo(()=>view==="drawn"?undefined:buildDiagram(project,view,site||undefined),[project,view,site]);
+  const {paths,pending,failed}=useDiagramPaths(diagram);
   const canvas=useMemo(()=>view==="drawn"&&canvasSource?buildCanvasPrint(project,canvasSource.getDevices(),entries,language):undefined,[project,view,canvasSource,entries,language]);
   const filename = `${project.name.replace(/[^a-zA-Z0-9._-]/g, "-") || "network"}-${view}`;
-  const svg=useMemo(()=>canvas?canvasPrintSvg(canvas):diagram?diagramSvg(diagram,language):"",[canvas,diagram,language]);
+  const svg=useMemo(()=>canvas?canvasPrintSvg(canvas):diagram&&!pending&&!failed?diagramSvg(diagram,language,paths):"",[canvas,diagram,language,paths,pending,failed]);
   const svgUrl=svg?"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg):"";
   useEffect(() => () => { if (asset) URL.revokeObjectURL(asset.url); }, [asset]);
   async function prepare(format: "png" | "pdf") {
@@ -36,7 +38,7 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
       const [paper,orientation]=formatPaper.split("-") as ["A4"|"A3",PaperOrientation];
       const sites=sitesOf(project.topology);
       const siteSheets=format==="pdf"&&view==="routing"&&!site&&sites.length>1?sites.map(item=>buildDiagram(project,"routing",item.id)).filter(item=>item.nodes.some(node=>!node.boundary)):[];
-      const file=format==="png"?canvas?await rasterizeDiagramSvg(svg,canvas.width,canvas.height):await diagramPng(diagram!,language):new Blob([Uint8Array.from(canvas?await (await pdf()).canvasPrintPdf(canvas,paper,orientation):await (await pdf()).diagramPdf(diagram!,paper,language,orientation,{siteSheets,details:project.dossier})).buffer],{type:"application/pdf"});
+      const file=format==="png"?canvas?await rasterizeDiagramSvg(svg,canvas.width,canvas.height):await diagramPng(diagram!,language,paths):new Blob([Uint8Array.from(canvas?await (await pdf()).canvasPrintPdf(canvas,paper,orientation):await (await pdf()).diagramPdf(diagram!,paper,language,orientation,{siteSheets,details:project.dossier,overviewPaths:paths})).buffer],{type:"application/pdf"});
       setAsset({ url: URL.createObjectURL(file), filename: `${filename}.${format}` });
     } catch (e) {
       setError((e as Error).message);
@@ -65,6 +67,8 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
       </div>
       <p className="muted">{canvas?language==="fr"?`${canvas.devices.length} équipements · plan physique et trajets visibles.`:`${canvas.devices.length} devices · physical canvas and visible routes.`:diagram?`${diagram.nodes.filter(node=>!node.boundary).length} ${t(view==="multisite"?"site(s)":"équipements")} · ${diagram.links.length} ${t("liaisons")}`:language==="fr"?"Le plan visible est en cours de calcul.":"The visible canvas is still being calculated."}</p>
       {svgUrl && <div className="diagram-preview"><img src={svgUrl} alt={canvas?.title??diagram?.title??project.name} /></div>}
+      {pending&&<p className="muted" role="status">{language==="fr"?"Calcul des liaisons du plan…":"Calculating diagram links…"}</p>}
+      {failed&&<p className="error" role="alert">{language==="fr"?"Le calcul du plan a échoué.":"Diagram calculation failed."}</p>}
       <div className="modal-actions">
         {svgUrl && <a className="secondary report-download" href={svgUrl} download={`${filename}.svg`}><Download size={16}/> SVG</a>}
         <button className="secondary" disabled={busy||!svg} onClick={() => void prepare("png")}>{t("Préparer PNG")}</button>

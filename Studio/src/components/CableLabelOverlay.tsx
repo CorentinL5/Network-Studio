@@ -7,11 +7,12 @@ const empty: CableLabelEntry[] = [];
 const noSubscribe = () => () => {};
 const noSnapshot = () => empty;
 
-export function CableLabelOverlay({ onSelect,zoom }: { onSelect: (ids: string[], logicalId?:string) => void; zoom:number }) {
+export function CableLabelOverlay({ onSelect,zoom,moving=false }: { onSelect: (ids: string[], logicalId?:string) => void; zoom:number; moving?:boolean }) {
   const registry = useContext(CableLabels), obstacles = useContext(CableObstacles);
   const flow=useReactFlow();
   const labels = useSyncExternalStore(registry?.subscribe ?? noSubscribe, registry?.snapshot ?? noSnapshot);
-  const placed = useMemo(() => placeCableLabels(labels, obstacles), [labels, obstacles]);
+  const placed = useMemo(() => moving?[]:placeCableLabels(labels, obstacles), [labels, obstacles,moving]);
+  if(moving)return null;
   return <ViewportPortal><div className="cable-label-layer">
     <svg className="cable-branch-hits" width="1" height="1" aria-hidden="true" overflow="visible">
       {labels.flatMap(label=>(label.pickSegments??[]).flatMap((part,index)=>{
@@ -20,7 +21,7 @@ export function CableLabelOverlay({ onSelect,zoom }: { onSelect: (ids: string[],
         if(length<=12)return [];
         const trim=12/length;
         const start={x:socket.x+(bus.x-socket.x)*trim,y:socket.y+(bus.y-socket.y)*trim};
-        return <path key={label.id+"-"+index} d={`M ${start.x} ${start.y} L ${bus.x} ${bus.y}`} className="cable-branch-hit nodrag nopan" fill="none" stroke="transparent" strokeWidth={12/zoom} pointerEvents="stroke" onClick={event=>{
+        return <path key={label.id+"-"+index} d={`M ${start.x} ${start.y} L ${bus.x} ${bus.y}`} className="cable-branch-hit nodrag nopan" fill="none" stroke="transparent" strokeWidth={12} vectorEffect="non-scaling-stroke" pointerEvents="stroke" onClick={event=>{
           event.stopPropagation();const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
           const picked=pickCableAtPoint(labels,point,flow.getZoom());
           if(picked)onSelect(picked.members,picked.logicalId);

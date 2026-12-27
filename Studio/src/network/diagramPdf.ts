@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import { diagramDocumentTitle, diagramNetworkText, diagramPaths, diagramZoneLine, diagramZoneColors, type Diagram } from "./diagrams.ts";
+import { diagramDocumentTitle, diagramNetworkText, diagramPaths, diagramZoneLine, diagramZoneColors, type Diagram, type DiagramPath } from "./diagrams.ts";
 import { diagramSymbolPaths, type DiagramSymbolKind } from "./diagramSymbols.ts";
 import { visiblePrintSegments } from "./canvasPrint.ts";
 import type { DossierDetails } from "./dossierDetails.ts";
@@ -27,9 +27,30 @@ function fit(value: string, size: number, width: number, font: PDFFont) {
   return result + "…";
 }
 
+/** Preserve words where possible and split an exceptionally long identifier safely. */
+function registerLines(value:string,size:number,width:number,font:PDFFont) {
+  let remaining=printable(value,font);
+  const rows:string[]=[];
+  while(remaining.length){
+    if(font.widthOfTextAtSize(remaining,size)<=width){rows.push(remaining);break;}
+    let low=1,high=remaining.length;
+    while(low<high){
+      const middle=Math.ceil((low+high)/2);
+      if(font.widthOfTextAtSize(remaining.slice(0,middle),size)<=width)low=middle;
+      else high=middle-1;
+    }
+    const space=remaining.lastIndexOf(" ",low);
+    const end=space>low/2?space:low;
+    rows.push(remaining.slice(0,end));
+    remaining=remaining.slice(end).trimStart();
+  }
+  return rows;
+}
+
 export interface DiagramPdfOptions {
   siteSheets?: Diagram[];
   details?: Pick<DossierDetails,"client"|"reference">;
+  overviewPaths?: DiagramPath[];
 }
 
 /** Vector plan sheets and a numbered register for each drawing scope. */
@@ -68,7 +89,7 @@ export async function diagramPdf(overview: Diagram, paper: "A4" | "A3" = "A4", l
     page.drawText(fit(group.name, 15 * scale, (group.width-28) * scale, bold), { x: x(group.x + 14), y: y(group.y + 24), size: 15 * scale, font: bold, color: ink });
     if(group.summary)page.drawText(fit(group.summary,10*scale,(group.width-28)*scale,regular),{x:x(group.x+14),y:y(group.y+40),size:10*scale,font:regular,color:muted});
   }
-  const paths=diagramPaths(diagram);
+  const paths=sheetIndex===0&&options.overviewPaths?options.overviewPaths:diagramPaths(diagram);
   for (const route of paths) {
     const strokes=visiblePrintSegments({id:"",segments:route.points.slice(1).map((point,index)=>[route.points[index],point]),gaps:route.gaps??[],color:"",logical:false,members:[]});
     for(const [a,b] of strokes){
@@ -133,20 +154,19 @@ export async function diagramPdf(overview: Diagram, paper: "A4" | "A3" = "A4", l
       list.drawText(section.title, { x: margin, y: cursor, size: 16, font: bold, color: ink });
       cursor -= 16;
       list.drawText(fit(`${scope} · ${tr("Plan","Sheet")} ${sheetIndex+1}/${sheets.length}`,10,width-margin*2,regular),{x:margin,y:cursor,size:10,font:regular,color:muted});
-      cursor -= 16;
+      cursor -= 9;
+      list.drawLine({start:{x:margin,y:cursor},end:{x:width-margin,y:cursor},thickness:.6,color:border});
+      cursor -= 15;
     }
     header();
     for (const row of section.rows) {
-      // Split long labels on their measured width rather than silently truncating cable details.
-      let remaining = printable(row, regular);
-      while (remaining.length) {
+      const lines=registerLines(row,11,width-2*margin-12,regular);
+      for(const [index,line] of lines.entries()) {
         if (cursor < margin + 18) { list = document.addPage([width, height]); cursor = height - 48; header(); }
-        let count = remaining.length;
-        while (count > 1 && regular.widthOfTextAtSize(remaining.slice(0, count), 11) > width - 2 * margin) count--;
-        list.drawText(remaining.slice(0, count), { x: margin, y: cursor, font: regular, size: 11, color: ink });
-        remaining = remaining.slice(count);
+        list.drawText(line, { x: margin+(index?12:0), y: cursor, font: regular, size: 11, color: ink });
         cursor -= 17;
       }
+      list.drawLine({start:{x:margin,y:cursor+7},end:{x:width-margin,y:cursor+7},thickness:.35,color:border});
     }
   }
   }

@@ -97,23 +97,31 @@ function distanceInside(segment: CableSegment, box: Bounds) {
   return Math.max(0,Math.min(Math.max(a[axis],b[axis]),box[axis]+span)-Math.max(Math.min(a[axis],b[axis]),box[axis]));
 }
 
-type ReservedSegment = { id: string; segment: CableSegment };
+type ReservedSegment = { id: string; segment: CableSegment; visit?: number };
 function cableOccupancy() {
   const size=240;
   const cells=new Map<string,Set<ReservedSegment>>();
-  function keys([a,b]:CableSegment) {
+  type GridSegment = {left:number;right:number;top:number;bottom:number;keys:string[]};
+  const cached=new WeakMap<CableSegment,GridSegment>();
+  function grid(segment:CableSegment):GridSegment {
+    const previous=cached.get(segment);
+    if(previous)return previous;
+    const [a,b]=segment;
     const result:string[]=[];
-    const left=Math.floor((Math.min(a.x,b.x)-10)/size), right=Math.floor((Math.max(a.x,b.x)+10)/size);
-    const top=Math.floor((Math.min(a.y,b.y)-10)/size), bottom=Math.floor((Math.max(a.y,b.y)+10)/size);
-    if ((right-left+1)*(bottom-top+1)>256) return [];
-    for(let x=left;x<=right;x++) for(let y=top;y<=bottom;y++) result.push(x+","+y);
-    return result;
+    const bounds={left:Math.min(a.x,b.x),right:Math.max(a.x,b.x),top:Math.min(a.y,b.y),bottom:Math.max(a.y,b.y),keys:result};
+    const left=Math.floor((bounds.left-10)/size),right=Math.floor((bounds.right+10)/size);
+    const top=Math.floor((bounds.top-10)/size),bottom=Math.floor((bounds.bottom+10)/size);
+    if((right-left+1)*(bottom-top+1)<=256)
+      for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)result.push(x+","+y);
+    cached.set(segment,bounds);
+    return bounds;
   }
   const all=new Set<ReservedSegment>(), wide=new Set<ReservedSegment>();
+  let visit=0;
   return {
     add(item:ReservedSegment) {
       all.add(item);
-      const positions=keys(item.segment);
+      const positions=grid(item.segment).keys;
       if(!positions.length) {wide.add(item); return;}
       for(const key of positions) {
         const cell=cells.get(key)??new Set<ReservedSegment>();
@@ -122,13 +130,25 @@ function cableOccupancy() {
     },
     remove(item:ReservedSegment) {
       all.delete(item); wide.delete(item);
-      for(const key of keys(item.segment)) cells.get(key)?.delete(item);
+      for(const key of grid(item.segment).keys) cells.get(key)?.delete(item);
     },
     nearby(segment:CableSegment) {
-      const positions=keys(segment);
+      const bounds=grid(segment), positions=bounds.keys;
       if(!positions.length) return all;
-      const result=new Set(wide);
-      for(const key of positions) for(const entry of cells.get(key)??[]) result.add(entry);
+      const result:ReservedSegment[]=[];
+      const current=++visit;
+      const collect=(entry:ReservedSegment)=>{
+        if(entry.visit===current)return;
+        entry.visit=current;
+        const other=grid(entry.segment);
+        if(other.right<bounds.left-10||other.left>bounds.right+10||other.bottom<bounds.top-10||other.top>bounds.bottom+10)return;
+        result.push(entry);
+      };
+      for(const entry of wide)collect(entry);
+      for(const key of positions) {
+        const cell=cells.get(key);
+        if(cell)for(const entry of cell)collect(entry);
+      }
       return result;
     },
   };

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Minus, Plus, Maximize, Network, Move, MousePointer2 } from "lucide-react";
-import { buildDiagram, diagramPaths, diagramZoneLine, type DiagramNetworkKind } from "../network/diagrams";
+import { buildDiagram, diagramZoneLine, type DiagramNetworkKind } from "../network/diagrams";
+import { useDiagramPaths } from "./useDiagramPaths";
 import { CABLE_GAP_RADIUS, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
 import { diagramSymbol } from "../network/diagramSymbols";
 import type { DiagramPosition, Project } from "../network/projects";
@@ -19,7 +20,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   // Automatic arrangements adapt to a phone; explicitly saved positions remain independent.
   const columns=available.width<600?1:4;
   const diagram=useMemo(()=>buildDiagram(project,mode==="sites"?"multisite":"routing",site,columns),[project,mode,site,columns]);
-  const paths=useMemo(()=>diagramPaths(diagram),[diagram]);
+  const {paths,pending,failed}=useDiagramPaths(diagram);
   const pickEntries=useMemo<CableLabelEntry[]>(()=>paths.map(route=>{
     const id=JSON.stringify([mode,site??"",route.links[0].source.id,route.links[0].target.id,route.links[0].transport??route.links[0].logical,route.links.flatMap(link=>link.members??[]).sort()]);
     const segments=route.points.slice(1).map((point,index):[typeof point,typeof point]=>[route.points[index],point]);
@@ -30,7 +31,10 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   useEffect(()=>{
     const element=viewRef.current;
     if(!element)return;
-    const observer=new ResizeObserver(([entry])=>setAvailable({width:entry.contentRect.width,height:entry.contentRect.height}));
+    const observer=new ResizeObserver(([entry])=>{
+      const width=Math.round(entry.contentRect.width),height=Math.round(entry.contentRect.height);
+      setAvailable(previous=>previous.width===width&&previous.height===height?previous:{width,height});
+    });
     observer.observe(element);
     return ()=>observer.disconnect();
   },[]);
@@ -48,7 +52,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   const networkKindLabel=(kind:DiagramNetworkKind)=>kind==="vlan"?"VLAN":kind==="dmz"?"DMZ":tr("Gestion","Management");
   const networks=diagram.networks??[];
   return <div className="architecture-view">
-    <div className="architecture-scroll" ref={viewRef}>
+    <div className="architecture-scroll" ref={viewRef} aria-busy={pending}>
       <svg className={`architecture-svg ${editingLayout?"layout-editing":""}`} width={diagram.width*scale} height={diagram.graphHeight*scale}
         viewBox={`0 0 ${diagram.width} ${diagram.graphHeight}`} role="group" aria-label={mode==="sites"?tr("Architecture multisite","Multisite architecture"):tr("Architecture logique","Logical architecture")}>
         {diagram.groups.map(group=><g key={group.name+"-"+group.y} className="architecture-site-frame" aria-hidden="true">
@@ -135,6 +139,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
         {!diagram.nodes.length&&<text className="architecture-name" x={32} y={100}>{tr("Aucun équipement","No devices")}</text>}
       </svg>
     </div>
+    {(pending||failed)&&<div className="architecture-calculation" role="status">{pending?tr("Calcul des liaisons…","Calculating links…"):tr("Les liaisons n’ont pas pu être calculées.","Links could not be calculated.")}</div>}
     {!!networks.length&&<details className="architecture-networks">
       <summary>
         <span className="architecture-networks-title">{tr("Réseaux déclarés","Declared networks")}</span>

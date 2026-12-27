@@ -227,3 +227,7 @@
 .device-node.port-card .port-number:focus-visible {
   outline-offset: 1px;
 }
+.chassis-side-panel .side-count { color: #d3dde3; font-size: 9px; }
+.device-node.port-card .port-slot .port-socket:not(.wired):not(.focused) .port-connector { opacity: .88; }
+.device-node.port-card .port-slot .port-socket.wired .port-connector { opacity: 1; }
+.device-node.port-card .device-title small { line-height: 1.35; }

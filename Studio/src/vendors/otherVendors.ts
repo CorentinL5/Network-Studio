@@ -111,6 +111,8 @@ function switchAdapter(
     },
     generate(device) {
       const ids = validateDevice(device, id, "switch");
+      if (device.management || device.ssids?.length || device.ports.some(port => port.address))
+        throw new Error("Gestion dédiée, Wi-Fi ou adresse IP de port non pris en charge par ce profil L2.");
       if (!hasValidGenericPorts(device)) {
         throw new Error(
           "Les interfaces ne correspondent pas au profil du switch.",
@@ -325,6 +327,8 @@ function controllerAdapter(
         uplink.mode !== "trunk"
       )
         throw new Error("Le profil AP utilise un port uplink trunk.");
+      if (uplink.address)
+        throw new Error("Adresse IP sur uplink AP non prise en charge : utilisez l’adresse de gestion.");
       const allowed = trunkVlans(uplink, ids);
       const native = uplink.nativeVlan ?? 1;
       if (!allowed.includes(native))
@@ -339,9 +343,10 @@ function controllerAdapter(
         "## Réseaux Wi-Fi",
       ];
       if (device.management) {
-        ipv4ToNumber(device.management.address);
-        ipv4ToNumber(device.management.gateway);
-        subnetMask(device.management.prefix);
+        validateHost(device.management.address, device.management.prefix);
+        validateHost(device.management.gateway, device.management.prefix);
+        if (!contains(device.management, device.management.gateway) || device.management.address === device.management.gateway)
+          throw new Error("Passerelle de gestion AP invalide ou hors sous-réseau.");
         lines.push(
           `- Configurer l’adresse de gestion ${device.management.address}/${device.management.prefix}, passerelle ${device.management.gateway}, sur le VLAN natif ${native}.`,
         );

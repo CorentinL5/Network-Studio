@@ -49,3 +49,25 @@ test("FortiGate rejects DMZ policies referencing disabled interfaces", () => {
   fw.ports[1].enabled = true;
   assert.match(vendors.fortinet.generate(fw).text, /set dstintf "port2"/);
 });
+
+test("L2 vendor profiles reject silently omitted IP and Wi-Fi settings", () => {
+  for (const id of ["huawei", "h3c", "juniper", "aruba", "alcatel", "unifi", "omada"]) {
+    const sw = vendors[id].createDevice("switch", "SW1");
+    sw.ports[0].address = "10.0.0.1";
+    assert.throws(() => vendors[id].generate(sw), /profil L2/, id);
+    sw.ports[0].address = "";
+    sw.ssids = [{ name: "Guest", vlan: 1 }];
+    assert.throws(() => vendors[id].generate(sw), /profil L2/, id);
+  }
+});
+
+test("AP guides reject conflicting uplink addressing and off-subnet gateways", () => {
+  const ap = vendors.unifi.createDevice("ap", "AP1");
+  ap.ports[0].address = "10.0.0.2";
+  assert.throws(() => vendors.unifi.generate(ap), /uplink AP/);
+  ap.ports[0].address = "";
+  ap.management = { address: "10.0.0.2", prefix: 24, gateway: "10.1.0.1" };
+  assert.throws(() => vendors.unifi.generate(ap), /Passerelle de gestion AP/);
+  ap.management.gateway = "10.0.0.1";
+  assert.match(vendors.unifi.generate(ap).text, /10.0.0.2\/24/);
+});

@@ -813,9 +813,43 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   justify-content: flex-start;
   padding: 6px 12px;
 }
+.architecture-calculation {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  pointer-events: none;
+}
+.project-popup .project-action-group + .project-action-group { border-top: 1px solid var(--line); padding-top: 8px; }
+.project-popup .project-action-group h3 { font-size: 11px; font-weight: 600; color: var(--subtle); margin: 0 0 4px; padding-inline: 8px; }
+.workflow-popup .stage-group summary { display: list-item; padding: 8px 6px; }
+.workflow-popup .workspace-action,
+.project-popup .workspace-action { gap: 10px; }
+.selection-tools .selection-label {
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection-tools .selection-label svg { flex: 0 0 auto; }
+.flow .react-flow__minimap { opacity: .94; }
 @media (max-width: 700px) {
   .architecture-scroll { padding: 8px; }
   .architecture-controls { margin: 4px 8px; }
   .architecture-controls button { min-width: 42px; min-height: 42px; }
   .architecture-caption { padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
+  .project-popup .workspace-action,
+  .workflow-popup .workspace-action { min-height: 44px; padding-block: 9px; }
+  .workflow-popup .stage-group summary { min-height: 40px; }
+  .selection-tools.cable-selection { right: 8px; left: auto; transform: none; max-width: calc(100% - 16px); }
+  .selection-tools.cable-selection .selection-label { max-width: min(185px, 42vw); }
+  .flow.has-selection .react-flow__controls { bottom: 76px; }
 }

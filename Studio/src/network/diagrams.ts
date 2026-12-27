@@ -478,7 +478,7 @@ function placeInterfaceNotes(diagram:Diagram, raw:{links:DiagramLink[];points:Po
 }
 
 /** One visible path per device pair and transport. The register keeps every cable. */
-export function diagramPaths(diagram:Diagram):DiagramPath[] {
+export function diagramPaths(diagram:Diagram, optimized?:boolean):DiagramPath[] {
   const pairs=new Map<string,DiagramLink[]>();
   for(const link of diagram.links) {
     const key=JSON.stringify([[link.source.id,link.target.id].sort(),link.transport??(link.logical?"logical":"physical")]);
@@ -503,8 +503,9 @@ export function diagramPaths(diagram:Diagram):DiagramPath[] {
     const request=specs[index],box=end==="start"?request.a:request.b;
     request[end].x=box.x+cardWidth*(i+1)/(slots.length+1);
   });
-  const planned=specs.length<=200?planCableRoutes(specs,boxes):new Map<string,PlannedCable>();
-  if(specs.length>200){
+  const usePlanner=optimized??specs.length<=200;
+  const planned=usePlanner?planCableRoutes(specs,boxes):new Map<string,PlannedCable>();
+  if(!usePlanner){
     for(const request of specs){
       const {id,start,end,a,b,sourceSide,targetSide,offset}=request;
       const points=routePortCable(start,end,a,b,sourceSide,targetSide,offset,boxes);
@@ -574,10 +575,9 @@ export function diagramDocumentTitle(diagram:Diagram,language:"fr"|"en") {
   return diagram.title.endsWith(suffix)?diagram.title.slice(0,-suffix.length)+` · ${titles[diagram.view]}`:diagram.title;
 }
 
-export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
+export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en", paths=diagramPaths(diagram)) {
   const text = (value: string, x: number, y: number, color = "#18324f", size = 14, weight = 400) =>
     `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}">${escapeXml(value)}</text>`;
-  const paths=diagramPaths(diagram);
   const architectural=diagram.view==="routing"||diagram.view==="multisite";
   const height=diagramExportHeight(diagram,language),tr=(fr:string,en:string)=>language==="fr"?fr:en;
   const networkRows=registerRows(diagram,(diagram.networks??[]).map(network=>diagramNetworkText(network,language)));
@@ -635,7 +635,7 @@ export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
 }
 
 /** Rasterize only the locally generated SVG. Bound memory consumption on mobile. */
-export function diagramPng(diagram: Diagram,language:"fr"|"en"="en"): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram,language),diagram.width,diagramExportHeight(diagram,language)); }
+export function diagramPng(diagram: Diagram,language:"fr"|"en"="en",paths?:DiagramPath[]): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram,language,paths),diagram.width,diagramExportHeight(diagram,language)); }
 export async function rasterizeDiagramSvg(svg:string,width:number,height:number):Promise<Blob> {
   const scale = Math.min(2, 4096 / width, 8192 / height, Math.sqrt(16_000_000 / (width * height)));
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
