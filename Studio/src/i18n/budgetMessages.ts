@@ -18,7 +18,7 @@ export const budgetMessages: Record<string, readonly [string]> = {
   "Données physiques": ["Physical data"],
   "Ports reliés": ["Connected ports"],
   "Profils de ports renseignés": ["Declared port profiles"],
-  "Liaisons sans câble déclaré": ["Links without a declared cable"],
+  "Liaisons sans support déclaré": ["Links without a declared medium"],
   "Modèles à préciser": ["Models to specify"],
   "inconnu": ["unknown"],
   "données incomplètes": ["incomplete data"],

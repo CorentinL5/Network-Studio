@@ -146,3 +146,14 @@ test("pruning removes dangling data after logical edits and site moves", () => {
   );
   assert.doesNotThrow(() => readTopology(next));
 });
+
+test("wireless medium survives project serialization and has no cable or PoE demand", () => {
+  const topology = fixture();
+  topology.physical!.ports.forEach(port => { port.media = ["wireless"]; });
+  topology.physical!.cables[0].medium = "wireless";
+  const restored = readTopology(JSON.parse(JSON.stringify(snapshotTopology(topology))));
+  assert.equal(restored.physical!.cables[0].medium, "wireless");
+  const summary = summarizePhysical(restored);
+  assert.equal(summary.uncabledEdges, 0);
+  assert.equal(summary.issues.some(issue => issue.code.startsWith("poe-")), false);
+});

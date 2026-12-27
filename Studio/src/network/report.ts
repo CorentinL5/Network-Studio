@@ -270,7 +270,7 @@ export async function generateProjectReport(
         `${names.get(power.nodeId) ?? power.nodeId} · ${power.knownDraw} W déclarés / ${power.budget ?? "budget inconnu"} W${power.complete ? "" : " · bilan incomplet"}`,
       ),
     );
-    text(`${physical.uncabledEdges} liaisons sans câble renseigné.`);
+    text(`${physical.uncabledEdges} liaisons sans support renseigné.`);
     limited(physical.issues, 250, (issue) => text(issue.message));
   }
   pages.forEach((current, index) => {

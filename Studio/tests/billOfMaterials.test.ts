@@ -49,3 +49,9 @@ test("prices use integer cents, missing prices remain unknown, CSV protects form
   assert.ok(csv.includes("\"'=1+1\""));
   assert.ok(csv.includes("\"24.68\""));
 });
+
+test("radio link does not add a cable to the material schedule", () => {
+  const topology = fixture();
+  topology.physical!.cables[0].medium = "wireless";
+  assert.equal(materialSchedule(topology).lines.some(line => line.category === "cable"), false);
+});

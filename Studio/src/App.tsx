@@ -59,7 +59,9 @@ import {
   simulateLinkFailure,
   type SimulationResult,
 } from "./network/simulation";
-import { prunePhysical } from "./network/physical";
+import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
+import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
+import { PortConnector } from "./components/PortConnector";
 import { escapeCsvCell } from "./network/ipam";
 import { loadLabEvidence } from "./network/labEvidence";
 import { DeploymentPreparation } from "./components/DeploymentPreparation";
@@ -212,7 +214,7 @@ function initialStore(): { store: ProjectStore; unreadable: string | null; raw: 
 }
 
 function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const updateNodeInternals = useUpdateNodeInternals();
   const portNames = JSON.stringify(data.ports.map((port) => port.name));
   useEffect(() => {
@@ -244,10 +246,12 @@ function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
           <div className="port-card-row" key={rowIndex}>
             {row.map((p, index) => {
               const number = rowIndex * rowSize + index + 1;
-              const description = `${p.name} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}`;
+              const medium = (data.portPresentation as Map<string, Medium> | undefined)?.get(p.name);
+              const mediumLabel = medium ? mediumNames[medium][language] : language === "fr" ? "Support non renseigné" : "Medium unspecified";
+              const description = `${p.name} · ${mediumLabel} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}`;
               return (
-                <div className="port-slot" key={p.name} title={description}>
-                  <button type="button" className={`port-number nodrag nopan ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`} aria-label={description} onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}>{number}</button>
+                <div className={`port-slot medium-${medium ?? "unknown"}`} key={p.name} title={description}>
+                  <button type="button" className={`port-number nodrag nopan ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`} aria-label={description} onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}><span className="port-index">{number}</span><PortConnector medium={medium ?? "copper"}/></button>
                   <Handle type="source" id={p.name} position={Position.Bottom} title={description}
                     style={{ background: !p.enabled ? "#9a9fa8" : p.mode === "access" ? vlanColor(p.vlan) : p.mode === "trunk" ? "#8056b3" : "#229568" }} />
                 </div>
@@ -727,7 +731,13 @@ function Workspace({
     const byId = new Map(history.present.nodes.map(node => [node.id, node]));
     const siteById = new Map(history.present.nodes.map(node => [node.id, siteFor(history.present, node.data)]));
     const occupied = new Map<string, string[]>();
+    const parallelCounts = new Map<string, number>();
+    const edgeOffsets = new Map<string, number>();
     for (const edge of history.present.edges) {
+      const pair = JSON.stringify([edge.source, edge.target].sort());
+      const count = parallelCounts.get(pair) ?? 0;
+      edgeOffsets.set(edge.id, 28 + count * 22);
+      parallelCounts.set(pair, count + 1);
       for (const [id, port] of [[edge.source, edge.sourceHandle], [edge.target, edge.targetHandle]] as const) {
         if (!port) continue;
         const ports = occupied.get(id) ?? [];
@@ -735,7 +745,7 @@ function Workspace({
         occupied.set(id, ports);
       }
     }
-    return { byId, siteById, occupied };
+    return { byId, siteById, occupied, edgeOffsets, portMedia: portMediaPresentation(history.present), linkMedia: new Map(history.present.physical?.cables.map(cable => [cable.edgeId, cable.medium])) };
   }, [history.present]);
   const visible = useCallback((id: string) => visibleSite === "all" || graphIndex.siteById.get(id)?.id === visibleSite, [visibleSite, graphIndex]);
   const selected = nodes.find(node => node.id === selectedId && visible(node.id));
@@ -866,14 +876,20 @@ function Workspace({
     }
   }
   function validConnection(c: Connection | Edge) {
-    return canConnectPorts(ref.current, c);
+    return canConnectPorts(ref.current, c) && compatibleMedia(ref.current, c.source, c.sourceHandle, c.target, c.targetHandle).length > 0;
   }
-  function connect(c: Connection) {
+  function connect(c: Connection, medium?: Medium) {
     if (!validConnection(c)) return;
     const current = ref.current;
+    const choices = compatibleMedia(current, c.source, c.sourceHandle, c.target, c.targetHandle);
+    if (medium && !choices.includes(medium)) return;
+    const support = medium ?? (choices.length === 1 ? choices[0] : undefined);
+    const edge: Edge = { ...c, id: crypto.randomUUID() };
+    const plan = current.physical ?? emptyPhysical();
     save({
       ...current,
-      edges: addEdge(c, current.edges),
+      edges: addEdge(edge, current.edges),
+      ...(support ? { physical: { ...plan, cables: [...plan.cables, { edgeId: edge.id, medium: support }] } } : {}),
       nodes: current.nodes.map((node) => {
         const handle =
           node.id === c.source
@@ -1024,6 +1040,7 @@ function Workspace({
     ...node.data,
     onEditPort: (port: string) => selectDevice(node.id, port),
     occupiedPorts: graphIndex.occupied.get(node.id) ?? [],
+    portPresentation: graphIndex.portMedia.get(node.id),
     ...(sitesOf(history.present).length > 1 ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
   }])), [history.present, graphIndex, selectDevice]);
   const displayedNodes = useMemo(() => {
@@ -1040,6 +1057,8 @@ function Workspace({
         ?.data.ports.find((p) => p.name === edge.sourceHandle),
       b = graphIndex.byId.get(edge.target)
         ?.data.ports.find((p) => p.name === edge.targetHandle);
+    const medium = graphIndex.linkMedia.get(edge.id);
+    const mediumLabel = medium ? mediumNames[medium][language] : undefined;
     const effective =
       a?.mode === "access" ? a : b?.mode === "access" ? b : undefined;
     const active =
@@ -1053,26 +1072,23 @@ function Workspace({
     return {
       ...edge,
       type: "smoothstep",
-      pathOptions: { offset: 28, borderRadius: 6 },
+      pathOptions: { offset: graphIndex.edgeOffsets.get(edge.id) ?? 28, borderRadius: 6 },
       hidden: !visible(edge.source) || !visible(edge.target),
-      label: effective
-        ? `VLAN ${effective.vlan}`
-        : a?.mode === "trunk" || b?.mode === "trunk"
-          ? "Trunk"
-          : undefined,
+      label: [mediumLabel, effective ? `VLAN ${effective.vlan}` : a?.mode === "trunk" || b?.mode === "trunk" ? "Trunk" : undefined].filter(Boolean).join(" · "),
+      className: `link-medium-${medium ?? "unknown"}`,
+      ariaLabel: mediumLabel ? `${mediumLabel} · ${edge.source} ↔ ${edge.target}` : undefined,
       animated: active,
       style: {
         stroke: active
           ? "#219468"
           : !a?.enabled || !b?.enabled
             ? "#aab2bd"
-            : effective
-              ? vlanColor(effective.vlan)
-              : "#7891ad",
-        strokeWidth: active ? 4 : 2,
+            : medium === "fiber" ? "#e59b36" : medium === "wireless" ? "#a78bfa" : medium === "dac" ? "#5fb8ce" : medium === "copper" ? "#6eace9" : effective ? vlanColor(effective.vlan) : "#7891ad",
+        strokeWidth: active ? 4 : medium === "fiber" ? 3 : 2,
+        strokeDasharray: medium === "wireless" ? "2 5" : medium === "fiber" ? "12 3 2 3" : medium === "dac" ? "10 3" : undefined,
       },
     };
-  }), [edges, graphIndex, visible, simulation]);
+  }), [edges, graphIndex, visible, simulation, language]);
   const logicalEdges: Edge[] = useMemo(() => (history.present.siteLinks ?? []).map((link) => ({
     id: `logical-${link.id}`,
     source: link.source,
@@ -1425,8 +1441,8 @@ function Workspace({
       {searchOpen && <CommandPalette availability={availability} run={openTool} close={closeSearch} devices={nodes.map(node => ({ id: node.id, name: node.data.hostname, description: `${node.data.model ?? node.data.vendor} · ${siteFor(topology, node.data).name}`, keywords: [node.data.vendor, node.data.management?.address, ...node.data.ports.map(port => port.address)].join(" ") }))} openDevice={focusDevice}/>}
       {workspacePanel === "connect" && (
         <Modal title={t("Relier deux équipements")} close={() => setWorkspacePanel(null)}>
-          <ConnectionPicker initialSource={selectedIds.length === 1 ? selectedIds[0] : undefined} nodes={nodes.filter(node => visible(node.id))} edges={edges} onConnect={(connection) => {
-            connect(connection);
+          <ConnectionPicker initialSource={selectedIds.length === 1 ? selectedIds[0] : undefined} nodes={nodes.filter(node => visible(node.id))} edges={edges} physical={topology.physical} onConnect={(connection, medium) => {
+            connect(connection, medium);
             setWorkspacePanel(null);
           }} />
         </Modal>

@@ -1,16 +1,20 @@
 import { canConnectPorts, freeConnectionPorts } from "../network/canvasOperations";
 import { useState } from "react";
+import type { Medium, PhysicalPlan } from "../network/physical";
+import { compatibleMedia, mediumNames } from "../network/connectionMedia";
 import type { Connection, Edge } from "@xyflow/react";
 import type { NetworkNode } from "../network/projects";
 import { useLanguage } from "../i18n/Language";
 
-export function ConnectionPicker({ nodes, edges, onConnect, initialSource }: {
+export function ConnectionPicker({ nodes, edges, onConnect, initialSource, physical }: {
   initialSource?: string;
   nodes: NetworkNode[];
   edges: Edge[];
-  onConnect: (connection: Connection) => void;
+  physical?: PhysicalPlan;
+  onConnect: (connection: Connection, medium?: Medium) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const [medium, setMedium] = useState<Medium | "">("");
   const [source, setSource] = useState(() => initialSource && freeConnectionPorts({ nodes, edges }, initialSource).length ? initialSource : "");
   const [sourceHandle, setSourceHandle] = useState("");
   const [target, setTarget] = useState("");
@@ -20,6 +24,8 @@ export function ConnectionPicker({ nodes, edges, onConnect, initialSource }: {
   }
   const sources = nodes.filter(node => freePorts(node.id).length > 0);
   const ready = canConnectPorts({ nodes, edges }, { source, sourceHandle, target, targetHandle });
+  const choices = compatibleMedia({ nodes, edges, physical }, source, sourceHandle, target, targetHandle);
+  const selectedMedium = medium && choices.includes(medium) ? medium : choices.length === 1 ? choices[0] : "";
   return <div className="connection-picker">
     <p>{t("Choisissez les deux équipements et un port libre sur chacun.")}</p>
     <label>{t("Équipement A")}
@@ -49,7 +55,14 @@ export function ConnectionPicker({ nodes, edges, onConnect, initialSource }: {
         {freePorts(target).map(port => <option key={port.name}>{port.name}</option>)}
       </select>
     </label>
+    <label>{language === "fr" ? "Support de liaison" : "Link medium"}
+      <select value={selectedMedium} onChange={event => setMedium(event.target.value as Medium | "")}>
+        <option value="">{language === "fr" ? "Non renseigné" : "Unspecified"}</option>
+        {choices.map(item => <option key={item} value={item}>{mediumNames[item][language]}</option>)}
+      </select>
+    </label>
+    {ready && !choices.length && <p role="alert">{language === "fr" ? "Supports déclarés incompatibles." : "Declared media are incompatible."}</p>}
     {sources.length < 2 && <p className="muted">{t("Deux équipements avec des ports libres sont nécessaires.")}</p>}
-    <button className="primary" disabled={!ready} onClick={() => onConnect({ source, sourceHandle, target, targetHandle })}>{t("Créer la liaison")}</button>
+    <button className="primary" disabled={!ready || !choices.length} onClick={() => onConnect({ source, sourceHandle, target, targetHandle }, selectedMedium || undefined)}>{t("Créer la liaison")}</button>
   </div>;
 }

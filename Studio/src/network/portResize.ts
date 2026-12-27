@@ -39,7 +39,7 @@ export function resizeTopologyDevice(topology: Topology, id: string, count: numb
 export function setDeclaredPortMedia(topology: Topology, id: string, name: string, media: Medium[]): Topology {
   if (!topology.nodes.find(node => node.id === id)?.data.ports.some(port => port.name === name))
     throw new Error("Port introuvable.");
-  if (new Set(media).size !== media.length || media.some(medium => !["copper", "fiber", "dac"].includes(medium)))
+  if (new Set(media).size !== media.length || media.some(medium => !["copper", "fiber", "dac", "wireless"].includes(medium)))
     throw new Error("Support physique invalide.");
   const plan = topology.physical ?? emptyPhysical();
   const old = plan.ports.find(profile => profile.nodeId === id && profile.port === name);

@@ -14,6 +14,7 @@ const mediumLabels: Record<Medium, string> = {
   copper: "Cuivre",
   fiber: "Fibre",
   dac: "DAC",
+  wireless: "Wi-Fi / radio",
 };
 const assetLabels: Record<RackAsset["kind"], string> = {
   "patch-panel": "Panneau de brassage",
@@ -523,7 +524,7 @@ export function PhysicalRackPanel({
         )}
       </details>
       <details>
-        <summary>Câbles</summary>
+        <summary>Supports des liaisons</summary>
         {edge && (
           <>
             <label>
@@ -561,7 +562,7 @@ export function PhysicalRackPanel({
                   ))}
                 </select>
               </label>
-              <button>Enregistrer le câble</button>
+              <button>Enregistrer le support</button>
               {cable && (
                 <button
                   type="button"
@@ -579,7 +580,7 @@ export function PhysicalRackPanel({
         )}
       </details>
       <h3>Contrôles physiques</h3>
-      <p>{summary.uncabledEdges} lien(s) sans câble déclaré.</p>
+      <p>{summary.uncabledEdges} lien(s) sans support déclaré.</p>
       {summary.racks.map((r) => (
         <p key={r.id}>
           {r.name} · {r.usedU}/{r.sizeU} U occupées

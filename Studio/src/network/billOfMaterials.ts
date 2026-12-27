@@ -30,8 +30,8 @@ export function materialSchedule(topology: Topology) {
     add("rack", String(rack.sizeU), `Baie ${rack.sizeU} U`);
   for (const asset of physical?.assets ?? [])
     add("asset", JSON.stringify([asset.kind, asset.name]), asset.name);
-  for (const cable of physical?.cables ?? [])
-    add("cable", cable.medium, ({ copper: "Câble cuivre", fiber: "Câble fibre", dac: "Câble DAC" })[cable.medium]);
+  for (const cable of (physical?.cables ?? []).filter(cable => cable.medium !== "wireless"))
+    add("cable", cable.medium, ({ copper: "Câble cuivre", fiber: "Câble fibre", dac: "Câble DAC", wireless: "Wi-Fi" })[cable.medium]);
   const summary = summarizePhysical(topology);
   const endpoints = new Set<string>();
   for (const edge of topology.edges) {

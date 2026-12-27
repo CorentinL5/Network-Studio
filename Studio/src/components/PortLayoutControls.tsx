@@ -30,12 +30,14 @@ export function PortLayoutControls({ device, onResize, mediaProfiles, onMedia }:
     { value: "copper", label: t("Cuivre (RJ45)", "Copper (RJ45)") },
     { value: "fiber", label: t("Fibre (SFP / SFP+)", "Fiber (SFP / SFP+)") },
     { value: "dac", label: "DAC" },
+    { value: "wireless", label: "Wi-Fi / radio" },
     { value: "copper,fiber", label: t("Cuivre / fibre", "Copper / fiber") },
     { value: "copper,dac", label: t("Cuivre / DAC", "Copper / DAC") },
     { value: "fiber,dac", label: t("Fibre / DAC", "Fiber / DAC") },
     { value: "copper,fiber,dac", label: t("Cuivre / fibre / DAC", "Copper / fiber / DAC") },
   ];
-  const declared = ["copper", "fiber", "dac"].filter(medium => profile?.media.includes(medium as Medium)).join(",");
+  const declared = ["copper", "fiber", "dac", "wireless"].filter(medium => profile?.media.includes(medium as Medium)).join(",");
+  if (declared && !options.some(item => item.value === declared)) options.push({ value: declared, label: declared });
   return <section className="settings-card port-layout-panel">
     <h3>{t("Matériel et ports", "Hardware and ports")}</h3>
     <p>{device.ports.length} {t("ports physiques déclarés", "declared physical ports")}</p>

@@ -1,6 +1,6 @@
 import type { Topology } from "./projects.ts";
 
-export type Medium = "copper" | "fiber" | "dac";
+export type Medium = "copper" | "fiber" | "dac" | "wireless";
 export interface Rack {
   id: string;
   name: string;
@@ -51,7 +51,7 @@ export const emptyPhysical = (): PhysicalPlan => ({
   cables: [],
   power: [],
 });
-export const media: Medium[] = ["copper", "fiber", "dac"];
+export const media: Medium[] = ["copper", "fiber", "dac", "wireless"];
 
 function obj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -118,7 +118,7 @@ export function validPhysical(
         exact(p, ["nodeId", "port", "media", "poeMaxWatts", "drawWatts"]) &&
         str(p.nodeId) &&
         str(p.port) &&
-        list(p.media, 3, (m) => media.includes(m as Medium)) &&
+        list(p.media, media.length, (m) => media.includes(m as Medium)) &&
         p.media.length > 0 &&
         new Set(p.media).size === p.media.length &&
         optional(p.poeMaxWatts, watts) &&
@@ -316,6 +316,7 @@ export function summarizePhysical(topology: Topology): PhysicalSummary {
     ) {
       issue("medium", `Support incompatible pour ${edge.id}.`);
     }
+    if (cable.medium === "wireless") continue;
     for (const [source, sink, sourceId] of [
       [a, b, edge.source],
       [b, a, edge.target],

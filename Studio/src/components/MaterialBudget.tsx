@@ -56,7 +56,7 @@ export function MaterialBudget({ topology }: { topology: Topology }) {
       <ul>
         <li>{t("Ports reliés")} · {schedule.usedPorts}</li>
         <li>{t("Profils de ports renseignés")} · {schedule.declaredPortProfiles}</li>
-        <li>{t("Liaisons sans câble déclaré")} · {schedule.summary.uncabledEdges}</li>
+        <li>{t("Liaisons sans support déclaré")} · {schedule.summary.uncabledEdges}</li>
         <li>{t("Modèles à préciser")} · {schedule.unknownModels}</li>
         {schedule.summary.racks.map((rack) => <li key={rack.id}>{rack.name} · {rack.usedU}/{rack.sizeU} U</li>)}
         {schedule.summary.power.map((power) => <li key={power.nodeId}>

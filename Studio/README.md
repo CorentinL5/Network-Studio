@@ -293,3 +293,9 @@ GitHub Actions exécute les trois vérifications avant de publier le site sous `
 Dans **Concevoir → Importer un schéma depuis une image**, choisissez une capture PNG, JPEG ou WebP (12 Mo maximum). La reconnaissance locale lit les libellés des équipements et recherche les traits de connexion visibles. Vérifiez et corrigez les équipements et les liaisons, puis créez un nouveau projet éditable. Les icônes sans texte ou les connexions complexes peuvent nécessiter une correction manuelle. Les constructeurs et ports sont des propositions à confirmer. Le moteur OCR et ses données linguistiques sont téléchargés depuis le site lors de l’utilisation. La capture n’est pas envoyée à un service externe.
 
 In **Design → Import diagram from an image**, select a PNG, JPEG or WebP screenshot (up to 12 MB). Local OCR identifies device labels and visible connector strokes. Review the devices and links before creating an editable project. Unlabeled icons and complex connectors may require manual correction. Confirm suggested vendors and ports. The OCR engine and language data are loaded from the site on demand. The screenshot stays on your device.
+
+### Supports des ports et liaisons / Port and link media
+
+Dans **Relier**, sélectionnez le support Ethernet RJ45, fibre optique, DAC ou Wi-Fi/radio. Pour les liaisons existantes, utilisez **Concevoir → Infrastructure → Baies et câblage → Supports des liaisons**. Les ports affichent le support déclaré, et le trait représente le type de liaison. La radio est une représentation déclarative du lien réseau ; la configuration SSID et la validation radio restent spécifiques au matériel.
+
+In **Connect**, select Ethernet RJ45, fiber optic, DAC or Wi-Fi/radio. Existing links can be changed in **Design → Infrastructure → Racks and cabling → Link media**. Radio is represented as declared network connectivity; SSID configuration and radio validation depend on the actual equipment.
