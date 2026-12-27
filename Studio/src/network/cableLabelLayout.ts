@@ -54,6 +54,7 @@ function spatialIndex<T extends Rect>() {
 }
 
 export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]): CableLabelPlacement[] {
+  if(!entries.some(entry=>entry.text))return [];
   const occupied = spatialIndex<Rect>();
   for (const box of obstacles) occupied.add({ left: box.x-3, top: box.y-3, right: box.x+box.width+3, bottom: box.y+box.height+3 });
   const strokes = spatialIndex<Rect & { id: string }>();

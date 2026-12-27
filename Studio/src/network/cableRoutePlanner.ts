@@ -163,7 +163,7 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     const intersite = sourceSite && targetSite && sourceSite !== targetSite;
     const unrelated = intersite ? [...sites].filter(([key])=>key!==sourceSite&&key!==targetSite).map(([,box])=>box) : [];
     const siteCorridors = intersite ? [sites.get(sourceSite),sites.get(targetSite),...unrelated].filter((box): box is Bounds => !!box) : [];
-    const direct = request.manual?.length ? manualPortCable(start,end,a,b,sourceSide,targetSide,request.manual) : routePortCable(start,end,a,b,sourceSide,targetSide,offset,other);
+    const direct = request.manual?.length ? manualPortCable(start,end,a,b,sourceSide,targetSide,request.manual,other) : routePortCable(start,end,a,b,sourceSide,targetSide,offset,other);
     const candidates = request.manual?.length && direct ? [direct] : [...(direct ? [direct] : []),...cableCorridorCandidates(start,end,a,b,sourceSide,targetSide,offset,other,siteCorridors)];
     const directLength=direct ? segments(direct).reduce((sum,segment)=>sum+length(segment),0) : Infinity;
     const maxLength=directLength+Math.max(300,directLength*0.5);

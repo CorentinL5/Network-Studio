@@ -82,3 +82,24 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4") {
   }
   return document.save();
 }
+
+export async function canvasPrintPdf(plan:import("./canvasPrint.ts").CanvasPrintPlan,paper:"A4"|"A3"="A4") {
+  const {visiblePrintSegments}=await import("./canvasPrint.ts");
+  const document=await PDFDocument.create(),font=await document.embedFont(StandardFonts.Helvetica),bold=await document.embedFont(StandardFonts.HelveticaBold);
+  const [width,height]=paper==="A3"?[1190.55,841.89]:[841.89,595.28];
+  const page=document.addPage([width,height]),scale=Math.min((width-40)/plan.width,(height-40)/plan.height);
+  const x=(value:number)=>20+value*scale,y=(value:number)=>height-20-value*scale;
+  const color=(value:string)=>rgb(parseInt(value.slice(1,3),16)/255,parseInt(value.slice(3,5),16)/255,parseInt(value.slice(5,7),16)/255);
+  const label=(value:string,px:number,py:number,size:number,strong=false)=>page.drawText(printable(value,strong?bold:font),{x:x(px),y:y(py),size:size*scale,font:strong?bold:font,color:ink});
+  label(plan.title,20,30,22,true);
+  for(const cable of plan.cables)for(const [a,b] of visiblePrintSegments(cable))page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(.45,2*scale),color:color(cable.color),...(cable.logical?{dashArray:[4,3]}:{})});
+  for(const device of plan.devices){
+    const top=device.y+40;
+    const h=Math.max(12,device.y+device.height-top-4);
+    page.drawRectangle({x:x(device.x+4),y:y(top+h),width:Math.max(1,device.width-8)*scale,height:h*scale,color:rgb(.93,.95,.97),borderColor:border,borderWidth:.6});
+    label(device.hostname,device.x+7,device.y+16,14,true);label(device.model,device.x+7,device.y+32,11);
+    for(const socket of device.sockets){page.drawRectangle({x:x(socket.x),y:y(socket.y+socket.height),width:socket.width*scale,height:socket.height*scale,color:rgb(.15,.21,.27),borderColor:muted,borderWidth:.25});label(String(socket.ordinal??socket.name),socket.x+2,socket.y-3,8);}
+  }
+  for(const cable of plan.cables)if(cable.label){const {x:px,y:py,text}=cable.label,w=text.length*6.6+10;page.drawRectangle({x:x(px-w/2),y:y(py+9),width:w*scale,height:18*scale,color:rgb(1,1,1),borderColor:border,borderWidth:.4});label(text,px-font.widthOfTextAtSize(printable(text,font),11)/2,py+4,11);}
+  return document.save();
+}

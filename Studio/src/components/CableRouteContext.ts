@@ -27,7 +27,7 @@ export const CableLabels = createContext<ReturnType<typeof createCableLabelStore
 
 export function createCableRouteStore() {
   const requests = new Map<string,{key:string; request:CableRouteRequest}>();
-  const listeners = new Set<()=>void>();
+  const listeners = new Map<string,Set<()=>void>>();
   let obstacles: CableObstacle[] = [];
   let snapshot = new Map<string, { key:string; route:PlannedCable }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,8 +46,14 @@ export function createCableRouteStore() {
       const input={requests:entries.map(item=>item.request),obstacles};
       const keys=new Map(entries.map(({request,key})=>[request.id,key]));
       const publish=(planned:Map<string,PlannedCable>)=>{
-        snapshot=new Map([...planned].map(([id,route])=>[id,{key:keys.get(id)!,route}]));
-        listeners.forEach(listener=>listener());
+        const previous=snapshot,next=new Map<string,{key:string;route:PlannedCable}>();
+        const samePoints=(a:PlannedCable["points"],b:PlannedCable["points"])=>a.length===b.length&&a.every((point,i)=>point.x===b[i].x&&point.y===b[i].y);
+        for(const [id,route] of planned){
+          const key=keys.get(id)!,old=previous.get(id);
+          next.set(id,old?.key===key&&samePoints(old.route.points,route.points)&&samePoints(old.route.gaps,route.gaps)?old:{key,route});
+        }
+        snapshot=next;
+        for(const id of new Set([...previous.keys(),...next.keys()]))if(previous.get(id)!==next.get(id))listeners.get(id)?.forEach(listener=>listener());
       };
       // Routing a dense plan must not block pan, zoom or editing.
       try {
@@ -76,7 +82,7 @@ export function createCableRouteStore() {
       requests.set(request.id,{key,request}); schedule();
     },
     remove(id:string) { if (requests.delete(id)) schedule(); },
-    subscribe(listener:()=>void) { listeners.add(listener); return ()=>{listeners.delete(listener);}; },
+    subscribe(id:string,listener:()=>void) { const group=listeners.get(id)??new Set<()=>void>();group.add(listener);listeners.set(id,group);return ()=>{group.delete(listener);if(!group.size)listeners.delete(id);}; },
     get: (id:string)=>snapshot.get(id),
     dispose() { cancel(); requests.clear(); snapshot.clear(); },
   };

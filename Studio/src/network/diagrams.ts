@@ -72,7 +72,27 @@ function portLabel(port: Port | undefined, view: DiagramView) {
   return port.name;
 }
 
-export function buildDiagram(project: Project, view: DiagramView, onlySite?: string, maximumColumns=4): Diagram {
+/** Apply the saved arrangement only to the matching view and site scope. */
+export function buildDiagram(project:Project,view:DiagramView,onlySite?:string,maximumColumns=4):Diagram {
+  const saved=project.topology.diagramPositions?.filter(position=>position.view===view&&position.site===(view==="multisite"?undefined:onlySite))??[];
+  const diagram=buildAutomaticDiagram(project,view,onlySite,saved.length?4:maximumColumns);
+  if(!saved.length)return diagram;
+  const byId=new Map(saved.map(position=>[position.id,position]));
+  const nodes=diagram.nodes.map(node=>{const position=byId.get(node.id);return position?{...node,x:position.x,y:position.y}:node;});
+  const nodeById=new Map(nodes.map(node=>[node.id,node]));
+  const links=diagram.links.map(link=>({...link,source:nodeById.get(link.source.id)!,target:nodeById.get(link.target.id)!}));
+  const groups=view==="multisite"?[]:sitesOf(project.topology).flatMap(site=>{
+    const members=nodes.filter(node=>node.siteId===site.id);
+    if(!members.length)return [];
+    const x=Math.max(0,Math.min(...members.map(node=>node.x))-24),y=Math.max(70,Math.min(...members.map(node=>node.y))-42);
+    return [{name:site.name,x,y,width:Math.max(...members.map(node=>node.x+cardWidth))+24-x,height:Math.max(...members.map(node=>node.y+cardHeight))+42-y}];
+  });
+  const cleanGroups=groups.filter(group=>!groups.some(other=>other!==group&&group.x<other.x+other.width&&group.x+group.width>other.x&&group.y<other.y+other.height&&group.y+group.height>other.y));
+  const width=Math.max(400,...nodes.map(node=>node.x+cardWidth+60),...cleanGroups.map(group=>group.x+group.width+16));
+  const graphHeight=Math.max(220,...nodes.map(node=>node.y+cardHeight+84),...cleanGroups.map(group=>group.y+group.height+24));
+  return {...diagram,nodes,links,groups:cleanGroups,width,graphHeight,height:graphHeight+68+links.length*22};
+}
+function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: string, maximumColumns=4): Diagram {
   const { topology } = project;
   if(view==="multisite") return buildMultisiteDiagram(project,maximumColumns);
   const sites = sitesOf(topology).filter((site) => !onlySite || site.id === onlySite);
@@ -275,16 +295,17 @@ export function diagramSvg(diagram: Diagram) {
 }
 
 /** Rasterize only the locally generated SVG. Bound memory consumption on mobile. */
-export async function diagramPng(diagram: Diagram): Promise<Blob> {
-  const scale = Math.min(2, 4096 / diagram.width, 8192 / diagram.height, Math.sqrt(16_000_000 / (diagram.width * diagram.height)));
-  const url = URL.createObjectURL(new Blob([diagramSvg(diagram)], { type: "image/svg+xml;charset=utf-8" }));
+export function diagramPng(diagram: Diagram): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram),diagram.width,diagram.height); }
+export async function rasterizeDiagramSvg(svg:string,width:number,height:number):Promise<Blob> {
+  const scale = Math.min(2, 4096 / width, 8192 / height, Math.sqrt(16_000_000 / (width * height)));
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(diagram.width * scale));
-    canvas.height = Math.max(1, Math.round(diagram.height * scale));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("PNG rendering unavailable.");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);

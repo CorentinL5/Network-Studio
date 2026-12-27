@@ -188,24 +188,34 @@ export function distributeCanvasSelection(
     ? { ...node, position: { ...node.position, [coordinate]: positions.get(node.id)! } } : node) };
 }
 
-/** Magnetically align edges and centers only with nearby equipment. */
-export function magnetizeCanvasNode(node:NetworkNode, nodes:readonly NetworkNode[], threshold=12):NetworkNode {
+export type AlignmentGuide = { axis:"x"|"y"; coordinate:number; from:number; to:number };
+
+/** Use the same alignment candidates during the drag preview and on release. */
+export function canvasAlignment(node:NetworkNode, nodes:readonly NetworkNode[], threshold=12):{node:NetworkNode;guides:AlignmentGuide[]} {
   const size=canvasNodeSize(node), original=node.position;
   const peers=nodes.filter(other=>other.id!==node.id && other.data.siteId===node.data.siteId);
-  const position={...original};
+  const position={...original},guides:AlignmentGuide[]=[];
   for(const axis of ["x","y"] as const) {
     const cross=axis==="x"?"y":"x", dimension=axis==="x"?"width":"height", otherDimension=axis==="x"?"height":"width";
-    let delta=threshold+1;
+    let best:{delta:number;coordinate:number;peer:NetworkNode;size:ReturnType<typeof canvasNodeSize>}|undefined;
     for(const peer of peers) {
       const other=canvasNodeSize(peer);
       if(Math.max(0,peer.position[cross]-original[cross]-size[otherDimension],original[cross]-peer.position[cross]-other[otherDimension])>500)continue;
       for(const ratio of [0,.5,1]) {
-        const shift=peer.position[axis]+other[dimension]*ratio-(original[axis]+size[dimension]*ratio);
-        if(Math.abs(shift)<Math.abs(delta))delta=shift;
+        const coordinate=peer.position[axis]+other[dimension]*ratio;
+        const delta=coordinate-(original[axis]+size[dimension]*ratio);
+        if(Math.abs(delta)<=threshold&&(!best||Math.abs(delta)<Math.abs(best.delta)))best={delta,coordinate,peer,size:other};
       }
     }
-    if(Math.abs(delta)<=threshold)position[axis]+=delta;
+    if(!best)continue;
+    position[axis]+=best.delta;
+    guides.push({axis,coordinate:best.coordinate,from:Math.min(original[cross],best.peer.position[cross])-16,
+      to:Math.max(original[cross]+size[otherDimension],best.peer.position[cross]+best.size[otherDimension])+16});
   }
-  if(peers.some(peer=>overlapsCanvasNode(position,size,peer)))return node;
-  return position.x===original.x&&position.y===original.y?node:{...node,position};
+  if(peers.some(peer=>overlapsCanvasNode(position,size,peer)))return {node,guides:[]};
+  return {node:position.x===original.x&&position.y===original.y?node:{...node,position},guides};
+}
+
+export function magnetizeCanvasNode(node:NetworkNode,nodes:readonly NetworkNode[],threshold=12):NetworkNode {
+  return canvasAlignment(node,nodes,threshold).node;
 }

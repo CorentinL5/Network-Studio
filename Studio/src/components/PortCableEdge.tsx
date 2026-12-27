@@ -1,6 +1,6 @@
-import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { BaseEdge, getSmoothStepPath, useInternalNode, useReactFlow, type EdgeProps } from "@xyflow/react";
-import { roundedPortCable, routePortCable, manualPortCable, type Bounds, type Point, type SocketDirection } from "../network/portCableRoute";
+import { roundedPortCable, routePortCable, manualPortCable, manualRouteConflict, type Bounds, type Point, type SocketDirection } from "../network/portCableRoute";
 import type { CableMember } from "../network/cableGroups";
 import { useLanguage } from "../i18n/Language";
 
@@ -87,13 +87,14 @@ export function PortCableEdge(props: EdgeProps) {
     if (planner && request) planner.set(request,key,obstacles);
   },[planner,request,key,obstacles]);
   useEffect(()=>()=>planner?.remove(id),[planner,id]);
-  const planned = useSyncExternalStore(planner?.subscribe ?? noSubscribe,()=>planner?.get(id));
+  const subscribe=useCallback((listener:()=>void)=>planner?planner.subscribe(id,listener):noSubscribe(),[planner,id]);
+  const planned = useSyncExternalStore(subscribe,()=>planner?.get(id));
   const currentPlan = planned?.key===key ? planned?.route : undefined;
   const route = useMemo(() => {
-    if(aBounds&&bBounds&&segmentDrag){const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,segmentWaypoints(segmentDrag.original,segmentDrag.index,segmentDrag.point));return {...roundedPortCable(points),points};}
+    if(aBounds&&bBounds&&segmentDrag){const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,segmentWaypoints(segmentDrag.original,segmentDrag.index,segmentDrag.point),obstacles.filter(box=>box.id!==source&&box.id!==target));return {...roundedPortCable(points),points};}
     if (aBounds && bBounds && manual?.length && (dragged || !currentPlan)) {
       const waypoints=manual.map((point,index)=>dragged?.index===index ? dragged.point : point);
-      const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,waypoints);
+      const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,waypoints,obstacles.filter(box=>box.id!==source&&box.id!==target));
       return {...roundedPortCable(points),points};
     }
     if (currentPlan) return { ...roundedPortCable(currentPlan.points), points:currentPlan.points };
@@ -102,6 +103,7 @@ export function PortCableEdge(props: EdgeProps) {
     const fallback = getSmoothStepPath({ sourceX: start.point.x, sourceY: start.point.y, targetX: end.point.x, targetY: end.point.y, sourcePosition, targetPosition, offset: Math.min(24, offset), borderRadius: 6 });
     return { path: fallback[0], labelX: fallback[1], labelY: fallback[2], points: [] as Point[] };
   }, [currentPlan, manual, dragged, segmentDrag, aBounds, bBounds, start, end, sourceSide, targetSide, bundled, offset, obstacles, source, target, sourcePosition, targetPosition]);
+  const conflict=Boolean((manual?.length||segmentDrag||dragged)&&aBounds&&bBounds&&manualRouteConflict(route.points,aBounds,bBounds,obstacles.filter(box=>box.id!==source&&box.id!==target)));
   const text = !editing && typeof label === "string" ? label : "";
   const fontSize = typeof labelStyle?.fontSize === "number" ? labelStyle.fontSize : 12;
   const priority = data?.focused ? 4 : bundled ? 3 : data?.logical ? 2 : 1;
@@ -128,9 +130,10 @@ export function PortCableEdge(props: EdgeProps) {
   }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed, gaps,data?.logical]);
   const bounds = gaps.length ? { x:Math.min(...route.points.map(p=>p.x))-20, y:Math.min(...route.points.map(p=>p.y))-20, width:Math.max(...route.points.map(p=>p.x))-Math.min(...route.points.map(p=>p.x))+40, height:Math.max(...route.points.map(p=>p.y))-Math.min(...route.points.map(p=>p.y))+40 } : undefined;
   return <>
+    {conflict&&<title>{language==="fr"?"Trajet manuel traversant un équipement":"Manual route crosses a device"}</title>}
     {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4.5} fill="black"/>)}</mask></defs>}
     {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={Number(style?.opacity ?? 1)} pointerEvents="none" className="cable-branch"/>}
-    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={bounds ? {...style,mask:`url(#${maskId})`} : style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
+    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={{...style,...(bounds?{mask:`url(#${maskId})`}:{}),...(conflict?{stroke:"#d57a59",strokeDasharray:"5 4"}:{})}} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
     {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={hitWidth} className="cable-pick-path" pointerEvents="stroke"
       role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}`}
       onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}
@@ -143,19 +146,19 @@ export function PortCableEdge(props: EdgeProps) {
       if(segmentDrag?.index===index){if(horizontal)center.y=segmentDrag.point.y;else center.x=segmentDrag.point.x;}
       return <rect key={"segment-"+index} x={center.x-6} y={center.y-6} width={12} height={12} rx={2} className="manual-segment nodrag nopan" style={{cursor:horizontal?"ns-resize":"ew-resize"}} aria-label={language==="fr"?"Déplacer le segment":"Move cable segment"} role="button" tabIndex={0}
         onPointerDown={event=>{event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);setSegmentDrag({index,original,point:center});}}
-        onPointerMove={event=>{if(segmentDrag?.index===index)setSegmentDrag({...segmentDrag,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})});}}
-        onPointerUp={event=>{event.stopPropagation();if(segmentDrag?.index===index)commitRoute?.(segmentWaypoints(original,index,flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})));setSegmentDrag(null);}}
-        onPointerCancel={()=>setSegmentDrag(null)} onClick={event=>event.stopPropagation()} onKeyDown={event=>{const delta=horizontal?(event.key==="ArrowUp"?-20:event.key==="ArrowDown"?20:0):(event.key==="ArrowLeft"?-20:event.key==="ArrowRight"?20:0);if(delta){event.preventDefault();event.stopPropagation();commitRoute?.(segmentWaypoints(original,index,{x:center.x+(horizontal?0:delta),y:center.y+(horizontal?delta:0)}));}}}/>;
+        onPointerMove={event=>{if(segmentDrag?.index===index)setSegmentDrag({...segmentDrag,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[5,5]})});}}
+        onPointerUp={event=>{event.stopPropagation();if(segmentDrag?.index===index)commitRoute?.(segmentWaypoints(original,index,flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[5,5]})));setSegmentDrag(null);}}
+        onPointerCancel={()=>setSegmentDrag(null)} onClick={event=>event.stopPropagation()} onKeyDown={event=>{const delta=horizontal?(event.key==="ArrowUp"?-5:event.key==="ArrowDown"?5:0):(event.key==="ArrowLeft"?-5:event.key==="ArrowRight"?5:0);if(delta){event.preventDefault();event.stopPropagation();commitRoute?.(segmentWaypoints(original,index,{x:center.x+(horizontal?0:delta),y:center.y+(horizontal?delta:0)}));}}}/>;
     })}
     {editing && manual?.map((point,index)=>{
       const position=dragged?.index===index ? dragged.point : point;
       return <circle key={index} cx={position.x} cy={position.y} r={8} className="manual-waypoint nodrag nopan"
         role="button" tabIndex={0} aria-label={`${language==="fr"?"Point de passage":"Waypoint"} ${index+1}`}
         onPointerDown={event=>{ event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); setDragged({index,point}); }}
-        onPointerMove={event=>{ if(dragged?.index===index) setDragged({index,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})}); }}
-        onPointerUp={event=>{ event.stopPropagation(); if(dragged?.index===index) moveWaypoint?.(index,flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[20,20]})); setDragged(null); }}
+        onPointerMove={event=>{ if(dragged?.index===index) setDragged({index,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[5,5]})}); }}
+        onPointerUp={event=>{ event.stopPropagation(); if(dragged?.index===index) moveWaypoint?.(index,flow.screenToFlowPosition({x:event.clientX,y:event.clientY},{snapToGrid:true,snapGrid:[5,5]})); setDragged(null); }}
         onPointerCancel={()=>setDragged(null)} onClick={event=>event.stopPropagation()}
-        onKeyDown={event=>{const delta:Record<string,Point>={ArrowLeft:{x:-20,y:0},ArrowRight:{x:20,y:0},ArrowUp:{x:0,y:-20},ArrowDown:{x:0,y:20}};const change=delta[event.key];if(change){event.preventDefault();event.stopPropagation();moveWaypoint?.(index,{x:point.x+change.x,y:point.y+change.y});}}}
+        onKeyDown={event=>{const delta:Record<string,Point>={ArrowLeft:{x:-5,y:0},ArrowRight:{x:5,y:0},ArrowUp:{x:0,y:-5},ArrowDown:{x:0,y:5}};const change=delta[event.key];if(change){event.preventDefault();event.stopPropagation();moveWaypoint?.(index,{x:point.x+change.x,y:point.y+change.y});}}}
       />;
     })}
   </>;

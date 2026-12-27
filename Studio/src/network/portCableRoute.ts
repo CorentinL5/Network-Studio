@@ -223,22 +223,36 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
 /** Preserve the user's canvas waypoints while keeping the route orthogonal and
  * the first and last segments attached to the socket rows. */
 export function manualPortCable(source: Point, target: Point, a: Bounds, b: Bounds,
-  sourceSide: SocketDirection, targetSide: SocketDirection, waypoints: Point[]): Point[] {
+  sourceSide: SocketDirection, targetSide: SocketDirection, waypoints: Point[], obstacles:Bounds[]=[]): Point[] {
   const exit=(p:Point,box:Bounds,side:SocketDirection):Point=>({
     x:p.x, y:side==="top" ? Math.min(p.y,box.y)-12 : Math.max(p.y,box.y+box.height)+12,
   });
   const start=exit(source,a,sourceSide), end=exit(target,b,targetSide);
+  const blockers=[a,b,...obstacles.filter(box=>!sameBounds(box,a)&&!sameBounds(box,b)).map(box=>expand(box,6))];
+  const free=(p:Point,q:Point)=>!blockers.some(box=>crosses(p,q,box));
   const points=[source,start];
   for(const waypoint of [...waypoints,end]) {
     const previous=points.at(-1)!;
-    if(previous.x!==waypoint.x && previous.y!==waypoint.y) {
-      // Prefer leaving the endpoint horizontally once the vertical socket lead has escaped.
-      const options=[{x:waypoint.x,y:previous.y},{x:previous.x,y:waypoint.y}];
-      const elbow=options.find(p=>![a,b].some(box=>crosses(previous,p,box)||crosses(p,waypoint,box))) ?? options[0];
-      points.push(elbow);
+    const elbows=[{x:waypoint.x,y:previous.y},{x:previous.x,y:waypoint.y}];
+    const candidates:Point[][]=previous.x===waypoint.x||previous.y===waypoint.y?[[]]:elbows.map(point=>[point]);
+    const clear=(middle:Point[])=>[...middle,waypoint].every((q,i)=>free(i?middle[i-1]:previous,q));
+    // Preserve each locked waypoint while searching for a nearby free corridor.
+    if(!candidates.some(clear)) {
+      const nearby=blockers.filter(box=>box.x<=Math.max(previous.x,waypoint.x)+100&&box.x+box.width>=Math.min(previous.x,waypoint.x)-100&&
+        box.y<=Math.max(previous.y,waypoint.y)+100&&box.y+box.height>=Math.min(previous.y,waypoint.y)-100).slice(0,20);
+      for(const box of nearby) {
+        for(const x of [box.x-2,box.x+box.width+2])candidates.push([{x,y:previous.y},{x,y:waypoint.y}]);
+        for(const y of [box.y-2,box.y+box.height+2])candidates.push([{x:previous.x,y},{x:waypoint.x,y}]);
+      }
     }
-    points.push(waypoint);
+    const distance=(middle:Point[])=>[...middle,waypoint].reduce((sum,q,i)=>{const p=i?middle[i-1]:previous;return sum+Math.abs(q.x-p.x)+Math.abs(q.y-p.y);},0);
+    const safe=candidates.filter(clear).sort((a,b)=>distance(a)-distance(b));
+    points.push(...(safe[0]??candidates[0]),waypoint);
   }
   points.push(target);
   return compact(points);
+}
+
+export function manualRouteConflict(points:Point[],a:Bounds,b:Bounds,obstacles:Bounds[]) {
+  return !clearRoute(points,a,b,obstacles.filter(box=>!sameBounds(box,a)&&!sameBounds(box,b)));
 }

@@ -40,6 +40,7 @@ export interface FlowTest {
 }
 export type CableWaypoint = { x: number; y: number };
 export type CableRoute = { edgeId: string; points: CableWaypoint[] };
+export type DiagramPosition = { view:"routing"|"multisite"; site?:string; id:string; x:number; y:number };
 export type Topology = {
   nodes: NetworkNode[];
   edges: Edge[];
@@ -49,6 +50,7 @@ export type Topology = {
   physical?: PhysicalPlan;
   flowTests?: FlowTest[];
   cableRoutes?: CableRoute[];
+  diagramPositions?: DiagramPosition[];
 };
 export type ProjectSnapshot = { name: string; topology: Topology; dossier?: DossierDetails };
 export type ProjectVersion = { id: string; label: string; createdAt: string; snapshot: ProjectSnapshot };
@@ -704,6 +706,7 @@ export function readTopology(value: unknown): Topology {
   }
   const cableRoutes = readCableRoutes(value.cableRoutes, edgeIds);
   const siteData = readSites(value, nodes);
+  const diagramPositions=readDiagramPositions(value.diagramPositions,nodes,siteData.sites);
   const flowTests = readFlowTests(value.flowTests);
   if (
     value.physical !== undefined &&
@@ -731,12 +734,32 @@ export function readTopology(value: unknown): Topology {
     ...siteData,
     ...(flowTests ? { flowTests } : {}),
     ...(cableRoutes?.length ? { cableRoutes } : {}),
+    ...(diagramPositions?.length ? {diagramPositions}:{}),
     ...(value.physical !== undefined
       ? { physical: value.physical as PhysicalPlan }
       : {}),
   };
 }
 
+function positionBelongs(item:DiagramPosition,nodes:Map<string,NetworkNode>,sites:Set<string>,defaultId:string) {
+  if(item.view==="multisite")return !item.site&&sites.has(item.id);
+  const node=nodes.get(item.id);
+  return Boolean(node&&(!item.site||(sites.has(item.site)&&(node.data.siteId??defaultId)===item.site)));
+}
+function readDiagramPositions(value:unknown,nodes:NetworkNode[],sites?:Site[]):DiagramPosition[]|undefined {
+  if(value===undefined)return undefined;
+  if(!Array.isArray(value)||value.length>4000)fail();
+  const byId=new Map(nodes.map(node=>[node.id,node])),siteIds=new Set(sites?.map(site=>site.id)??["site-default"]),defaultId=sites?.[0]?.id??"site-default";
+  const used=new Set<string>();
+  return value.map(item=>{
+    if(!record(item)||(item.view!=="routing"&&item.view!=="multisite")||!text(item.id)||!optional(item.site,text)||
+      !finite(item.x)||!finite(item.y)||item.x<0||item.y<0||item.x>1_000_000||item.y>1_000_000)fail();
+    const position:DiagramPosition={view:item.view,id:item.id,x:item.x,y:item.y,...(typeof item.site==="string"&&item.site?{site:item.site}:{})};
+    const key=JSON.stringify([position.view,position.site??null,position.id]);
+    if(used.has(key)||!positionBelongs(position,byId,siteIds,defaultId))fail();
+    used.add(key);return position;
+  });
+}
 function readCableRoutes(value: unknown, edgeIds: Set<string>): CableRoute[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > edgeIds.size) fail();
@@ -829,8 +852,11 @@ function readSites(
 export function snapshotTopology(topology: Topology): Topology {
   const edgeIds = new Set(topology.edges.map(edge=>edge.id));
   const cableRoutes = readCableRoutes(topology.cableRoutes?.filter(route=>edgeIds.has(route.edgeId)),edgeIds);
+  const nodesById=new Map(topology.nodes.map(node=>[node.id,node])),siteIds=new Set(topology.sites?.map(site=>site.id)??["site-default"]);
+  const diagramPositions=readDiagramPositions(topology.diagramPositions?.filter(item=>positionBelongs(item,nodesById,siteIds,topology.sites?.[0]?.id??"site-default")),topology.nodes,topology.sites);
   return {
     ...(cableRoutes?.length ? { cableRoutes } : {}),
+    ...(diagramPositions?.length?{diagramPositions}:{}),
     ...(topology.flowTests ? { flowTests: readFlowTests(topology.flowTests) } : {}),
     ...(topology.physical
       ? {
