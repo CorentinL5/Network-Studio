@@ -1,6 +1,37 @@
 import type { Bounds, Point } from "./portCableRoute.ts";
 
 export type CableSegment = [Point, Point];
+export const CABLE_GAP_RADIUS = 7.5;
+
+/** Clip straight cable segments against the same circular gaps used on canvas.
+ * This also handles gaps at corners and at the ends of a branch. */
+export function splitCableSegments(segments: CableSegment[], gaps: Point[] = [], radius = CABLE_GAP_RADIUS): CableSegment[] {
+  if (!gaps.length || radius <= 0) return segments;
+  const result: CableSegment[] = [];
+  for (const [a,b] of segments) {
+    const dx=b.x-a.x, dy=b.y-a.y, squared=dx*dx+dy*dy;
+    if (!squared) continue;
+    const cuts: [number,number][] = [];
+    for (const gap of gaps) {
+      const t=((gap.x-a.x)*dx+(gap.y-a.y)*dy)/squared;
+      const px=a.x+t*dx-gap.x, py=a.y+t*dy-gap.y;
+      const remaining=radius*radius-px*px-py*py;
+      if (remaining <= 0) continue;
+      const half=Math.sqrt(remaining/squared);
+      const low=Math.max(0,t-half), high=Math.min(1,t+half);
+      if (high>low) cuts.push([low,high]);
+    }
+    cuts.sort((u,v)=>u[0]-v[0]);
+    const point=(t:number):Point=>({x:a.x+t*dx,y:a.y+t*dy});
+    let cursor=0;
+    for (const [low,high] of cuts) {
+      if (low>cursor) result.push([point(cursor),point(low)]);
+      cursor=Math.max(cursor,high);
+    }
+    if (cursor<1) result.push([point(cursor),b]);
+  }
+  return result;
+}
 export type CablePickSegment = { segment:CableSegment; members?:string[]; trunk?:boolean };
 export interface CableLabelEntry {
   id: string;

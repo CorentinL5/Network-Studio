@@ -1,12 +1,12 @@
 import type { Project } from "./projects.ts";
 import type { CableLabelEntry, CableSegment } from "./cableLabelLayout.ts";
-import { placeCableLabels } from "./cableLabelLayout.ts";
+import { placeCableLabels, splitCableSegments } from "./cableLabelLayout.ts";
 import type { Bounds,Point } from "./portCableRoute.ts";
 import { siteFor } from "./audit.ts";
 
 export interface PrintSocket extends Bounds { name:string; enabled:boolean; ordinal?:number }
 export interface PrintDevice extends Bounds { id:string; hostname:string; model:string; kind:string; sockets:PrintSocket[]; siteId?:string; siteName?:string }
-export interface PrintCable { id:string; segments:CableSegment[]; gaps:Point[]; color:string; logical:boolean; conflict?:boolean; deviceIds?:string[]; label?:{x:number;y:number;text:string}; members:string[] }
+export interface PrintCable { id:string; segments:CableSegment[]; gaps:Point[]; color:string; logical:boolean; conflict?:boolean; deviceIds?:string[]; label?:{x:number;y:number;text:string}; members:string[]; branchIndexes?:number[] }
 export interface CanvasPrintPlan { title:string;language:"fr"|"en";width:number;height:number;devices:PrintDevice[];cables:PrintCable[] }
 
 function xml(value:string) {
@@ -72,6 +72,7 @@ export function buildCanvasPrint(project:Project,devices:PrintDevice[],entries:C
     const physicalLinks=entry.members.flatMap(id=>{const link=links.get(id);return link?[link]:[];});
     const deviceIds=[...new Set((logicalLink?[logicalLink]:physicalLinks).flatMap(link=>[link.source,link.target]))];
     return {id:entry.id,color,logical:Boolean(entry.logical),conflict:entry.conflict,deviceIds,segments:parts.map(([a,b])=>[translate(a),translate(b)] as CableSegment),
+      ...(entry.members.length>1&&entry.pickSegments?{branchIndexes:entry.pickSegments.flatMap((part,index)=>part.trunk?[]:[index])}:{}),
       gaps:(entry.gaps??[]).map(translate),members:logicalLink?[`${hostnameById.get(logicalLink.source)} ↔ ${hostnameById.get(logicalLink.target)} · ${logicalLink.transport.toUpperCase()}`]:physicalLinks.map(edge=>`${hostnameById.get(edge.source)} ${edge.sourceHandle} ↔ ${hostnameById.get(edge.target)} ${edge.targetHandle}`),
       ...(label?{label:{...translate(label),text:label.text}}:{})};
   });
@@ -80,16 +81,13 @@ export function buildCanvasPrint(project:Project,devices:PrintDevice[],entries:C
 
 /** Split visible cable strokes at crossing marks, for SVG and vector PDF. */
 export function visiblePrintSegments(cable:PrintCable):CableSegment[] {
-  return cable.segments.flatMap(([a,b])=>{
-    const horizontal=a.y===b.y,axis=horizontal?"x":"y",cross=horizontal?"y":"x";
-    const low=Math.min(a[axis],b[axis]),high=Math.max(a[axis],b[axis]);
-    const breaks=cable.gaps.filter(gap=>Math.abs(gap[cross]-a[cross])<.01&&gap[axis]>low+5&&gap[axis]<high-5).map(gap=>gap[axis]).sort((a,b)=>a-b);
-    const result:CableSegment[]=[];let cursor=low;
-    const point=(value:number)=>horizontal?{x:value,y:a.y}:{x:a.x,y:value};
-    for(const cut of breaks){if(cut-4.5>cursor)result.push([point(cursor),point(cut-4.5)]);cursor=Math.max(cursor,cut+4.5);}
-    if(cursor<high)result.push([point(cursor),point(high)]);
-    return result;
-  });
+  return splitCableSegments(cable.segments,cable.gaps);
+}
+
+/** Use the same visual hierarchy in print as the editor's trunk and fan-out. */
+export function visiblePrintStrokes(cable:PrintCable) {
+  const branches=new Set(cable.branchIndexes??[]);
+  return cable.segments.flatMap((segment,index)=>splitCableSegments([segment],cable.gaps).map(segment=>({segment,width:branches.has(index)?1.35:cable.members.length>1?2.45:1.75})));
 }
 
 /** Additional printable site sheets preserve the drawn positions and internal routes. */
@@ -128,7 +126,7 @@ export function canvasPrintSvg(plan:CanvasPrintPlan) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${plan.width}" height="${plan.height}" viewBox="0 0 ${plan.width} ${plan.height}" role="img"><title>${xml(plan.title)}</title><rect width="100%" height="100%" fill="#fff"/>`,
     text(plan.title,20,30,22),text(plan.language==="fr"?"Network Studio · Plan physique":"Network Studio · Physical canvas",20,49,12,"#53606c"),
     `<line x1="20" y1="61" x2="${plan.width-20}" y2="61" stroke="#c5cdd3"/>`,
-    ...plan.cables.map(cable=>`<g><title>${xml(cable.members.join(" | ")||"Logical link")}${cable.conflict?xml(plan.language==="fr"?" · Trajet à corriger":" · Route needs review"):""}</title>${visiblePrintSegments(cable).map(([a,b])=>`<path d="M ${a.x} ${a.y} L ${b.x} ${b.y}" fill="none" stroke="${cable.color}" stroke-width="2" stroke-linecap="round"${cable.conflict||cable.logical?' stroke-dasharray="8 5"':""}/>`).join("")}</g>`),
+    ...plan.cables.map(cable=>`<g><title>${xml(cable.members.join(" | ")||"Logical link")}${cable.conflict?xml(plan.language==="fr"?" · Trajet à corriger":" · Route needs review"):""}</title>${visiblePrintStrokes(cable).map(({segment:[a,b],width})=>`<path d="M ${a.x} ${a.y} L ${b.x} ${b.y}" fill="none" stroke="${cable.color}" stroke-width="${width}" stroke-linecap="round"${cable.conflict||cable.logical?' stroke-dasharray="8 5"':""}/>`).join("")}</g>`),
     ...plan.devices.map(device=>{
       const top=device.y+40;
       return `<rect x="${device.x+4}" y="${top}" width="${Math.max(1,device.width-8)}" height="${Math.max(12,device.y+device.height-top-4)}" rx="2" fill="#eef2f5" stroke="#718493"/>`+

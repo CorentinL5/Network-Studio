@@ -6,7 +6,7 @@ import { useLanguage } from "../i18n/Language";
 
 import { CableLabels, CableObstacles, CableRoutes } from "./CableRouteContext";
 import type { CableRouteRequest } from "../network/cableRoutePlanner";
-import { pickCableAtPoint, type CableSegment, type CablePickSegment } from "../network/cableLabelLayout";
+import { CABLE_GAP_RADIUS, pickCableAtPoint, type CableSegment, type CablePickSegment } from "../network/cableLabelLayout";
 const noMembers: CableMember[] = [];
 const noGaps: Point[] = [];
 const noSubscribe = () => () => {};
@@ -131,11 +131,12 @@ export function PortCableEdge(props: EdgeProps) {
       pending:Boolean(planner&&!currentPlan),conflict,printText:typeof data?.printText==="string"?data.printText:undefined,printColor:typeof data?.printColor==="string"?data.printColor:undefined });
     return () => registry.remove(id);
   }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed, gaps,data?.logical,data?.printText,data?.printColor,planner,currentPlan,conflict]);
-  const bounds = gaps.length ? { x:Math.min(...route.points.map(p=>p.x))-20, y:Math.min(...route.points.map(p=>p.y))-20, width:Math.max(...route.points.map(p=>p.x))-Math.min(...route.points.map(p=>p.x))+40, height:Math.max(...route.points.map(p=>p.y))-Math.min(...route.points.map(p=>p.y))+40 } : undefined;
+  const maskPoints = gaps.length ? [...route.points,...start.segments.flat(),...end.segments.flat()] : [];
+  const bounds = maskPoints.length ? { x:Math.min(...maskPoints.map(p=>p.x))-20, y:Math.min(...maskPoints.map(p=>p.y))-20, width:Math.max(...maskPoints.map(p=>p.x))-Math.min(...maskPoints.map(p=>p.x))+40, height:Math.max(...maskPoints.map(p=>p.y))-Math.min(...maskPoints.map(p=>p.y))+40 } : undefined;
   return <>
     {conflict&&<title>{language==="fr"?"Trajet à corriger : aucun passage libre confirmé":"Route needs review: no clear path confirmed"}</title>}
-    {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4.5} fill="black"/>)}</mask></defs>}
-    {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={Number(style?.opacity ?? 1)} pointerEvents="none" className="cable-branch"/>}
+    {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={CABLE_GAP_RADIUS} fill="black"/>)}</mask></defs>}
+    {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={Number(style?.opacity ?? 1)} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-branch"/>}
     <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={{...style,...(bounds?{mask:`url(#${maskId})`}:{}),...(conflict?{stroke:"#d57a59",strokeDasharray:"5 4"}:{})}} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
     {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={hitWidth} className="cable-pick-path" pointerEvents="stroke"
       role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}${conflict?(language==="fr"?" · Trajet à corriger":" · Route needs review"):""}`}

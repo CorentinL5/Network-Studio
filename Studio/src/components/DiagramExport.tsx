@@ -34,7 +34,9 @@ export function DiagramExport({project,initialView="physical",initialSite,canvas
       if(!canvas&&!diagram)throw new Error(language==="fr"?"Le plan est en cours de calcul.":"The canvas is still being calculated.");
       const pdf=()=>import("../network/diagramPdf");
       const [paper,orientation]=formatPaper.split("-") as ["A4"|"A3",PaperOrientation];
-      const file=format==="png"?canvas?await rasterizeDiagramSvg(svg,canvas.width,canvas.height):await diagramPng(diagram!,language):new Blob([Uint8Array.from(canvas?await (await pdf()).canvasPrintPdf(canvas,paper,orientation):await (await pdf()).diagramPdf(diagram!,paper,language,orientation)).buffer],{type:"application/pdf"});
+      const sites=sitesOf(project.topology);
+      const siteSheets=format==="pdf"&&view==="routing"&&!site&&sites.length>1?sites.map(item=>buildDiagram(project,"routing",item.id)).filter(item=>item.nodes.some(node=>!node.boundary)):[];
+      const file=format==="png"?canvas?await rasterizeDiagramSvg(svg,canvas.width,canvas.height):await diagramPng(diagram!,language):new Blob([Uint8Array.from(canvas?await (await pdf()).canvasPrintPdf(canvas,paper,orientation):await (await pdf()).diagramPdf(diagram!,paper,language,orientation,{siteSheets,details:project.dossier})).buffer],{type:"application/pdf"});
       setAsset({ url: URL.createObjectURL(file), filename: `${filename}.${format}` });
     } catch (e) {
       setError((e as Error).message);

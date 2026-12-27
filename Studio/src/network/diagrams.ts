@@ -1,8 +1,9 @@
 import { siteFor, sitesOf } from "./audit.ts";
-import type { Device, Port } from "./model.ts";
+import { numberToIpv4, type Device, type Port } from "./model.ts";
+import { networkOf } from "./validation.ts";
 import type { Project } from "./projects.ts";
 import { planCableRoutes, unresolvedCable, type CableRouteRequest } from "./cableRoutePlanner.ts";
-import { placeCableLabels, type CableSegment } from "./cableLabelLayout.ts";
+import { CABLE_GAP_RADIUS, placeCableLabels, type CableSegment } from "./cableLabelLayout.ts";
 import { roundedPortCable, routePortCable, type Point, type SocketDirection } from "./portCableRoute.ts";
 import { diagramSymbol } from "./diagramSymbols.ts";
 
@@ -23,6 +24,8 @@ const kindColor: Record<Device["kind"], string> = {
 };
 const cardWidth = 250, cardHeight = 108, gapX = 44, gapY = 54;
 
+export type DiagramNetworkKind = "vlan" | "dmz" | "management";
+export interface DiagramNetwork { site:string; siteId:string; kind:DiagramNetworkKind; label:string; cidrs?:string[] }
 export interface DiagramNode {
   id: string;
   hostname: string;
@@ -30,6 +33,7 @@ export interface DiagramNode {
   kind: Device["kind"];
   detail: string;
   zones?: string[];
+  zoneDetails?: {kind:DiagramNetworkKind;label:string}[];
   deviceCount?: number;
   gatewayCount?: number;
   siteId?: string;
@@ -63,8 +67,85 @@ export interface Diagram {
   nodes: DiagramNode[];
   links: DiagramLink[];
   groups: DiagramGroup[];
+  networks?: DiagramNetwork[];
 }
 
+/** Inventory only declared VLANs and explicitly addressed interfaces. An access
+ * port without an address does not establish a subnet. Sites have independent
+ * VLAN namespaces. */
+function networkInventory(project:Project,onlySite?:string):DiagramNetwork[] {
+  const {topology}=project;
+  const result:DiagramNetwork[]=[];
+  for(const site of sitesOf(topology).filter(item=>!onlySite||item.id===onlySite)){
+    const entries=new Map<string,DiagramNetwork>();
+    function add(key:string,kind:DiagramNetworkKind,label:string,address?:string,prefix?:number){
+      let entry=entries.get(key);
+      if(!entry){entry={site:site.name,siteId:site.id,kind,label};entries.set(key,entry);}
+      else if(kind!=="vlan")entry.kind=kind;
+      if(address&&prefix!==undefined){
+        try {
+          const cidr=numberToIpv4(networkOf(address,prefix))+"/"+prefix;
+          entry.cidrs=[...new Set([...(entry.cidrs??[]),cidr])].sort();
+        } catch { /* Invalid addresses are reported by project validation. */ }
+      }
+    }
+    const devices=topology.nodes.filter(node=>siteFor(topology,node.data).id===site.id);
+    for(const {data} of devices)for(const vlan of data.vlans){
+      const kind:DiagramNetworkKind=/\bdmz\b/i.test(vlan.name)?"dmz":/\b(management|gestion|admin)\b/i.test(vlan.name)?"management":"vlan";
+      add("vlan:"+vlan.id,kind,`VLAN ${vlan.id}${vlan.name?" · "+vlan.name:""}`);
+    }
+    for(const {data} of devices){
+      if(data.management?.address)add("management","management","Management",data.management.address,data.management.prefix);
+      for(const port of data.ports.filter(item=>item.enabled)){
+        const zone=port.zone==="dmz"?"dmz":port.zone==="management"?"management":undefined;
+        if(port.mode==="access"){
+          add("vlan:"+port.vlan,zone??"vlan",`VLAN ${port.vlan}`,port.address,port.prefix);
+        } else if(zone&&port.address){
+          add("zone:"+zone,zone,zone==="dmz"?"DMZ":"Management",port.address,port.prefix);
+        }
+        for(const sub of (port.subinterfaces??[]).filter(item=>item.enabled)){
+          add("vlan:"+sub.vlan,zone??"vlan",`VLAN ${sub.vlan}`,sub.address,sub.prefix);
+        }
+      }
+    }
+    // A directly connected switch access port identifies the VLAN of the
+    // addressed peer. Do not infer this across trunks or through other devices.
+    const local=new Map(devices.map(node=>[node.id,node.data]));
+    for(const edge of topology.edges){
+      for(const [switchId,switchPort,peerId,peerPort] of [
+        [edge.source,edge.sourceHandle,edge.target,edge.targetHandle],
+        [edge.target,edge.targetHandle,edge.source,edge.sourceHandle],
+      ]){
+        if(!switchId||!peerId)continue;
+        const sw=local.get(switchId),peer=local.get(peerId);
+        if(sw?.kind!=="switch"||!peer)continue;
+        const access=sw.ports.find(port=>port.name===switchPort);
+        const addressed=peer.ports.find(port=>port.name===peerPort);
+        if(!access?.enabled||access.mode!=="access"||!addressed?.enabled||!addressed.address)continue;
+        const zone=access.zone==="dmz"?"dmz":access.zone==="management"?"management":undefined;
+        add("vlan:"+access.vlan,zone??"vlan",`VLAN ${access.vlan}`,addressed.address,addressed.prefix);
+      }
+    }
+    result.push(...[...entries.values()].sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})));
+  }
+  return result;
+}
+function deviceZoneDetails(data:Device):NonNullable<DiagramNode["zoneDetails"]> {
+  const items=new Map<string,{kind:DiagramNetworkKind;label:string}>();
+  for(const vlan of data.vlans){
+    const kind:DiagramNetworkKind=/\bdmz\b/i.test(vlan.name)?"dmz":/\b(management|gestion|admin)\b/i.test(vlan.name)?"management":"vlan";
+    items.set(String(vlan.id),{kind,label:`VLAN ${vlan.id}${vlan.name?" · "+vlan.name:""}`});
+  }
+  for(const port of data.ports.filter(item=>item.enabled)){
+    const kind=port.zone==="dmz"?"dmz":port.zone==="management"?"management":undefined;
+    if(port.mode==="access"&&!items.has(String(port.vlan)))items.set(String(port.vlan),{kind:kind??"vlan",label:`VLAN ${port.vlan}`});
+    if(kind)items.set("zone:"+kind,{kind,label:kind==="dmz"?"DMZ":"Management"});
+    for(const sub of (port.subinterfaces??[]).filter(item=>item.enabled)){
+      if(!items.has(String(sub.vlan)))items.set(String(sub.vlan),{kind:kind??"vlan",label:`VLAN ${sub.vlan}`});
+    }
+  }
+  return [...items.values()];
+}
 function compact(value: string, limit: number) {
   return value.length > limit ? value.slice(0, limit - 1) + "…" : value;
 }
@@ -227,6 +308,7 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
         kind: data.kind, detail, siteId:site.id, vendor:data.vendor,
         summaryLines:[...(data.ospf?[`OSPF · ${data.ospf.routerId}`]:[]),...(data.bgp?[`BGP · AS ${data.bgp.asn}`]:[]),
           ...(data.firewall?["Firewall"]:[]),...(data.services?.dns?["DNS"]:[]),...(data.services?.dhcp||data.dhcpPools?.length?["DHCP"]:[])],
+        zoneDetails:deviceZoneDetails(data),
         zones:[...new Set([...data.ports.filter(port=>port.enabled&&port.zone).map(port=>port.zone!.toUpperCase()),...data.vlans.map(vlan=>"VLAN "+vlan.id+" "+vlan.name),...data.ports.filter(port=>port.enabled&&port.mode==="access"&&!data.vlans.some(vlan=>vlan.id===port.vlan)).map(port=>"VLAN "+port.vlan)])],
         x: positions.get(id)?.x ?? gapX + index % columns * (cardWidth + gapX),
         y: positions.get(id)?.y ?? rowY + 48 + Math.floor(index / columns) * (cardHeight + gapY),
@@ -270,7 +352,8 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
     }
   const graphHeight = Math.max(rowY, 170);
   const height = graphHeight + 68 + links.length * 22;
-  return { view, title: `${project.name} · ${diagramTitles[view]}`, width, height, graphHeight, nodes, links, groups };
+  return { view, title: `${project.name} · ${diagramTitles[view]}`, width, height, graphHeight, nodes, links, groups,
+    ...(view==="routing"||view==="switching"?{networks:networkInventory(project,onlySite)}:{}) };
 }
 
 function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram {
@@ -292,6 +375,7 @@ function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram 
   const positions=new Map(rows.flatMap((row,y)=>row.map((site,x)=>[site.id,{
     x:(width-row.length*(cardWidth+100))/2+50+x*(cardWidth+100),y:105+y*(cardHeight+104)
   }] as const)));
+  const networks=networkInventory(project);
   const nodes:DiagramNode[]=ordered.map(site=>{
     const devices=topology.nodes.filter(node=>owners.get(node.id)===site.id);
     const gateways=devices.filter(node=>node.data.kind==="router"||node.data.kind==="firewall").length;
@@ -315,7 +399,7 @@ function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram 
   for(const link of topology.siteLinks??[]) add(owners.get(link.source)??"",owners.get(link.target)??"",link.transport,link.id);
   const graphHeight=Math.max(220,105+rows.length*(cardHeight+104));
   const links=[...grouped.values()];
-  return {view:"multisite",title:`${project.name} · ${diagramTitles.multisite}`,width,height:graphHeight+68+links.length*22,graphHeight,nodes,links,groups:[]};
+  return {view:"multisite",title:`${project.name} · ${diagramTitles.multisite}`,width,height:graphHeight+68+links.length*22,graphHeight,nodes,links,groups:[],networks};
 }
 
 export interface DiagramPath {
@@ -431,10 +515,14 @@ function escapeXml(value: string) {
     .replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!);
 }
 
-function registerRows(diagram: Diagram): string[] {
+export function diagramNetworkText(network:DiagramNetwork,language:"fr"|"en") {
+  const kind=network.kind==="management"?(language==="fr"?"Gestion":"Management"):network.kind.toUpperCase();
+  return `${network.site} · ${kind} · ${network.label} · ${network.cidrs?.join(", ") || (language==="fr"?"Sous-réseau non déclaré":"Subnet unspecified")}`;
+}
+function registerRows(diagram: Diagram, lines=diagram.links.map(link=>`#${link.number}  ${link.detail}`)): string[] {
   const limit=Math.max(24,Math.floor((diagram.width-60)/7));
-  return diagram.links.flatMap(link=>{
-    let remaining=`#${link.number}  ${link.detail}`,rows:string[]=[];
+  return lines.flatMap(line=>{
+    let remaining=line,rows:string[]=[];
     while(remaining.length>limit){
       const separator=remaining.lastIndexOf(" ",limit);
       const end=separator>limit/2?separator:limit;
@@ -444,8 +532,9 @@ function registerRows(diagram: Diagram): string[] {
     return rows;
   });
 }
-function diagramExportHeight(diagram:Diagram) {
-  return Math.max(diagram.height,diagram.graphHeight+68+registerRows(diagram).length*18);
+function diagramExportHeight(diagram:Diagram,language:"fr"|"en") {
+  const networks=registerRows(diagram,(diagram.networks??[]).map(network=>diagramNetworkText(network,language)));
+  return Math.max(diagram.height,diagram.graphHeight+68+registerRows(diagram).length*18+(networks.length?44+networks.length*18:0));
 }
 
 export function diagramDocumentTitle(diagram:Diagram,language:"fr"|"en") {
@@ -460,7 +549,9 @@ export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
     `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}">${escapeXml(value)}</text>`;
   const paths=diagramPaths(diagram);
   const architectural=diagram.view==="routing"||diagram.view==="multisite";
-  const height=diagramExportHeight(diagram),tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const height=diagramExportHeight(diagram,language),tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const networkRows=registerRows(diagram,(diagram.networks??[]).map(network=>diagramNetworkText(network,language)));
+  const networkY=diagram.graphHeight+76+registerRows(diagram).length*18;
   const title=diagramDocumentTitle(diagram,language);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${diagram.width}" height="${height}" viewBox="0 0 ${diagram.width} ${height}" role="img">`,
@@ -475,7 +566,7 @@ export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
       text(compact(group.name, Math.max(10,Math.floor((group.width-28)/8))), group.x + 14, group.y + 24, "#304b5a", 15, 650)+
       (group.summary?text(compact(group.summary,Math.floor((group.width-28)/6.4)),group.x+14,group.y+40,"#536671",10):"")),
     ...paths.map((route,index)=>{
-      const gaps=route.gaps??[],mask=gaps.length?`<defs><mask id="cross-${index}" maskUnits="userSpaceOnUse" x="0" y="0" width="${diagram.width}" height="${diagram.graphHeight}"><rect width="${diagram.width}" height="${diagram.graphHeight}" fill="white"/>${gaps.map(point=>`<circle cx="${point.x}" cy="${point.y}" r="4.5" fill="black"/>`).join("")}</mask></defs>`:"";
+      const gaps=route.gaps??[],mask=gaps.length?`<defs><mask id="cross-${index}" maskUnits="userSpaceOnUse" x="0" y="0" width="${diagram.width}" height="${diagram.graphHeight}"><rect width="${diagram.width}" height="${diagram.graphHeight}" fill="white"/>${gaps.map(point=>`<circle cx="${point.x}" cy="${point.y}" r="${CABLE_GAP_RADIUS}" fill="black"/>`).join("")}</mask></defs>`:"";
       return mask+`<path d="${route.path}" fill="none" stroke="${route.conflict?"#a2482d":route.links[0].logical?"#70589a":"#536b78"}" stroke-width="2"${route.links[0].logical||route.conflict?' stroke-dasharray="7 5"':""}${gaps.length?` mask="url(#cross-${index})"`:""}/>`;
     }),
     ...diagram.nodes.map((node) =>
@@ -507,12 +598,13 @@ export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
     `<line x1="30" y1="${diagram.graphHeight+6}" x2="${diagram.width-30}" y2="${diagram.graphHeight+6}" stroke="#b6c4ca"/>`,
     text(tr("Registre des liaisons","Link register"), 30, diagram.graphHeight + 26, "#18324f", 17, 650),
     ...registerRows(diagram).map((line, index) => text(line, 30, diagram.graphHeight + 52 + index * 18,"#304b5a",12)),
+    ...(networkRows.length?[text(tr("Registre des réseaux","Network register"),30,networkY,"#18324f",17,650),...networkRows.map((line,index)=>text(line,30,networkY+22+index*18,"#304b5a",12))]:[]),
     "</g></svg>",
   ].join("\n");
 }
 
 /** Rasterize only the locally generated SVG. Bound memory consumption on mobile. */
-export function diagramPng(diagram: Diagram,language:"fr"|"en"="en"): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram,language),diagram.width,diagramExportHeight(diagram)); }
+export function diagramPng(diagram: Diagram,language:"fr"|"en"="en"): Promise<Blob> { return rasterizeDiagramSvg(diagramSvg(diagram,language),diagram.width,diagramExportHeight(diagram,language)); }
 export async function rasterizeDiagramSvg(svg:string,width:number,height:number):Promise<Blob> {
   const scale = Math.min(2, 4096 / width, 8192 / height, Math.sqrt(16_000_000 / (width * height)));
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));

@@ -43,6 +43,18 @@ export function cableCrossing(first: CableSegment, second: CableSegment, margin 
   return between(x,h[0].x,h[1].x,margin) && between(y,v[0].y,v[1].y,margin) ? { x,y } : undefined;
 }
 
+/** Include contacts at bends and endpoints. Rounded corners can otherwise look
+ * like a junction between unrelated cables. Junctions within one cable are
+ * excluded by the caller. */
+export function visualCableCrossing(first: CableSegment, second: CableSegment): Point | undefined {
+  if (!length(first) || !length(second)) return undefined;
+  if (horizontal(first) === horizontal(second)) return undefined;
+  const [h,v] = horizontal(first) ? [first,second] : [second,first];
+  const x = v[0].x, y = h[0].y, tolerance = 3;
+  const within = (value:number,a:number,b:number) => value >= Math.min(a,b)-tolerance && value <= Math.max(a,b)+tolerance;
+  return within(x,h[0].x,h[1].x) && within(y,v[0].y,v[1].y) ? {x,y} : undefined;
+}
+
 function parallelPenalty(first: CableSegment, second: CableSegment) {
   if (horizontal(first) !== horizontal(second)) return 0;
   const h = horizontal(first);
@@ -215,22 +227,23 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     for(const item of assignments.get(request.id)??[])reserved.remove(item);
     reserve(request.id,best.points);
   }
-  // A crossing gap belongs to just one trunk. Branch buses remain continuous.
+  // Only the later cable receives a gap. Its own branch buses and trunk
+  // remain connected, while unrelated cables cannot appear to join at bends.
   const painted=cableOccupancy();
-  requests.forEach(r=>r.branches.forEach(segment=>painted.add({id:r.id,segment})));
   for(const request of ordered) {
     const {id}=request;
     const route=routes.get(id);
     if(!route) continue;
     if(request.manual?.length&&manualRouteConflict(route.points,request.a,request.b,obstacles.filter(box=>box.id!==request.source&&box.id!==request.target)))route.conflict=true;
-    for(const segment of segments(route.points)) {
+    const parts=[...segments(route.points),...request.branches];
+    for(const segment of parts) {
       for(const occupied of painted.nearby(segment)) {
         if(occupied.id===id) continue;
-        const crossing=cableCrossing(segment,occupied.segment,9);
+        const crossing=visualCableCrossing(segment,occupied.segment);
         if(crossing&&!route.gaps.some(p=>Math.hypot(p.x-crossing.x,p.y-crossing.y)<12)) route.gaps.push(crossing);
       }
     }
-    segments(route.points).forEach(segment=>painted.add({id,segment}));
+    parts.forEach(segment=>painted.add({id,segment}));
   }
   return routes;
 }

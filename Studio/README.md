@@ -364,3 +364,9 @@ The logical view arranges routers, firewalls, switches, servers and clients by n
 La vue multisite place un site central selon ses connexions déclarées et distingue les supports physiques, WAN et VPN. Les exports SVG, PNG et PDF utilisent les mêmes symboles et trajets. Le ZIP de préparation comprend les plans L3 et multisites en SVG et PDF lorsque plusieurs sites sont présents. Les notes détaillées sont affichées selon l'espace disponible. Pour les topologies denses, le registre conserve les détails de toutes les interfaces.
 
 The multisite view positions a central site according to its declared connections and distinguishes physical links, WAN and VPN. SVG, PNG and PDF exports use the same symbols and routes. The preparation ZIP includes L3 and multisite diagrams in SVG and PDF for multiple sites. Detailed notes are displayed when space permits. The link register retains all interface details on dense topologies.
+
+### Lisibilité des plans / Diagram readability (0.8.18)
+
+Les croisements indépendants utilisent une coupure visible, y compris à proximité des branches et des angles. Les faisceaux et leurs câbles individuels ont des épaisseurs distinctes. Les vues d'architecture présentent l'inventaire VLAN, DMZ et gestion de chaque site, avec les sous-réseaux déclarés. Le PDF L3 multisite comprend un plan général, des feuilles par site et les registres de liaisons et réseaux.
+
+Independent crossings use visible gaps, including near branches and corners. Bundles and individual cables have distinct stroke widths. Architecture views include site-scoped VLAN, DMZ and management inventories with declared subnets. Multisite L3 PDFs include an overview, per-site sheets, and link and network registers.

@@ -1117,7 +1117,7 @@ function Workspace({
         selectable: false, deletable: false, focusable:false, animated: active,
         className: count > 1 ? "cable-bundle cable-interactive" : focused ? "cable-focused cable-interactive" : "cable-interactive",
         zIndex: focused ? 1 : 0,
-        style: { stroke, strokeWidth: focused || active ? 3 : count > 1 ? 2.4 : medium === "fiber" ? 2.4 : 1.9,
+        style: { stroke, strokeWidth: focused || active ? 2.8 : count > 1 ? 2.45 : medium === "fiber" ? 2 : 1.65,
           strokeDasharray: medium === "wireless" ? "2 5" : medium === "fiber" ? "12 3 2 3" : medium === "dac" ? "10 3" : undefined,
           opacity: (focusedCable||activeLogicalId) && !focused ? 0.35 : 1 },
         labelStyle: { fontWeight: count > 1 || focused ? 650 : 500, fontSize: focused ? 12 : overviewLabelSize || 12 },

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Minus, Plus, Maximize, Network, Move, MousePointer2 } from "lucide-react";
-import { buildDiagram, diagramPaths } from "../network/diagrams";
+import { buildDiagram, diagramPaths, type DiagramNetworkKind } from "../network/diagrams";
+import { CABLE_GAP_RADIUS } from "../network/cableLabelLayout";
 import { diagramSymbol } from "../network/diagramSymbols";
 import type { DiagramPosition, Project } from "../network/projects";
 
@@ -38,6 +39,9 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   const snap=(value:number,min:number)=>Math.max(min,Math.min(1_000_000,Math.round(value/10)*10));
   const keyboard=(event:KeyboardEvent,action:()=>void)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();action();}};
   const changeZoom=(factor:number)=>setZoom(Math.min(3,Math.max(0.15,scale*factor)));
+  const networkKinds:DiagramNetworkKind[]=["vlan","dmz","management"];
+  const networkKindLabel=(kind:DiagramNetworkKind)=>kind==="vlan"?"VLAN":kind==="dmz"?"DMZ":tr("Gestion","Management");
+  const networks=diagram.networks??[];
   return <div className="architecture-view">
     <div className="architecture-scroll" ref={viewRef}>
       <svg className={`architecture-svg ${editingLayout?"layout-editing":""}`} width={diagram.width*scale} height={diagram.graphHeight*scale}
@@ -54,7 +58,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
           return <g key={number} className={`architecture-link ${route.links[0].logical?"logical":""} ${route.conflict?"conflict":""} ${selectedPath===number?"selected":""}`}>
             {!!route.gaps?.length&&<defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={diagram.width} height={diagram.graphHeight}>
               <rect width={diagram.width} height={diagram.graphHeight} fill="white"/>
-              {route.gaps.map((point,index)=><circle key={index} cx={point.x} cy={point.y} r="4.5" fill="black"/>)}
+              {route.gaps.map((point,index)=><circle key={index} cx={point.x} cy={point.y} r={CABLE_GAP_RADIUS} fill="black"/>)}
             </mask></defs>}
             <path d={route.path} className="architecture-line" mask={route.gaps?.length?`url(#${maskId})`:undefined}/>
             <path d={route.path} className="architecture-hit" vectorEffect="non-scaling-stroke" onClick={select} role="button" aria-label={route.links.map(link=>link.detail).join("; ")} tabIndex={0} onKeyDown={event=>keyboard(event,select)}/>
@@ -80,7 +84,17 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
             <text x={node.x+58} y={node.y+25} className="architecture-name">{title}</text>
             <text x={node.x+58} y={node.y+42} className="architecture-detail">{compact(model,30)}</text>
             <line x1={node.x+10} y1={node.y+57} x2={node.x+240} y2={node.y+57} className="architecture-divider"/>
-            {lines.map((line,index)=><text key={index} x={node.x+12} y={node.y+75+index*16} className={index===0?"architecture-address":"architecture-zone"}>{compact(line,index===0?36:40)}</text>)}
+            <text x={node.x+12} y={node.y+75} className="architecture-address">{compact(node.detail,36)}</text>
+            {mode==="sites" || node.boundary
+              ? <text x={node.x+12} y={node.y+94} className="architecture-zone">{compact((node.summaryLines??[]).join(" · "),40)}</text>
+              : <g>
+                  {node.zoneDetails?.length ? <>
+                    <rect x={node.x+12} y={node.y+85} width="3" height="13" className={`architecture-zone-mark ${node.zoneDetails[0].kind}`}/>
+                    <text x={node.x+20} y={node.y+95} className="architecture-zone">
+                      {compact(node.zoneDetails[0].label+(node.zoneDetails.length>1?` · +${node.zoneDetails.length-1}`:""),38)}
+                    </text>
+                  </> : <text x={node.x+12} y={node.y+95} className="architecture-zone">{compact((node.summaryLines??[]).join(" · "),40)}</text>}
+                </g>}
           </g>;
         })}
         {paths.map(route=>{
@@ -105,6 +119,23 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
         {!diagram.nodes.length&&<text className="architecture-name" x={32} y={100}>{tr("Aucun équipement","No devices")}</text>}
       </svg>
     </div>
+    {!!networks.length&&<details className="architecture-networks">
+      <summary>
+        <span className="architecture-networks-title">{tr("Réseaux déclarés","Declared networks")}</span>
+        {networkKinds.map(kind=>{const count=networks.filter(item=>item.kind===kind).length;return count?<span key={kind} className={`architecture-network-key ${kind}`}>{networkKindLabel(kind)} · {count}</span>:null;})}
+      </summary>
+      <div className="architecture-networks-list">
+        {[...new Set(networks.map(item=>item.siteId))].map(id=>{
+          const entries=networks.filter(item=>item.siteId===id);
+          return <section key={id}><h4>{entries[0].site}</h4>
+            {entries.map(item=><div key={item.kind+":"+item.label} className="architecture-network-row">
+              <span className={`architecture-network-key ${item.kind}`}>{networkKindLabel(item.kind)}</span>
+              <span>{item.label}</span><code>{item.cidrs?.join(" · ")||"—"}</code>
+            </div>)}
+          </section>;
+        })}
+      </div>
+    </details>}
     <div className="architecture-controls" aria-label={tr("Zoom de la vue","View zoom")}>
       <button title={tr("Zoom arrière","Zoom out")} aria-label={tr("Zoom arrière","Zoom out")} onClick={()=>changeZoom(0.8)}><Minus size={16}/></button>
       <button title={tr("Zoom avant","Zoom in")} aria-label={tr("Zoom avant","Zoom in")} onClick={()=>changeZoom(1.25)}><Plus size={16}/></button>

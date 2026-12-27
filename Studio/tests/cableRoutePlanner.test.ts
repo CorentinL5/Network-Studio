@@ -1,12 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cableCrossing, planCableRoutes, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
+import { cableCrossing, visualCableCrossing, planCableRoutes, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
+import { CABLE_GAP_RADIUS, splitCableSegments } from "../src/network/cableLabelLayout.ts";
 import { routePortCable, type Point } from "../src/network/portCableRoute.ts";
 
 function request(id:string,a:CableObstacle,b:CableObstacle,start:Point,end:Point):CableRouteRequest {
   return {id,source:a.id,target:b.id,a,b,start,end,sourceSide:"top",targetSide:"top",offset:18,branches:[],logical:false,priority:1};
 }
 const parts=(points:Point[])=>points.slice(1).map((p,i)=>[points[i],p] as [Point,Point]);
+
+test("unrelated cables at a bend receive a visible gap, including branch ends",()=>{
+  const horizontal:[Point,Point]=[{x:0,y:20},{x:40,y:20}];
+  const vertical:[Point,Point]=[{x:40,y:0},{x:40,y:20}];
+  assert.equal(cableCrossing(horizontal,vertical),undefined);
+  assert.deepEqual(visualCableCrossing(horizontal,vertical),{x:40,y:20});
+  const clipped=splitCableSegments([horizontal,vertical],[{x:40,y:20}]);
+  assert.deepEqual(clipped,[
+    [{x:0,y:20},{x:40-CABLE_GAP_RADIUS,y:20}],
+    [{x:40,y:0},{x:40,y:20-CABLE_GAP_RADIUS}],
+  ]);
+  assert.equal(visualCableCrossing(horizontal,[{x:60,y:0},{x:60,y:20}]),undefined);
+  assert.deepEqual(splitCableSegments([horizontal],[{x:20,y:20},{x:22,y:20}]),[
+    [{x:0,y:20},{x:20-CABLE_GAP_RADIUS,y:20}],
+    [{x:22+CABLE_GAP_RADIUS,y:20},{x:40,y:20}],
+  ]);
+});
+
+test("a cable keeps its own branch junctions continuous",()=>{
+  const a={id:"a",x:0,y:0,width:100,height:50},b={id:"b",x:300,y:0,width:100,height:50};
+  const link=request("wire",a,b,{x:50,y:-10},{x:350,y:-10});
+  link.branches=[[{x:20,y:-10},{x:80,y:-10}],[{x:50,y:0},{x:50,y:-10}]];
+  assert.deepEqual(planCableRoutes([link],[a,b]).get("wire")?.gaps,[]);
+});
 function crossings(routes:Point[][]) {
   let total=0;
   routes.forEach((route,i)=>routes.slice(0,i).forEach(other=>parts(route).forEach(a=>parts(other).forEach(b=>{ if(cableCrossing(a,b)) total++; }))));

@@ -45,12 +45,15 @@ export async function createDeploymentDossier(
   files["SCHEMA-L1.svg"] = strToU8(diagramSvg(physical,"fr"));
   files["SCHEMA-L2.svg"] = strToU8(diagramSvg(buildDiagram(snapshot, "switching"),"fr"));
   files["SCHEMA-L3.svg"] = strToU8(diagramSvg(routing,"fr"));
-  files["SCHEMA-L1.pdf"] = await diagramPdf(physical, "A3","fr");
-  files["SCHEMA-L3.pdf"] = await diagramPdf(routing, "A3","fr","auto");
+  const sites=sitesOf(snapshot.topology);
+  const details=readDossierDetails(snapshot.dossier);
+  const siteSheets=sites.length>1?sites.map(site=>buildDiagram(snapshot,"routing",site.id)).filter(diagram=>diagram.nodes.some(node=>!node.boundary)):[];
+  files["SCHEMA-L1.pdf"] = await diagramPdf(physical, "A3","fr","landscape",{details});
+  files["SCHEMA-L3.pdf"] = await diagramPdf(routing, "A3","fr","auto",{siteSheets,details});
   if(sitesOf(snapshot.topology).length>1){
     const multisite=buildDiagram(snapshot,"multisite");
     files["SCHEMA-MULTISITE.svg"]=strToU8(diagramSvg(multisite,"fr"));
-    files["SCHEMA-MULTISITE.pdf"]=await diagramPdf(multisite,"A3","fr","auto");
+    files["SCHEMA-MULTISITE.pdf"]=await diagramPdf(multisite,"A3","fr","auto",{details});
   }
   files["MATRICE-FLUX.csv"] = strToU8(policyCsv(snapshot.topology));
   if (snapshot.topology.flowTests?.length) files["RECETTE-FLUX.csv"] = strToU8(flowTestCsv(snapshot.topology));

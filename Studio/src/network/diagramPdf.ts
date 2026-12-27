@@ -1,7 +1,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import { diagramDocumentTitle, diagramPaths, type Diagram } from "./diagrams.ts";
+import { diagramDocumentTitle, diagramNetworkText, diagramPaths, type Diagram } from "./diagrams.ts";
 import { diagramSymbolPaths, type DiagramSymbolKind } from "./diagramSymbols.ts";
 import { visiblePrintSegments } from "./canvasPrint.ts";
+import type { DossierDetails } from "./dossierDetails.ts";
 
 const ink = rgb(0.14, 0.17, 0.18);
 const blue = rgb(0.66, 0.27, 0.16);
@@ -26,22 +27,36 @@ function fit(value: string, size: number, width: number, font: PDFFont) {
   return result + "…";
 }
 
-/** Vector diagram and paginated link register, with landscape paper dimensions. */
-export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4", language:"fr"|"en"="en", orientation:PaperOrientation="landscape") {
+export interface DiagramPdfOptions {
+  siteSheets?: Diagram[];
+  details?: Pick<DossierDetails,"client"|"reference">;
+}
+
+/** Vector plan sheets and a numbered register for each drawing scope. */
+export async function diagramPdf(overview: Diagram, paper: "A4" | "A3" = "A4", language:"fr"|"en"="en", orientation:PaperOrientation="landscape", options:DiagramPdfOptions={}) {
   const document = await PDFDocument.create();
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   const regular = await document.embedFont(StandardFonts.Helvetica);
+  const tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const sheets=[overview,...(options.siteSheets??[])];
+  document.setTitle(printable(diagramDocumentTitle(overview,language),bold));
+  for(const [sheetIndex,diagram] of sheets.entries()){
   const [width,height]=paperSize(paper,orientation,diagram.width,diagram.graphHeight);
   const margin = 30;
   const architectural=diagram.view==="routing"||diagram.view==="multisite";
-  const tr=(fr:string,en:string)=>language==="fr"?fr:en;
   const title=diagramDocumentTitle(diagram,language);
-  document.setTitle(printable(title, bold));
+  const scope=diagram.groups.length===1?diagram.groups[0].name:tr("Plan général","Overview");
   const page = document.addPage([width, height]);
-  page.drawText(fit(title, 20, width - margin * 2, bold), { x: margin, y: height - 38, font: bold, size: 20, color: ink });
-  const scale = Math.min((width - margin * 2) / diagram.width, (height - 110) / (diagram.graphHeight - 80));
-  const x = (value: number) => margin + value * scale;
-  const y = (value: number) => height - 60 - (value - 80) * scale;
+  page.drawText(fit(title, 19, width - margin * 2, bold), { x: margin, y: height - 36, font: bold, size: 19, color: ink });
+  const count=diagram.nodes.filter(node=>!node.boundary).length;
+  const subtitle=`${scope}   |   ${count} ${diagram.view==="multisite"?tr("sites","sites"):tr("équipements","devices")}   |   ${diagram.links.length} ${tr("liaisons","links")}   |   ${tr("Plan","Sheet")} ${sheetIndex+1}/${sheets.length}`;
+  page.drawText(fit(subtitle,10,width-margin*2,regular),{x:margin,y:height-52,font:regular,size:10,color:muted});
+  const metadata=[options.details?.client,options.details?.reference].filter(Boolean).join("  |  ");
+  if(metadata)page.drawText(fit(metadata,9,width-margin*2,regular),{x:margin,y:height-65,size:9,font:regular,color:muted});
+  page.drawLine({start:{x:margin,y:height-72},end:{x:width-margin,y:height-72},color:border,thickness:.8});
+  const scale = Math.min((width - margin * 2) / diagram.width, (height - 142) / Math.max(1,diagram.graphHeight - 80));
+  const x = (value: number) => (width-diagram.width*scale)/2 + value * scale;
+  const y = (value: number) => height - 82 - (value - 80) * scale;
   const hex=(value:string)=>rgb(parseInt(value.slice(1,3),16)/255,parseInt(value.slice(3,5),16)/255,parseInt(value.slice(5,7),16)/255);
   function drawSymbol(kind:DiagramSymbolKind,px:number,py:number,size:number){
     for(const shape of diagramSymbolPaths(kind)) page.drawSvgPath(shape.d,{x:x(px),y:y(py),scale:size*scale/48,
@@ -92,17 +107,36 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4", la
     page.drawRectangle({x:x(px),y:y(py+h),width:w*scale,height:h*scale,color:rgb(1,1,1),borderColor:border,borderWidth:.5});
     lines.forEach((line,index)=>page.drawText(printable(line,index===0?bold:regular),{x:x(px+8),y:y(py+15+index*14),font:index===0?bold:regular,size:11*scale,color:ink}));
   }
-  page.drawText(tr("Network Studio · Plan réseau · Voir le registre des liaisons","Network Studio · Network diagram · See link register"), { x: margin, y: 25, size: 9, font: regular, color: muted });
-  if (diagram.links.length) {
+  page.drawLine({start:{x:margin,y:54},end:{x:width-margin,y:54},color:border,thickness:.6});
+  const legend=[
+    {label:tr("Liaison physique","Physical link"),color:muted,dash:false},
+    {label:tr("WAN / VPN déclaré","Declared WAN / VPN"),color:rgb(.5,.35,.7),dash:true},
+    {label:tr("Croisement sans connexion","Crossing without connection"),color:muted,dash:false,gap:true},
+    {label:tr("Trajet à corriger","Route needs review"),color:blue,dash:true},
+  ];
+  legend.forEach((item,index)=>{
+    const px=margin+(index%2)*(width-margin*2)/2,py=41-Math.floor(index/2)*15;
+    if(item.gap){
+      page.drawLine({start:{x:px,y:py},end:{x:px+9,y:py},color:item.color,thickness:1.4});
+      page.drawLine({start:{x:px+15,y:py},end:{x:px+26,y:py},color:item.color,thickness:1.4});
+      page.drawLine({start:{x:px+12,y:py-4},end:{x:px+12,y:py+4},color:item.color,thickness:1.4});
+    }else page.drawLine({start:{x:px,y:py},end:{x:px+26,y:py},color:item.color,thickness:1.4,...(item.dash?{dashArray:[4,3]}:{})});
+    page.drawText(fit(item.label,8,(width-margin*2)/2-36,regular),{x:px+32,y:py-3,font:regular,size:8,color:muted});
+  });
+  const sections=[{title:tr("Registre des liaisons","Link register"),rows:diagram.links.map(link=>`#${link.number}  ${link.detail}`)},
+    {title:tr("Registre des réseaux","Network register"),rows:(diagram.networks??[]).map(network=>diagramNetworkText(network,language))}].filter(section=>section.rows.length);
+  for(const section of sections) {
     let list = document.addPage([width, height]), cursor = height - 48;
     function header() {
-      list.drawText(tr("Registre des liaisons","Link register"), { x: margin, y: cursor, size: 16, font: bold, color: blue });
-      cursor -= 30;
+      list.drawText(section.title, { x: margin, y: cursor, size: 16, font: bold, color: ink });
+      cursor -= 16;
+      list.drawText(fit(`${scope} · ${tr("Plan","Sheet")} ${sheetIndex+1}/${sheets.length}`,10,width-margin*2,regular),{x:margin,y:cursor,size:10,font:regular,color:muted});
+      cursor -= 16;
     }
     header();
-    for (const link of diagram.links) {
+    for (const row of section.rows) {
       // Split long labels on their measured width rather than silently truncating cable details.
-      let remaining = printable(`#${link.number}  ${link.detail}`, regular);
+      let remaining = printable(row, regular);
       while (remaining.length) {
         if (cursor < margin + 18) { list = document.addPage([width, height]); cursor = height - 48; header(); }
         let count = remaining.length;
@@ -113,11 +147,17 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4", la
       }
     }
   }
+  }
+  const pages=document.getPages();
+  pages.forEach((page,index)=>{
+    const text=`Network Studio  •  ${tr("Page","Page")} ${index+1}/${pages.length}`;
+    page.drawText(text,{x:page.getWidth()-30-regular.widthOfTextAtSize(text,8),y:10,size:8,font:regular,color:muted});
+  });
   return document.save();
 }
 
 export async function canvasPrintPdf(plan:import("./canvasPrint.ts").CanvasPrintPlan,paper:"A4"|"A3"="A4",orientation:PaperOrientation="landscape") {
-  const {visiblePrintSegments,canvasPrintSitePlans}=await import("./canvasPrint.ts");
+  const {visiblePrintStrokes,canvasPrintSitePlans}=await import("./canvasPrint.ts");
   const document=await PDFDocument.create(),font=await document.embedFont(StandardFonts.Helvetica),bold=await document.embedFont(StandardFonts.HelveticaBold);
   const [width,height]=paperSize(paper,orientation,plan.width,plan.height);
   const tr=(fr:string,en:string)=>plan.language==="fr"?fr:en;
@@ -133,7 +173,7 @@ export async function canvasPrintPdf(plan:import("./canvasPrint.ts").CanvasPrint
     const scale=Math.min((width-48)/sheet.width,(height-100)/sheet.height);
     const x=(value:number)=>(width-sheet.width*scale)/2+value*scale,y=(value:number)=>height-60-value*scale;
     const label=(value:string,px:number,py:number,size:number,strong=false)=>page.drawText(printable(value,strong?bold:font),{x:x(px),y:y(py),size:size*scale,font:strong?bold:font,color:ink});
-    for(const cable of sheet.cables)for(const [a,b] of visiblePrintSegments(cable))page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(.35,2*scale),color:color(cable.color),...(cable.logical||cable.conflict?{dashArray:[4,3]}:{})});
+    for(const cable of sheet.cables)for(const stroke of visiblePrintStrokes(cable)){const [a,b]=stroke.segment;page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(.35,stroke.width*scale),color:color(cable.color),...(cable.logical||cable.conflict?{dashArray:[4,3]}:{})});}
     for(const device of sheet.devices){
       const top=device.y+40,h=Math.max(12,device.y+device.height-top-4);
       page.drawRectangle({x:x(device.x+4),y:y(top+h),width:Math.max(1,device.width-8)*scale,height:h*scale,color:rgb(.93,.95,.97),borderColor:border,borderWidth:.6});

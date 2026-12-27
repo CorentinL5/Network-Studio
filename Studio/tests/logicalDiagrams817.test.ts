@@ -55,12 +55,14 @@ test("three agency deployment dossier includes L3 and WAN documents bound to gen
   assert.ok(configurations.some(config=>config.filename.endsWith(".ps1")));
   const files=unzipSync(await createDeploymentDossier(configurations,project));
   assert.match(strFromU8(files["SCHEMA-L3.svg"]),/GigabitEthernet|port1/);
+  assert.match(strFromU8(files["SCHEMA-L3.svg"]),/Registre des réseaux/);
+  assert.match(strFromU8(files["SCHEMA-L3.svg"]),/DMZ/);
   const wan=strFromU8(files["SCHEMA-MULTISITE.svg"]);
   assert.match(wan,/Agence Nord/);
   assert.match(wan,/Agence Sud/);
   assert.match(wan,/VPN/);
   for(const name of ["SCHEMA-L3.pdf","SCHEMA-MULTISITE.pdf"]){
-    assert.ok((await PDFDocument.load(files[name])).getPageCount()>=2);
+    assert.ok((await PDFDocument.load(files[name])).getPageCount()>=(name==="SCHEMA-L3.pdf"?8:2));
     const manifest=JSON.parse(strFromU8(files["MANIFESTE.json"]));
     assert.ok(manifest.files.some((entry:{name:string})=>entry.name===name));
   }

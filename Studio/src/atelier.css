@@ -723,6 +723,68 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .architecture-annotation rect { fill: var(--surface); stroke: var(--sheet-line); stroke-width: .8; }
 .architecture-annotation text { font: 11px Consolas, "Courier New", monospace; fill: var(--ink); }
 .architecture-annotation text:first-of-type { font-weight: 650; }
+.architecture-zone-mark.vlan { fill: #668aa1; }
+.architecture-zone-mark.dmz { fill: #c17a51; }
+.architecture-zone-mark.management { fill: #77947f; }
+.architecture-networks {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.architecture-networks summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.architecture-networks summary::before { content: "▸"; color: var(--subtle); }
+.architecture-networks[open] summary::before { content: "▾"; }
+.architecture-networks-title { font-size: 12px; font-weight: 650; }
+.architecture-network-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--subtle);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.architecture-network-key::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #668aa1;
+}
+.architecture-network-key.dmz::before { background: #c17a51; }
+.architecture-network-key.management::before { background: #77947f; }
+.architecture-networks-list {
+  max-height: min(28vh, 240px);
+  overflow: auto;
+  padding: 0 14px 8px;
+  border-top: 1px solid var(--line);
+}
+.architecture-networks-list section h4 { margin: 8px 0 4px; font-size: 12px; }
+.architecture-network-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 100px) minmax(90px, 1fr) minmax(100px, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.architecture-network-row code { color: var(--subtle); font-size: 11px; }
+@media (max-width: 600px) {
+  .architecture-networks summary { padding: 8px; gap: 5px 8px; }
+  .architecture-networks-list { padding-inline: 8px; }
+  .architecture-network-row { grid-template-columns: 72px minmax(0, 1fr); gap: 3px 8px; }
+  .architecture-network-row code { grid-column: 2; }
+}
 .architecture-controls {
   background: var(--surface);
   border: 1px solid var(--line);
