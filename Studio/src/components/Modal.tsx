@@ -40,8 +40,7 @@ export function Modal({
         if (e.target === e.currentTarget) close();
       }}
     >
-      <div className="dialog-content">
-        <header className="modal-header">
+      <header className="modal-header">
           <h2 id={id}>{title}</h2>
           <button
             className="icon-button"
@@ -51,9 +50,8 @@ export function Modal({
           >
             <X size={21} />
           </button>
-        </header>
-        {children}
-      </div>
+      </header>
+      <div className="dialog-content">{children}</div>
     </dialog>
   );
 }

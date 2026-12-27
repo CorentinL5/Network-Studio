@@ -1,4 +1,4 @@
-# Network Studio 0.8.3
+# Network Studio 0.8.4
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -106,6 +106,14 @@ Aucune connexion directe aux appareils n’est effectuée. Les configurations pe
 - Exercices VLAN/connectivité, DHCP et filtrage DMZ avec projets distincts, objectifs, contrôles logiques automatiques et corrections.
 - Personnalisation des dossiers PDF/ZIP par client, référence, technicien et notes. Les données déclarées sont enregistrées dans le projet et liées à sa révision.
 - Inventaires CSV d’équipements, ports, adresses, VLAN, liens, sites, sous-réseaux, baies et accessoires. Téléchargement par fichier ou ZIP et inclusion dans le dossier technique.
+
+### V0.8.4 — Structure et système visuel
+
+- Menus ancrés à leur déclencheur avec fermeture au clic extérieur et à Échap. Les menus de parcours ne déplacent plus le schéma.
+- Espace de dessin dégagé, barre d’outils flottante, symboles d'équipements sans carte autour de leur châssis, informations de projet regroupées.
+- Échelle commune d'espacements (4, 8, 12, 16, 20, 24 et 32 px), dimensions cohérentes des contrôles, rayons limités aux surfaces interactives et fenêtres.
+- En-tête fixe et corps défilant des fenêtres, inspecteurs et formulaires organisés par sections plutôt que par cartes, actions de préparation et d’enregistrement persistantes.
+- Bibliothèque, assistant, inventaire IPAM, baies, outils rapides et préparation harmonisés dans les thèmes clair et sombre. Le modèle réseau et les générateurs existants sont conservés.
 
 ### V0.8.3 — Refonte de l’espace de travail
 

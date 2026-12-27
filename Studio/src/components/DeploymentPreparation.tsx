@@ -45,7 +45,9 @@ export function DeploymentPreparation({
   const matrix = new Map(preparation.matrix.map((entry) => [entry.id, entry]));
   return (
     <div className="preparation-content">
-      <p>{t("Choisissez le type de dossier et vérifiez votre conception avant de générer les scripts et guides de configuration.")}</p>
+      <header className="preparation-heading">
+        <p>{t("Choisissez le type de dossier et vérifiez votre conception avant de générer les scripts et guides de configuration.")}</p>
+      </header>
       <fieldset className="preparation-modes">
         <legend>{t("Objectif du dossier")}</legend>
         <label className={mode === "lab" ? "selected" : ""}>
@@ -58,6 +60,7 @@ export function DeploymentPreparation({
         </label>
       </fieldset>
       {mode === "intervention" && <section className="settings-card"><h3>{tr("Compte rendu de qualification", "Qualification report")}</h3><p>{tr("Importez un compte rendu lié aux mêmes scripts et à la même révision, ou exportez votre travail en cours. Renseignez uniquement des références et résultats sans secrets.", "Import a report for the same revision and generated scripts, or export your progress. Enter references and results without secrets.")}</p><div className="modal-actions"><button className="secondary" onClick={() => void exportEvidence()}>{tr("Exporter les essais", "Export field tests")}</button><label>{tr("Importer les essais", "Import field tests")}<input type="file" accept=".json,application/json" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; try { if (file.size > 500_000) throw new Error(tr("Fichier trop volumineux", "File too large")); onEvidenceImport(await importFieldEvidence(await file.text(), project)); setFileError(""); } catch (error) { setFileError((error as Error).message); } }}/></label></div>{fileError && <p className="error" role="alert">{fileError}</p>}</section>}
+      <section className="preparation-checks">
       <div className="preparation-summary">
         <strong>{preparation.devices.length} {t("équipements")}</strong>
         <span>{errors.length} {t("erreurs bloquantes")}</span>
@@ -85,7 +88,8 @@ export function DeploymentPreparation({
           )}
         </section>
       )}
-      <section>
+      </section>
+      <section className="preparation-sequence">
         <h3>{t("Ordre de mise en service proposé")}</h3>
         <p className="muted">{t("Les phases suivent les liaisons et dépendances identifiées. Les services externes, les tunnels et les dépendances circulaires nécessitent une vérification complémentaire.")}</p>
         <ol className="preparation-devices">
@@ -102,9 +106,14 @@ export function DeploymentPreparation({
               onEvidence(entry.id, { ...current, ...patch });
             return (
               <li key={entry.id}>
-                <strong>Phase {entry.stage ?? t("à arbitrer")} · {entry.device.hostname} · {entry.site}</strong>
-                <small>{profile.model} · {profile.version || t("Version à renseigner")} · {versionLabels[profile.versionStatus]}</small>
-                <small>{entry.configuration?.filename ?? t("Génération impossible")} · {entry.device.kind === "pc" ? t("Guide poste client") : t(({ declared: "Profil déclaré", generic: "Profil générique", unknown: "Modèle non identifié", unsupported: "Hors périmètre" }[entry.compatibility.status]))}</small>
+                <header className="preparation-device-heading">
+                  <strong>{entry.device.hostname} · {entry.site}</strong>
+                  <span>Phase {entry.stage ?? t("à arbitrer")}</span>
+                </header>
+                <div className="preparation-device-meta">
+                  <small>{profile.model} · {profile.version || t("Version à renseigner")} · {versionLabels[profile.versionStatus]}</small>
+                  <small>{entry.configuration?.filename ?? t("Génération impossible")} · {entry.device.kind === "pc" ? t("Guide poste client") : t(({ declared: "Profil déclaré", generic: "Profil générique", unknown: "Modèle non identifié", unsupported: "Hors périmètre" }[entry.compatibility.status]))}</small>
+                </div>
                 <details>
                   <summary>{t("Capacités et dépendances")} ({profile.features.length + entry.dependencies.length})</summary>
                   {profile.features.length > 0 && <ul>

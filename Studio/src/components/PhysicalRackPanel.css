@@ -1,7 +1,7 @@
 .physical-panel {
   display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
+  gap: var(--space-5);
+  padding: 0;
   min-width: 0;
 }
 .physical-panel h2,
@@ -10,9 +10,10 @@
   margin: 0;
 }
 .physical-panel details {
-  border: 1px solid #d5e0eb;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: var(--space-3) 0;
 }
 .physical-panel summary {
   cursor: pointer;
@@ -21,10 +22,10 @@
 .physical-panel form,
 .physical-panel label {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-2);
 }
 .physical-panel form {
-  margin: 0.75rem 0;
+  margin: var(--space-3) 0;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   align-items: end;
 }
@@ -35,18 +36,19 @@
   max-width: 100%;
 }
 .physical-panel button {
-  padding: 9px 12px;
-  border-radius: 6px;
-  border: 1px solid #cbd9e7;
-  color: #23364b;
-  background: #f0f5fa;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface);
   font-weight: 600;
   cursor: pointer;
 }
 .physical-panel button[type="submit"] {
-  background: #2165ad;
-  color: white;
-  border-color: #2165ad;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
 }
 .physical-panel button:disabled {
   opacity: 0.5;

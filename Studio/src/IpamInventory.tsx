@@ -133,7 +133,7 @@ export function IpamInventoryPanel({ topology }: { topology: Topology }) {
               {rows.map((row, index) => (
                 <tr key={index}>
                   {row.map((cell, column) => (
-                    <td key={column}>{cell}</td>
+                    <td key={column} data-label={headings[view][column]}>{cell}</td>
                   ))}
                 </tr>
               ))}

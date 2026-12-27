@@ -133,16 +133,17 @@ export function ProjectWizard({
   const previewTopology = step === 2 ? buildTemplate(choice) : null;
   return (
     <div className="wizard">
-      <div className="step-progress">
+      <ol className="wizard-steps" aria-label={language === "fr" ? "Étapes de création" : "Creation steps"}>
         {["Type de réseau", "Vos besoins", "Résumé"].map((stepName, i) => (
-          <span className={i <= step ? "current" : ""} aria-current={i === step ? "step" : undefined} key={t(stepName)}>
-            {i + 1}. {t(stepName)}
-          </span>
+          <li className={i <= step ? "reached" : ""} aria-current={i === step ? "step" : undefined} key={t(stepName)}>
+            <span className="wizard-step-number" aria-hidden="true">{i + 1}</span>
+            <span>{t(stepName)}</span>
+          </li>
         ))}
-      </div>
+      </ol>
       {step === 0 ? (
         <>
-          <h3>{t("Quel réseau souhaitez-vous créer ?")}</h3>
+          <header className="wizard-section-heading"><h3>{t("Quel réseau souhaitez-vous créer ?")}</h3></header>
           <div className="scenario-grid">
             {options.map(({ id, name, description, icon: Icon }) => (
               <button
@@ -160,7 +161,7 @@ export function ProjectWizard({
         </>
       ) : step === 1 ? (
         <>
-          <h3>{t("Quels services voulez-vous ?")}</h3>
+          <header className="wizard-section-heading"><h3>{t("Quels services voulez-vous ?")}</h3></header>
           <label>
             {t("Nom du projet")}
             <input
@@ -209,7 +210,7 @@ export function ProjectWizard({
               </label>
             ))}
           </fieldset>
-          <h3>{t("Services à inclure")}</h3>
+          <div className="wizard-services"><h3>{t("Services à inclure")}</h3>
           {[
             {
               key: "guest",
@@ -259,6 +260,7 @@ export function ProjectWizard({
               </span>
             </label>
           ))}
+          </div>
           {sectorScenarios.includes(choice.scenario) && (
             <p className="guide-note">{t("Le quatrième port du pare-feu est réservé au réseau spécialisé. Une DMZ distincte peut être ajoutée avec un équipement adapté.")}</p>
           )}
@@ -275,7 +277,7 @@ export function ProjectWizard({
         </>
       ) : (
         <>
-          <h3>{t("Votre infrastructure est prête à être créée")}</h3>
+          <header className="wizard-section-heading"><h3>{t("Votre infrastructure est prête à être créée")}</h3></header>
           <p>
             {t("Sites prévus")} : {isMultiSite(choice.scenario) ? choice.siteCount : 1}.{" "}
             {t("FortiGate, commutateurs, postes clients et bornes Wi-Fi")}

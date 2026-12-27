@@ -1,51 +1,30 @@
-.stage-actions {
-  display: grid;
-  gap: 16px;
-  padding: 12px 10px 18px;
-}
-.stage-actions h3, .project-action-group h3 {
-  margin: 0 0 5px;
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--subtle);
-}
+.stage-actions { display: grid; gap: var(--space-4,16px); padding: var(--space-3,12px); }
+.stage-actions h3, .project-action-group h3 { margin: 0 0 5px; font-size: 11px; font-weight: 650; color: var(--subtle); }
 .stage-action-list, .project-action-group { display: grid; gap: 2px; }
-.workspace-action {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  min-height: 36px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  font-size: 13px;
-}
-.workspace-action svg { flex: 0 0 auto; color: var(--subtle); }
+.workspace-action { display: flex; width: 100%; align-items: center; gap: 10px; min-height: var(--control-height,36px); padding: 7px 9px; border: 0; border-radius: var(--radius,6px); background: transparent; color: var(--ink); text-align: left; font-size: 13px; }
+.workspace-action svg { flex: none; color: var(--subtle); }
 .workspace-action span { display: grid; gap: 3px; min-width: 0; }
-.workspace-action strong { font-weight: 550; overflow-wrap: anywhere; }
-.workspace-action small { color: var(--subtle); font-size: 11px; }
-.workspace-action:hover:not(:disabled), .workspace-action.highlighted { background: var(--accent-soft); border-color: var(--line); color: var(--ink); }
+.workspace-action strong { font-weight: 600; overflow-wrap: anywhere; }
+.workspace-action small { color: var(--subtle); font-size: 12px; line-height: 1.4; }
+.workspace-action:hover:not(:disabled), .workspace-action.highlighted { background: var(--accent-soft); color: var(--ink); }
 .workspace-action.action-primary { background: var(--accent); color: var(--accent-ink); }
 .workspace-action.action-primary svg { color: inherit; }
-.workspace-action.action-primary:hover { background: var(--accent-hover); color: var(--accent-ink); }
-.stage-check-summary { display: grid; gap: 5px; padding: 10px; font-size: 12px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+.workspace-action.action-danger, .workspace-action.action-danger svg { color: var(--error-fg); }
+.workspace-action.action-danger:hover { background: var(--error-bg); }
+.stage-check-summary { display: grid; gap: 5px; padding: 10px 0; font-size: 12px; color: var(--subtle); border-block: 1px solid var(--line); }
 .stage-errors { color: var(--error-fg); font-weight: 700; }
 .stage-clear { color: var(--success-fg); font-weight: 700; }
-.command-palette { display: grid; gap: 10px; }
-.command-search { display: flex; align-items: center; gap: 9px; color: var(--subtle); }
+.command-palette { display: grid; gap: 12px; }
+.command-search { display: flex; align-items: center; gap: 10px; color: var(--subtle); }
 .command-search input { font-size: 15px; flex: 1; min-width: 0; }
 .command-results { max-height: 55dvh; overflow: auto; display: grid; gap: 2px; }
-.command-result { display: flex; align-items: center; gap: 7px; }
+.command-result { display: flex; align-items: center; gap: 8px; }
 .command-result .workspace-action { flex: 1; min-width: 0; }
 .command-category { font-size: 11px; color: var(--subtle); padding-right: 5px; }
 .stage-dock { min-height: 0; min-width: 0; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line); }
-.stage-dock-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.stage-dock-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .stage-dock-header h2 { font-size: 14px; font-weight: 650; }
-.search-action-button { min-width: 40px; min-height: 36px; }
+.search-action-button { min-width: 40px; min-height: var(--control-height,36px); }
 .search-action-button kbd { color: var(--subtle); font: inherit; font-size: 10px; padding: 2px 4px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); }
 .project-menu-switch { grid-column: 1 / -1; display: grid; gap: 5px; }
 .project-action-list { grid-column: 1 / -1; display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -53,8 +32,6 @@
 .stage-group { border-top: 1px solid var(--line); padding-top: 7px; }
 .stage-group summary { cursor: pointer; color: var(--ink); font-size: 13px; font-weight: 600; padding: 8px 3px; }
 .stage-group[open] summary { margin-bottom: 4px; }
-.workspace-action.action-danger, .workspace-action.action-danger svg { color: var(--error-fg); }
-.workspace-action.action-danger:hover { background: var(--error-bg); border-color: var(--error-line); }
 .project-management-form { display: grid; gap: 12px; }
 .project-management-form p { margin: 0; overflow-wrap: anywhere; }
 .project-management-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -63,28 +40,5 @@
   .workspace-action { min-height: 44px; }
   .command-category { display: none; }
   .search-action-button { padding: 8px; }
-  .mobile-workspace-nav.workflow-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-/* Compact navigation for the workspace and command search. */
-.studio-dialog .command-palette { display: grid; gap: 12px; }
-.studio-dialog .command-search { display: flex; align-items: center; gap: 10px; color: var(--subtle); }
-.studio-dialog .command-results { display: grid; gap: 0; max-height: 55dvh; overflow-y: auto; }
-.studio-dialog .command-result { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
-.studio-dialog .workspace-action, .stage-dock .workspace-action { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 38px; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); text-align: left; font-size: 13px; }
-.studio-dialog .workspace-action svg, .stage-dock .workspace-action svg { flex: none; color: var(--subtle); }
-.studio-dialog .workspace-action span, .stage-dock .workspace-action span { display: grid; gap: 3px; min-width: 0; }
-.studio-dialog .workspace-action strong, .stage-dock .workspace-action strong { font-weight: 600; overflow-wrap: anywhere; }
-.studio-dialog .workspace-action small, .stage-dock .workspace-action small { color: var(--subtle); font-size: 12px; line-height: 1.4; }
-.studio-dialog .workspace-action:hover:not(:disabled), .stage-dock .workspace-action:hover:not(:disabled), .studio-dialog .workspace-action.highlighted, .stage-dock .workspace-action.highlighted { background: var(--accent-soft); color: var(--ink); }
-.studio-dialog .workspace-action.action-primary, .stage-dock .workspace-action.action-primary { background: var(--accent); color: var(--accent-ink); }
-.studio-dialog .workspace-action.action-primary svg, .stage-dock .workspace-action.action-primary svg { color: inherit; }
-.studio-dialog .workspace-action.action-danger, .stage-dock .workspace-action.action-danger, .studio-dialog .workspace-action.action-danger svg, .stage-dock .workspace-action.action-danger svg { color: var(--error-fg); }
-.stage-dock .stage-actions { display: grid; gap: 14px; padding: 12px 10px; }
-.stage-dock .stage-dock-header { padding: 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.stage-dock .stage-group { border-top: 1px solid var(--line); }
-.stage-dock .stage-group summary { font-size: 13px; font-weight: 600; color: var(--ink); }
-@media (max-width: 700px) {
-  .studio-dialog .workspace-action, .stage-dock .workspace-action { min-height: 44px; }
-  .studio-dialog .command-category { display: none; }
+  .mobile-workspace-nav.workflow-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }

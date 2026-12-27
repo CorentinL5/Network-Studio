@@ -90,11 +90,15 @@ export function ProjectLibrary({ store, close, change, open, backup, blank, erro
         </section>
         <section className="library-details">
           {!selected ? <p className="muted">{t("Sélectionnez un projet.", "Select a project.")}</p> : <>
-            <h3>{selected.name}</h3>
-            {selected.dossier?.client && <p className="muted">{selected.dossier.client}</p>}
-            {selected.dossier?.reference && <p>{t("Référence", "Reference")} · {selected.dossier.reference}</p>}
-            {selected.dossier?.technician && <p>{t("Technicien", "Technician")} · {selected.dossier.technician}</p>}
-            <div className="library-buttons">
+            <header className="library-detail-heading">
+              <h3>{selected.name}</h3>
+              <div className="library-metadata">
+                {selected.dossier?.client && <span>{selected.dossier.client}</span>}
+                {selected.dossier?.reference && <span>{t("Référence", "Reference")} · {selected.dossier.reference}</span>}
+                {selected.dossier?.technician && <span>{t("Technicien", "Technician")} · {selected.dossier.technician}</span>}
+              </div>
+            </header>
+            <div className="library-buttons library-main-actions">
               {location === "projects" ? <button className="primary" onClick={() => open(selected.id)}>{t("Ouvrir", "Open")}</button>
                 : <button className="primary" onClick={() => move("projects")}>{t("Restaurer", "Restore")}</button>}
               <button className="secondary" onClick={() => backup(selected)}>{t("Exporter JSON", "Export JSON")}</button>
@@ -109,12 +113,15 @@ export function ProjectLibrary({ store, close, change, open, backup, blank, erro
               }}>{t("Confirmer", "Confirm")}</button></div>
             </div>}
             {location === "projects" && <>
+              <section className="library-tracking">
+              <h4>{t("Suivi du dossier", "Dossier tracking")}</h4>
               <div className="settings-grid"><label>{t("État du dossier", "Dossier stage")}<select value={selected.dossier?.stage ?? ""} onChange={e => updateTracking({ stage: e.target.value })}><option value="">{stageLabels[""]}</option>{dossierStages.map(stage => <option key={stage} value={stage}>{stageLabels[stage]}</option>)}</select></label><label>{t("Échéance", "Due date")}<input type="date" value={selected.dossier?.dueDate ?? ""} onChange={e => updateTracking({ dueDate: e.target.value })}/></label></div>
               <form className="library-form" onSubmit={event => { event.preventDefault(); change(current => assignFolder(current, selected.id, folder)); }}>
                 <label>{t("Dossier client", "Client folder")}<input value={folder} maxLength={120} list="library-folder-options" placeholder={t("Choisir ou créer un dossier", "Choose or create a folder")} onChange={event => setFolder(event.target.value)}/></label>
                 <datalist id="library-folder-options">{folders.map(name => <option key={name} value={name}/>)}</datalist>
                 <button className="secondary" type="submit">{t("Enregistrer", "Save")}</button>
               </form>
+              </section>
               <details className="library-history">
                 <summary><History size={17}/>{t("Versions enregistrées", "Saved versions")} · {selected.versions?.length ?? 0}</summary>
                 <p className="muted">{t("Enregistrez une étape du projet (avant modification, validation, mise en service). Une version restaurée crée un nouveau projet.", "Save a project milestone (before changes, approval, commissioning). Restoring a version creates a new project.")}</p>

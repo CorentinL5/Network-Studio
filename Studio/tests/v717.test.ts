@@ -30,7 +30,7 @@ test("semantic guidance colors have readable contrast in both themes", () => {
 test("workspace text and primary actions retain readable contrast in both themes", () => {
   const css = readFileSync(new URL("../src/atelier.css", import.meta.url), "utf8");
   for (const selector of [":root", ':root[data-theme="dark"]']) {
-    const palette = css.split(selector + " {").find(part => part.trimStart().startsWith("--paper:"));
+    const palette = css.split(selector + " {").slice(1).find(part => part.split("}")[0].includes("--paper:"));
     assert.ok(palette);
     const body = palette.split("}")[0];
     for (const [foreground, background] of [["ink", "paper"], ["ink", "surface"], ["subtle", "surface"], ["accent", "accent-soft"], ["accent-ink", "accent"], ["chrome-ink", "chrome"]]) {

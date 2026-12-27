@@ -1,9 +1,11 @@
 .quick-switch .quick-preset {
-  background: var(--panel);
-  border-color: var(--line);
-  border-radius: 6px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-3) 0;
+  border-radius: 0;
 }
-.quick-switch details { border-color: var(--line); background: var(--panel); border-radius: 6px; }
+.quick-switch details { border: 0; border-bottom: 1px solid var(--line); background: transparent; border-radius: 0; padding: var(--space-3) 0; }
 .quick-switch .quick-row-label { color: var(--subtle); }
 .quick-switch .quick-row > label { min-width: 0; }
 .quick-switch .quick-row > label > span { display: none; }
@@ -17,9 +19,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     align-items: end;
-    padding: 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    padding: var(--space-3) 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
   }
   .quick-switch .quick-row > label > span { display: block; font-size: 12px; }
   .quick-switch .quick-row > .icon-button { justify-self: end; }

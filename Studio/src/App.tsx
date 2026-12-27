@@ -36,7 +36,7 @@ import {
   Search,
   ShieldCheck,
   HardDrive,
-  FolderOpen, Moon, Sun, Copy, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2,
+  FolderOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2,
 } from "lucide-react";
 import {
   prepareDeployment,
@@ -91,6 +91,7 @@ import {
 import { ProjectLibrary } from "./components/ProjectLibrary";
 import { moveProject } from "./network/projectLibrary";
 import { Modal } from "./components/Modal";
+import { PopupMenu } from "./components/PopupMenu";
 import { ProjectWizard } from "./components/ProjectWizard";
 import { auditTopology, sitesOf, siteFor } from "./network/audit";
 import { vendors } from "./vendors";
@@ -306,6 +307,7 @@ function App() {
   const [theme, setTheme] = useState<"light" | "dark">(() => { try { return localStorage.getItem("network-studio-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } });
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("network-studio-theme", theme); } catch { /* optional preference */ } }, [theme]);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const projectMenuAnchor = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -488,9 +490,12 @@ function App() {
             <Search size={19}/>{!mobile && <><span>{language === "fr" ? "Recherche" : "Search"}</span><kbd>Ctrl K</kbd></>}
           </button>
           <button className="secondary theme-toggle" aria-label={language === "fr" ? "Changer le thème" : "Toggle theme"} title={language === "fr" ? "Changer le thème" : "Toggle theme"} onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={18}/> : <Sun size={18}/>}</button>
-          <button className="secondary project-menu-button" aria-label={t("Menu du projet")} onClick={() => setProjectMenuOpen(true)}>
-            <FolderOpen size={18} />{!mobile && <span>{t("Projet")}</span>}
-          </button>
+          <div className="project-menu-anchor" ref={projectMenuAnchor}>
+            <button className="secondary project-menu-button" aria-label={t("Menu du projet")} aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen(open => !open)}>
+              <FolderOpen size={18} />{!mobile && <><span>{t("Projet")}</span><ChevronDown size={14}/></>}
+            </button>
+            {projectMenuOpen && <PopupMenu anchor={projectMenuAnchor} label={t("Menu du projet")} close={() => setProjectMenuOpen(false)} className="project-popup">{projectControls}</PopupMenu>}
+          </div>
         </div>
         <input
             ref={inputRef}
@@ -523,11 +528,6 @@ function App() {
         onRename={(name) => updateProject(active.id, { name })}
         onCreateProject={(project) => setStore((current) => addProject(current, { ...project, topology: layoutTopology(project.topology, mobile ? "vertical" : "horizontal") }))}
       />
-      {projectMenuOpen && (
-        <Modal title={t("Menu du projet")} close={() => setProjectMenuOpen(false)}>
-          {projectControls}
-        </Modal>
-      )}
       {libraryOpen && <ProjectLibrary store={store} close={() => setLibraryOpen(false)} change={changeLibrary} error={libraryError}
         open={id => { setStore(current => ({ ...current, activeProjectId: id })); setLibraryOpen(false); }}
         blank={blankProject} backup={project => download(`${safeName(project.name)}.json`, exportProject(project))} download={download}/>}
@@ -709,11 +709,11 @@ function Workspace({
     [simulation, setSimulation] = useState<SimulationResult | null>(null);
   const instance = useRef<ReactFlowInstance<NetworkNode, Edge> | null>(null);
   const dockedCatalog = !mobile && workspacePanel === "catalog";
-  const dockedStage = !mobile && stageOpen !== null && !workspacePanel;
+  const stageMenuAnchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const fit = window.setTimeout(() => void instance.current?.fitView(fitOptions), 100);
     return () => window.clearTimeout(fit);
-  }, [mobile, dockedCatalog, dockedStage]);
+  }, [mobile, dockedCatalog]);
   const { nodes, edges } = topology;
   const sites = sitesOf(topology);
   const visibleSite = sites.some((site) => site.id === siteFilter)
@@ -1106,7 +1106,7 @@ function Workspace({
   const catalog = (
     <aside className={mobile ? "mobile-catalog" : "catalog desktop-catalog"}>
       <div className="panel-heading catalog-heading">
-        <div><h2>{t("Équipements")}</h2><span className="muted">{t("Catalogue multiconstructeur")}</span></div>
+        <h2>{t("Équipements")}</h2>
         {!mobile && <button className="icon-button" aria-label={t("Fermer le catalogue")} onClick={() => setWorkspacePanel(null)}><X size={19}/></button>}
       </div>
       <div className="catalog-filter">
@@ -1288,12 +1288,12 @@ function Workspace({
     <nav className={mobile ? "mobile-workspace-nav workflow-nav" : "workspace-rail"} aria-label={t("Actions du réseau")}>
       {(["design", "verify", "prepare"] as const).map(stage => {
         const Icon = stageIcons[stage];
-        const active = stageOpen === stage || (stage === "design" && dockedCatalog);
+        const active = stageOpen === stage;
         return <button key={stage} className={active ? "rail-active" : ""} aria-expanded={active} onClick={() => {
           setWorkspacePanel(null);
           setStageOpen(active ? null : stage);
         }}>
-          <Icon size={22}/><span>{stages[stage][language]}</span>
+          <Icon size={18}/><span>{stages[stage][language]}</span>{!mobile && <ChevronDown size={12} className="workflow-chevron"/>}
           {stage === "verify" && auditCount > 0 && <b className="mobile-nav-badge" title={language === "fr" ? "Alertes d’audit" : "Audit alerts"}>{auditCount}</b>}
         </button>;
       })}
@@ -1301,13 +1301,8 @@ function Workspace({
   );
   return (
     <>
-      <div className={`workspace workspace-popup ${mobile ? "" : "desktop-workspace"} ${dockedCatalog ? "catalog-open" : ""} ${dockedStage ? "stage-open" : ""}`}>
-        {!mobile && workspaceActions}
+      <div className={`workspace workspace-popup ${mobile ? "" : "desktop-workspace"} ${dockedCatalog ? "catalog-open" : ""}`}>
         {dockedCatalog && catalog}
-        {dockedStage && stageOpen && <aside className="stage-dock">
-          <div className="stage-dock-header"><h2>{stages[stageOpen][language]}</h2><button className="icon-button" aria-label={t("Fermer la fenêtre")} onClick={() => setStageOpen(null)}><X size={19}/></button></div>
-          <StageActions stage={stageOpen} availability={availability} run={openTool} summary={verifySummary}/>
-        </aside>}
 
         <main className="canvas">
           <div className="canvas-header">
@@ -1315,6 +1310,12 @@ function Workspace({
               <input aria-label={t("Nom du projet")} title={project.name} value={project.name}
                 onChange={event => onRename(event.target.value.trim() ? event.target.value : project.name)} />
             </div>
+            {!mobile && <div className="workflow-anchor" ref={stageMenuAnchor}>
+              {workspaceActions}
+              {stageOpen && <PopupMenu anchor={stageMenuAnchor} label={stages[stageOpen][language]} close={() => setStageOpen(null)} className="workflow-popup" alignToTrigger>
+                <StageActions stage={stageOpen} availability={availability} run={openTool} summary={verifySummary}/>
+              </PopupMenu>}
+            </div>}
             <div className="canvas-header-actions">{siteSelector}</div>
           </div>
           <div className="drawing-toolbar" role="toolbar" aria-label={language === "fr" ? "Outils du plan" : "Canvas tools"}>
@@ -1323,10 +1324,9 @@ function Workspace({
             <span className="toolbar-divider" aria-hidden="true"/>
             <button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={17}/></button>
             <div className="workspace-history">{historyButtons}</div>
-            {!mobile && <button onClick={() => openTool("security")} className={`drawing-audit ${auditCount ? "has-alerts" : ""}`}><ShieldCheck size={16}/><span>{auditCount} {language === "fr" ? "alertes" : "alerts"}</span></button>}
           </div>
           <div
-            className={`flow detail-${zoom < 0.55 ? "overview" : zoom > 1.15 ? "full" : "normal"}`}
+            className={`flow detail-${zoom < 0.55 ? "overview" : zoom > 1.15 ? "full" : "normal"} ${selectedIds.length ? "has-selection" : ""}`}
             tabIndex={0}
             onKeyDown={event => {
               if ((event.target as HTMLElement).closest("input,textarea,select,button")) return;
@@ -1387,7 +1387,7 @@ function Workspace({
             </div>}
             {!visibleDeviceCount && (
               <div className="canvas-empty">
-                <Network size={30} />
+                <Network size={36} strokeWidth={1.5} />
                 <p>{nodes.length ? (language === "fr" ? "Ce site ne contient aucun équipement." : "This site has no devices.") : t("Ajoutez vos premiers équipements.")}</p>
                 <button className="primary" onClick={() => openTool("catalog")}><Plus size={17}/>{t("Ajouter un équipement")}</button>
               </div>
