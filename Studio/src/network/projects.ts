@@ -1,3 +1,4 @@
+import { deviceFaceLayout } from "./portFaceLayout.ts";
 import { readDossierDetails, type DossierDetails } from "./dossierDetails.ts";
 import type { Edge, Node } from "@xyflow/react";
 import type { Device, DeviceKind } from "./model.ts";
@@ -1128,9 +1129,9 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
     adjacency.get(edge.target)?.push(edge.source);
   }
   const positions = new Map<string, { x: number; y: number }>();
-  const columnWidth = topology.nodes.some(node => node.data.ports.length > 10) ? 320 : 270;
-  const rowHeight = Math.max(210, ...topology.nodes.map(node =>
-    node.data.ports.length > 10 ? 150 + Math.ceil(node.data.ports.length / 12) * 32 : 210));
+  const faces = new Map(topology.nodes.map(node => [node.id, deviceFaceLayout(node.data)]));
+  const columnWidth = Math.max(270, ...Array.from(faces.values(), face => face.width + 80));
+  const rowHeight = Math.max(210, ...Array.from(faces.values(), face => face.height + 42));
   let rowOffset = 0;
   const roots = [...topology.nodes].sort((a, b) => {
     const rank = (node: NetworkNode) =>
@@ -1166,11 +1167,31 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
     placeBranch(root.id, 0);
     rowOffset = nextRow + 1;
   }
+  // A wide switch needs room in its own column, not in every column of the plan.
+  const offsets = (widths: number[]) => {
+    let x = 0;
+    return widths.map(width => { const position = x; x += width; return position; });
+  };
+  if (direction === "horizontal" && positions.size) {
+    const widths: number[] = [];
+    for (const [id, point] of positions) {
+      const column = Math.round(point.x / columnWidth);
+      widths[column] = Math.max(widths[column] ?? 270, (faces.get(id)?.width ?? 190) + 80);
+    }
+    const starts = offsets(widths);
+    for (const point of positions.values()) point.x = starts[Math.round(point.x / columnWidth)];
+  }
   // Pack devices without links into a separate compact group below connected devices.
   const startY = positions.size ? Math.ceil(Math.max(...Array.from(positions.values(), point => point.y)) / rowHeight + 1) * rowHeight : 0;
   const isolatedColumns = direction === "vertical" ? 2 : 3;
+  const isolatedWidths = Array<number>(isolatedColumns).fill(270);
   for (const [index, node] of isolated.entries()) {
-    positions.set(node.id, { x: (index % isolatedColumns) * columnWidth, y: startY + Math.floor(index / isolatedColumns) * rowHeight });
+    const column = index % isolatedColumns;
+    isolatedWidths[column] = Math.max(isolatedWidths[column], (faces.get(node.id)?.width ?? 190) + 80);
+  }
+  const isolatedStarts = offsets(isolatedWidths);
+  for (const [index, node] of isolated.entries()) {
+    positions.set(node.id, { x: isolatedStarts[index % isolatedColumns], y: startY + Math.floor(index / isolatedColumns) * rowHeight });
   }
   return {
     ...topology,

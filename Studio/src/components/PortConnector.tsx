@@ -22,7 +22,7 @@ export function PortConnector({ medium }: { medium: Medium | "sfp" }) {
       ) : (
         <g>
           <path d="M2 3h20v12h-6v3H8v-3H2z" fill="#0a1018" stroke="#8c9dad" strokeLinejoin="round"/>
-          <path d="M5 5v5m3-5v5m3-5v5m3-5v5m3-5v5m3-5v5" stroke="#c5a96c" strokeWidth="1.35" strokeLinecap="round"/>
+          <path d="M5 5v5m2-5v5m2-5v5m2-5v5m2-5v5m2-5v5m2-5v5m2-5v5" stroke="#c5a96c" strokeWidth="1.1" strokeLinecap="round"/>
         </g>
       )}
     </svg>

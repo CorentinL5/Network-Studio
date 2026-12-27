@@ -305,3 +305,9 @@ In **Connect**, select Ethernet RJ45, fiber optic, DAC or Wi-Fi/radio. Existing 
 Le panneau **Catalogue / Topologie** donne accès aux équipements et à leur sélection dans le plan. La grille et les outils de dessin utilisent une présentation compacte en thèmes clair et sombre. Un clic sur un équipement du catalogue recherche une position libre. La commande d’organisation regroupe les équipements isolés. Les façades matérielles sont des représentations schématiques adaptées à la famille d’équipement et aux ports du profil sélectionné. Les réglages restent accessibles directement depuis les ports et les fenêtres de configuration.
 
 The **Catalog / Topology** dock provides access to devices and their selection on the drawing. The grid and drawing tools use a compact light or dark layout. Clicking a catalog device finds available space. The Organize action packs disconnected devices. Equipment faces are schematic representations of device families and the ports of the selected profile. Port and configuration dialogs remain accessible.
+
+### Prises et façades haute capacité / High-density port faces (0.8.8)
+
+Glissez un câble depuis la prise RJ45, SFP ou radio sur le plan. Cliquez sur le numéro du port pour modifier ses paramètres. Les switchs de 48 ports présentent deux rangées de 24 prises, avec les ports montants dans une zone distincte si disponibles. La disposition s’adapte à leur largeur. Pour réorganiser un ancien projet, utilisez **Concevoir → Infrastructure → Organiser la topologie**.
+
+Drag a link from the RJ45, SFP or radio socket. Click the port number to open its settings. A 48-port switch uses two rows of 24 sockets, with uplinks in a separate bank when available. Layout accounts for the wider face. To rearrange an older project, use **Design → Infrastructure → Organize topology**.

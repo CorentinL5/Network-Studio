@@ -59,6 +59,7 @@ import {
 import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
 import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
 import { DeviceNode } from "./components/DeviceNode";
+import { PortCableEdge } from "./components/PortCableEdge";
 import { escapeCsvCell } from "./network/ipam";
 import { loadLabEvidence } from "./network/labEvidence";
 import { DeploymentPreparation } from "./components/DeploymentPreparation";
@@ -211,6 +212,7 @@ function initialStore(): { store: ProjectStore; unreadable: string | null; raw: 
 }
 
 const nodeTypes = { device: DeviceNode };
+const edgeTypes = { portCable: PortCableEdge };
 const fitOptions = { padding: "8%" as const, maxZoom: 1.25 };
 function download(filename: string, contents: string | Uint8Array) {
   const blob = new Blob(
@@ -1014,8 +1016,8 @@ function Workspace({
       );
     return {
       ...edge,
-      type: "smoothstep",
-      pathOptions: { offset: graphIndex.edgeOffsets.get(edge.id) ?? 28, borderRadius: 6 },
+      type: "portCable",
+      data: { ...edge.data, routeOffset: graphIndex.edgeOffsets.get(edge.id) ?? 28 },
       hidden: !visible(edge.source) || !visible(edge.target),
       label: [mediumLabel, effective ? `VLAN ${effective.vlan}` : a?.mode === "trunk" || b?.mode === "trunk" ? "Trunk" : undefined].filter(Boolean).join(" · "),
       className: `link-medium-${medium ?? "unknown"}`,
@@ -1337,6 +1339,7 @@ function Workspace({
               nodes={displayedNodes}
               edges={displayedEdges}
               nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={connect}

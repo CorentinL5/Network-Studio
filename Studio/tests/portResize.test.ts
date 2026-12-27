@@ -64,3 +64,14 @@ test("medium settings preserve declared power and reject an incompatible install
   assert.throws(() => setDeclaredPortMedia(physical, "sw", name, []), /PoE/);
   assert.equal(setDeclaredPortMedia(physical, "sw", name, ["copper", "fiber"]).physical!.ports[0].poeMaxWatts, 30);
 });
+
+test("expanding a switch to 48 ports avoids the adjacent device and preserves its links", () => {
+  const project = fixture();
+  project.nodes[1].position = { x: 260, y: 0 };
+  const original = project.nodes[0];
+  const expanded = resizeTopologyDevice(project, "sw", 48);
+  const switchNode = expanded.nodes[0];
+  assert.notDeepEqual(switchNode.position, original.position);
+  assert.deepEqual(expanded.nodes[1].position, project.nodes[1].position);
+  assert.deepEqual(expanded.edges, project.edges);
+});

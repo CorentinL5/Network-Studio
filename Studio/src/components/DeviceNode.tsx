@@ -6,6 +6,7 @@ import type { NetworkNode } from "../network/projects";
 import type { Medium } from "../network/physical";
 import { mediumNames } from "../network/connectionMedia";
 import { PortConnector } from "./PortConnector";
+import { deviceFaceLayout } from "../network/portFaceLayout";
 
 const kindNames = {
   switch: "Switch L2", router: "Routeur", pc: "Poste client", firewall: "Pare-feu",
@@ -19,19 +20,11 @@ export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
   const portNames = JSON.stringify(data.ports.map((port) => port.name));
   useEffect(() => {
     updateNodeInternals(id);
-  }, [id, portNames, updateNodeInternals]);
-  const grouped = data.ports.length > 10;
-  const rowSize = grouped ? 12 : Math.max(1, data.ports.length);
-  const indexedPorts = data.ports.map((port, index) => ({ port, number: index + 1 }));
-  const catalyst = data.model === "Catalyst C9200L-24T-4G" && indexedPorts.length === 28 &&
-    indexedPorts.slice(24).every(({ port }, index) => port.name === `GigabitEthernet1/1/${index + 1}`);
-  const rows = catalyst ? [
-    [...indexedPorts.slice(0, 12), ...indexedPorts.slice(24, 26)],
-    [...indexedPorts.slice(12, 24), ...indexedPorts.slice(26, 28)],
-  ] : Array.from({ length: Math.ceil(indexedPorts.length / rowSize) }, (_, index) =>
-    indexedPorts.slice(index * rowSize, (index + 1) * rowSize));
+  }, [id, portNames, data.kind, data.model, updateNodeInternals]);
+  const layout = deviceFaceLayout(data);
+  const { rows, columns, width, sidePanel } = layout;
   return (
-    <div className={`device-node port-card device-${data.kind} ${grouped ? "port-card-grouped" : ""} ${catalyst ? "port-card-catalyst" : ""} ${selected ? "selected" : ""}`}>
+    <div className={`device-node port-card device-${data.kind} ${columns > 10 ? "port-card-grouped" : ""} ${selected ? "selected" : ""}`} style={{ width, minWidth: width }}>
       <div className="device-title">
         <div>
           <strong>{data.hostname}</strong>
@@ -39,23 +32,28 @@ export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
           {typeof data.siteLabel === "string" && <small className="device-site-label">{data.siteLabel}</small>}
         </div>
       </div>
-      <div className={`device-chassis ${data.kind}`}>
+      <div className={`device-chassis ${data.kind} ${sidePanel ? "dense-panel" : ""}`}>
         <ChassisFace kind={data.kind} brand={data.kind === "pc" ? "CLIENT" : (vendors[data.vendor]?.name.split(" ")[0] ?? data.vendor)}
-          enabled={data.ports.some(port => port.enabled)} portCount={data.ports.length} />
+          enabled={data.ports.some(port => port.enabled)} portCount={data.ports.length} compact={sidePanel} />
         <div className="ports port-card-rows">
         {rows.map((row, rowIndex) => (
-          <div className="port-card-row" key={rowIndex}>
-            {row.map(({ port: p, number }) => {
+          <div className={`port-card-row ${rows.length > 1 && rowIndex < rows.length / 2 ? "port-row-top" : ""}`} key={rowIndex} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+            {row.map(({ port: p, number, column, uplink, bankStart }) => {
               const medium = (data.portPresentation as Map<string, Medium> | undefined)?.get(p.name);
-              const sfpCage = data.model === "Catalyst C9200L-24T-4G" && /^GigabitEthernet1\/1\/[1-4]$/.test(p.name);
+              const sfpCage = uplink;
               const unknownLabel = language === "fr" ? "Support non renseigné" : "Medium unspecified";
               const mediumLabel = medium ? mediumNames[medium][language] : sfpCage ? `SFP · ${unknownLabel}` : unknownLabel;
               const description = `${p.name} · ${mediumLabel} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}`;
               return (
-                <div className={`port-slot medium-${medium ?? (sfpCage ? "sfp" : "unknown")}`} key={p.name} title={description}>
-                  <button type="button" className={`port-number nodrag nopan ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`} aria-label={description} onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}><span className="port-index">{number}</span><PortConnector medium={medium ?? (sfpCage ? "sfp" : "copper")}/></button>
-                  <Handle type="source" id={p.name} position={Position.Bottom} title={description}
-                    style={{ background: !p.enabled ? "#9a9fa8" : p.mode === "access" ? vlanColor(p.vlan) : p.mode === "trunk" ? "#8056b3" : "#229568" }} />
+                <div className={`port-slot medium-${medium ?? (sfpCage ? "sfp" : "unknown")} ${bankStart ? "bank-start" : ""}`} key={p.name} title={description} style={{ gridColumn: column }}>
+                  <button type="button" className="port-number nodrag nopan" aria-label={description} title={description}
+                    onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}>{number}</button>
+                  <Handle type="source" id={p.name} position={rows.length > 1 && rowIndex < rows.length / 2 ? Position.Top : Position.Bottom}
+                    title={description} aria-label={`${language === "fr" ? "Relier" : "Connect"} ${description}`}
+                    className={`port-socket ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`}
+                    style={{ borderColor: !p.enabled ? "#89949e" : p.mode === "access" ? vlanColor(p.vlan) : p.mode === "trunk" ? "#8056b3" : "#229568" }}>
+                    <PortConnector medium={medium ?? (sfpCage ? "sfp" : "copper")}/>
+                  </Handle>
                 </div>
               );
             })}
@@ -67,13 +65,22 @@ export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
   );
 }
 
-function ChassisFace({ kind, brand, enabled, portCount }: {
+function ChassisFace({ kind, brand, enabled, portCount, compact }: {
   kind: NetworkNode["data"]["kind"];
   brand: string;
   enabled: boolean;
   portCount: number;
+  compact: boolean;
 }) {
   const status = enabled ? "#5ac690" : "#77828e";
+  if (compact) return (
+    <div className="chassis-side-panel" aria-hidden="true">
+      <span className="side-brand">{brand}</span>
+      <span className="side-count">{portCount} P</span>
+      <span className="side-status" style={{ background: status }}/>
+      <span className="side-vents"/>
+    </div>
+  );
   if (kind === "ap") {
     return (
       <div className="chassis-face chassis-face-ap" aria-hidden="true">

@@ -1,3 +1,4 @@
+import { deviceFaceLayout } from "./portFaceLayout.ts";
 import { prunePhysical } from "./physical.ts";
 import type { NetworkNode, Topology } from "./projects.ts";
 
@@ -25,20 +26,26 @@ type Point = { x: number; y: number };
 export function snapCanvasPosition(position: Point, grid = 20): Point {
   if (!Number.isFinite(grid) || grid <= 0 || !Number.isFinite(position.x) || !Number.isFinite(position.y))
     throw new Error("Invalid canvas position or grid.");
-  return { x: Math.round(position.x / grid) * grid, y: Math.round(position.y / grid) * grid };
+  return { x: Math.round(position.x / grid) * grid || 0, y: Math.round(position.y / grid) * grid || 0 };
+}
+
+function canvasNodeSize(item: NetworkNode) {
+  const layout = deviceFaceLayout(item.data);
+  return { width: item.measured?.width ?? layout.width + 10, height: item.measured?.height ?? layout.height };
+}
+
+function overlapsCanvasNode(point: Point, size: { width: number; height: number }, item: NetworkNode) {
+  const other = canvasNodeSize(item);
+  return point.x + size.width + 16 > item.position.x && point.x < item.position.x + other.width + 16 &&
+    point.y + size.height + 16 > item.position.y && point.y < item.position.y + other.height + 16;
 }
 
 /** Pick nearby free canvas space when the catalog is clicked. Drag positions remain explicit. */
 export function placeNewCanvasNode(nodes: readonly NetworkNode[], node: NetworkNode, center: Point): Point {
-  const size = (item: NetworkNode) => ({
-    width: item.measured?.width ?? (item.data.model === "Catalyst C9200L-24T-4G" ? 276 : item.data.ports.length > 10 ? 240 : 190) + 10,
-    height: item.measured?.height ?? Math.max(168, 92 + Math.ceil(item.data.ports.length / 12) * 44),
-  });
-  const target = size(node);
+  const target = canvasNodeSize(node);
   const origin = snapCanvasPosition({ x: center.x - target.width / 2, y: center.y - target.height / 2 });
-  const bounds = nodes.map(item => ({ ...item.position, ...size(item) }));
-  const free = (point: Point) => bounds.every(item => point.x + target.width + 16 <= item.x ||
-    point.x >= item.x + item.width + 16 || point.y + target.height + 16 <= item.y || point.y >= item.y + item.height + 16);
+  const bounds = nodes.map(item => ({ ...item.position, ...canvasNodeSize(item) }));
+  const free = (point: Point) => bounds.every(item => point.x + target.width + 16 <= item.x || point.x >= item.x + item.width + 16 || point.y + target.height + 16 <= item.y || point.y >= item.y + item.height + 16);
   if (free(origin)) return origin;
   const stepX = Math.ceil((target.width + 36) / 20) * 20;
   const stepY = Math.ceil((target.height + 36) / 20) * 20;
@@ -50,6 +57,24 @@ export function placeNewCanvasNode(nodes: readonly NetworkNode[], node: NetworkN
     }
   }
   return { x: Math.ceil(Math.max(...bounds.map(item => item.x + item.width + 36)) / 20) * 20, y: origin.y };
+}
+
+/** Preserve the original position unless an enlarged front panel would collide. */
+export function positionAfterPortResize(nodes: readonly NetworkNode[], original: NetworkNode, resized: NetworkNode): Point {
+  const before = deviceFaceLayout(original.data);
+  const after = deviceFaceLayout(resized.data);
+  if (after.width <= before.width && after.height <= before.height) return original.position;
+  const target = { ...resized, measured: undefined };
+  const size = canvasNodeSize(target);
+  const others = nodes.filter(item => item.id !== original.id);
+  const free = (point: Point) => others.every(item => !overlapsCanvasNode(point, size, item));
+  if (free(original.position)) return original.position;
+  const verticalStep = Math.ceil((Math.max(before.height, after.height) + 36) / 20) * 20;
+  for (const direction of [1, -1]) {
+    const point = snapCanvasPosition({ x: original.position.x, y: original.position.y + direction * verticalStep });
+    if (free(point)) return point;
+  }
+  return placeNewCanvasNode(others, target, { x: original.position.x + size.width / 2, y: original.position.y + size.height / 2 });
 }
 
 export function duplicateCanvasSelection(

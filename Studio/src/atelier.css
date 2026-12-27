@@ -217,13 +217,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .chassis-identification .equipment-brand { font-size: 9px; font-weight: 650; max-width: 100px; letter-spacing: .01em; }
 .equipment-spec { color: inherit; font: 9px Consolas, monospace; white-space: nowrap; }
 .device-node .device-chassis .ports { background: transparent; border: 0; border-radius: 0; margin: 0; }
-.device-node .port-slot .port-number { width: 100%; min-width: 0; min-height: 19px; padding: 1px 0; border: 1px solid #718398; border-radius: 2px; background: #111923; color: #e9f1fb; font: 10px/13px Consolas, monospace; }
-.port-slot .port-number.disabled { color: #a5b4c5; border-style: dashed; }
-.port-slot .port-number:hover { border-color: #b9d7ff; background: #294d77; }
-.port-slot .port-number.wired { border-color: #79b5ff; box-shadow: inset 0 -2px #79b5ff; }
-.detail-overview .port-number { color: transparent !important; }
-.detail-overview .device-title small { opacity: .8; }
-.detail-full .port-number { border-width: 1.5px; }
 .site-frames { position: absolute; top: 0; left: 0; pointer-events: none; }
 .site-frame { position: absolute; border: 1.5px solid var(--frame-line); border-radius: var(--radius); pointer-events: none; }
 .site-frame span { position: absolute; left: 0; bottom: 100%; padding: 3px 8px; background: var(--paper); color: var(--subtle); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; line-height: 1.1; }

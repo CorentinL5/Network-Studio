@@ -1,3 +1,4 @@
+import { positionAfterPortResize } from "./canvasOperations.ts";
 import { resizeDevicePorts } from "./portLayouts.ts";
 import { emptyPhysical, type Medium } from "./physical.ts";
 import type { Topology } from "./projects.ts";
@@ -33,7 +34,9 @@ export function resizeTopologyDevice(topology: Topology, id: string, count: numb
       !["", "1"].includes(port.allowedVlans));
     if (configured) throw new Error(`${port.name} : désactivez et effacez ses paramètres avant de le retirer.`);
   }
-  return { ...topology, nodes: topology.nodes.map(item => item.id === id ? { ...item, data: resized } : item) };
+  const updated = { ...node, data: resized };
+  updated.position = positionAfterPortResize(topology.nodes, node, updated);
+  return { ...topology, nodes: topology.nodes.map(item => item.id === id ? updated : item) };
 }
 
 export function setDeclaredPortMedia(topology: Topology, id: string, name: string, media: Medium[]): Topology {
