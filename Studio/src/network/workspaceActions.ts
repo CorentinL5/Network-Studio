@@ -48,6 +48,7 @@ export const actions = [
   { id: "encrypted-backup", stage: "prepare", group: "documents", icon: "shield", fr: "Sauvegarde chiffrée", en: "Encrypted backup", keywords: "backup cryptographie restaurer AES archive sauvegarde" },
   { id: "new", stage: "design", group: "project", icon: "folder", fr: "Nouveau projet vide", en: "New blank project", keywords: "créer projet" },
   { id: "import", stage: "design", group: "project", icon: "upload", fr: "Importer un projet JSON", en: "Import project JSON", keywords: "ouvrir fichier sauvegarde restore" },
+  { id: "screenshot", stage: "design", group: "build", icon: "upload", fr: "Importer un schéma depuis une image", en: "Import diagram from an image", keywords: "capture screenshot image drawio draw.io packet tracer excalidraw OCR photo" },
   { id: "manage", stage: "design", group: "project", icon: "folder", fr: "Bibliothèque de projets", en: "Project library", keywords: "dossiers clients archives corbeille restauration versions historique folder archive trash restore history projects" },
   { id: "rename", stage: "design", group: "project", icon: "edit", fr: "Renommer le projet", en: "Rename project", keywords: "nom name title titre" },
   { id: "duplicate", stage: "design", group: "project", icon: "copy", fr: "Dupliquer le projet", en: "Duplicate project", keywords: "copie clone copy version" },
@@ -79,9 +80,9 @@ export function searchActions(query: string, availability: Availability = {}) {
   }).filter(item => item.score >= 0).sort((a, b) => b.score - a.score).map(item => item.action);
 }
 
-export const projectActionIds = ["quick", "wizard", "report", "export", "encrypted-backup", "new", "import", "netbox", "cloud", "rename", "duplicate", "delete", "manage"] as const;
+export const projectActionIds = ["quick", "wizard", "report", "export", "encrypted-backup", "new", "import", "screenshot", "netbox", "cloud", "rename", "duplicate", "delete", "manage"] as const;
 export type ProjectActionId = typeof projectActionIds[number];
 export function isProjectAction(id: ActionId): id is ProjectActionId {
   return (projectActionIds as readonly ActionId[]).includes(id);
 }
-export const projectMenuIds: readonly ProjectActionId[] = ["manage", "new", "rename", "duplicate", "import", "export", "encrypted-backup", "netbox", "cloud", "delete"];
+export const projectMenuIds: readonly ProjectActionId[] = ["manage", "new", "rename", "duplicate", "import", "screenshot", "export", "encrypted-backup", "netbox", "cloud", "delete"];

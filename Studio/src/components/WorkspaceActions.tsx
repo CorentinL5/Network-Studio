@@ -111,7 +111,7 @@ export function ProjectMenuActions({ availability, run }: {
   const { language } = useLanguage();
   const groups = [
     { label: language === "fr" ? "Gestion" : "Manage", ids: ["manage", "new", "rename", "duplicate"] },
-    { label: language === "fr" ? "Fichiers et échanges" : "Files and exchange", ids: ["import", "export", "encrypted-backup", "netbox", "cloud"] },
+    { label: language === "fr" ? "Fichiers et échanges" : "Files and exchange", ids: ["import", "screenshot", "export", "encrypted-backup", "netbox", "cloud"] },
     { label: "", ids: ["delete"] },
   ] as const;
   return <div className="project-action-list">{groups.map(group => <section key={group.label || "delete"} className="project-action-group">

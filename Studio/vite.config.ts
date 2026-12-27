@@ -4,6 +4,31 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+// OCR resources stay on the same origin and load only when requested.
+function ocrAssets(): Plugin {
+  const assets: Record<string, string> = {
+    "worker.min.js": "tesseract.js/dist/worker.min.js",
+    "tesseract-core-lstm.wasm.js": "tesseract.js-core/tesseract-core-lstm.wasm.js",
+    "eng.traineddata.gz": "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+    "fra.traineddata.gz": "@tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz",
+  };
+  let root = process.cwd();
+  return {
+    name: "network-studio-ocr-assets",
+    configResolved(config) { root = config.root; },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const name = request.url?.split("?")[0].replace(/^\/ocr\//, "") ?? "";
+        if (!Object.hasOwn(assets, name)) return next();
+        response.setHeader("Content-Type", name.endsWith(".js") ? "text/javascript" : "application/gzip");
+        response.end(readFileSync(resolve(root, "node_modules", assets[name])));
+      });
+    },
+    generateBundle() {
+      for (const [name, path] of Object.entries(assets)) this.emitFile({ type: "asset", fileName: `ocr/${name}`, source: readFileSync(resolve(root, "node_modules", path)) });
+    },
+  };
+}
 // Only files produced by this build and the explicit public app shell are cached.
 function offlineShell(): Plugin {
   let root = process.cwd();
@@ -13,7 +38,7 @@ function offlineShell(): Plugin {
     enforce: "post",
     configResolved(config) { root = config.root; },
     generateBundle(_, bundle) {
-      const files = Object.values(bundle).filter((file) => !file.fileName.endsWith(".map"));
+      const files = Object.values(bundle).filter((file) => !file.fileName.endsWith(".map") && !file.fileName.startsWith("ocr/"));
       const hash = createHash("sha256");
       for (const file of files) {
         hash.update(file.fileName);
@@ -58,5 +83,5 @@ self.addEventListener("fetch", event => {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), offlineShell()],
+  plugins: [react(), ocrAssets(), offlineShell()],
 });

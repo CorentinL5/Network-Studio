@@ -1,0 +1,30 @@
+.screenshot-import { display: grid; gap: 14px; min-width: 0; color: var(--ink); }
+.screenshot-import p, .screenshot-import h3 { margin: 0; }
+.screenshot-import p { line-height: 1.5; }
+.screenshot-import label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
+.screenshot-import input, .screenshot-import select { width: 100%; min-width: 0; box-sizing: border-box; }
+.shot-actions, .shot-heading, .shot-footer, .shot-progress { display: flex; align-items: center; gap: 10px; }
+.shot-heading, .shot-footer { justify-content: space-between; }
+.shot-footer { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 14px; }
+.shot-heading h3 { font-size: 16px; }
+.shot-preview { position: relative; overflow: hidden; width: 100%; margin-inline: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.shot-preview img, .shot-preview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shot-preview img { object-fit: fill; }
+.shot-preview svg { pointer-events: none; }
+.shot-preview line { stroke: #e87939; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.shot-preview circle { fill: #b74712; stroke: white; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.shot-preview text { fill: white; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+.shot-note { color: var(--subtle); font-size: 13px; }
+.shot-error { color: var(--danger, #b83c30); }
+.shot-devices, .shot-links { display: grid; gap: 8px; }
+.shot-device { display: grid; grid-template-columns: 24px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 32px; align-items: end; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.shot-index { align-self: end; padding-bottom: 9px; color: var(--subtle); font-size: 12px; }
+.shot-remove { padding: 6px; display: inline-grid; place-items: center; }
+.shot-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 4px 0; }
+.shot-add-link { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px; }
+@media (max-width: 600px) {
+  .shot-device { grid-template-columns: 22px minmax(0,1fr) 32px; }
+  .shot-device label { grid-column: 2; }
+  .shot-device .shot-remove { grid-column: 3; grid-row: 1; }
+  .shot-add-link { grid-template-columns: minmax(0,1fr); }
+}

@@ -120,6 +120,7 @@ const LabExchange = lazy(() => import("./components/LabExchange").then(module =>
 const NetBoxExchange = lazy(() => import("./components/NetBoxExchange").then(module => ({ default: module.NetBoxExchange })));
 const LearningLabs = lazy(() => import("./components/LearningLabs").then(module => ({ default: module.LearningLabs })));
 const ProductivityPanel = lazy(() => import("./components/ProductivityPanel").then(module => ({ default: module.ProductivityPanel })));
+const ScreenshotImport = lazy(() => import("./components/ScreenshotImport").then(module => ({ default: module.ScreenshotImport })));
 const DeviceEditorDialog = lazy(() => import("./components/DeviceEditorDialog").then(module => ({ default: module.DeviceEditorDialog })));
 
 class PanelLoadBoundary extends Component<{ children: ReactNode; language: string }, { failed: boolean }> {
@@ -333,6 +334,7 @@ function App() {
   const [wizard, setWizard] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
+  const [screenshotOpen, setScreenshotOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [netboxOpen, setNetboxOpen] = useState(false);
@@ -450,6 +452,7 @@ function App() {
       case "wizard": setWizard(true); break;
       case "quick": setQuickOpen(true); break;
       case "import": inputRef.current?.click(); break;
+      case "screenshot": setScreenshotOpen(true); break;
       case "export": download(`${safeName(active.name)}.json`, exportProject(active)); break;
       case "encrypted-backup": setBackupOpen(true); break;
       case "netbox": setNetboxOpen(true); break;
@@ -531,6 +534,7 @@ function App() {
       {libraryOpen && <ProjectLibrary store={store} close={() => setLibraryOpen(false)} change={changeLibrary} error={libraryError}
         open={id => { setStore(current => ({ ...current, activeProjectId: id })); setLibraryOpen(false); }}
         blank={blankProject} backup={project => download(`${safeName(project.name)}.json`, exportProject(project))} download={download}/>}
+      {screenshotOpen && <Modal title={language === "fr" ? "Importer un schéma depuis une image" : "Import diagram from an image"} close={() => setScreenshotOpen(false)} wide><DeferredPanel><ScreenshotImport create={project => { if (!changeLibrary(current => addProject(current, project))) throw new Error(language === "fr" ? "Impossible d’enregistrer le projet local." : "Could not save the local project."); setScreenshotOpen(false); }}/></DeferredPanel></Modal>}
       {backupOpen && <Modal title={language === "fr" ? "Sauvegarde chiffrée" : "Encrypted backup"} close={() => setBackupOpen(false)}><DeferredPanel><EncryptedBackup project={active} download={download} restore={project => { ensureVendors(project); if (!changeLibrary(current => addProject(current, { ...project, id: crypto.randomUUID() }))) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy."); setBackupOpen(false); }}/></DeferredPanel></Modal>}
       {projectDialog === "rename" && <Modal title={language === "fr" ? "Renommer le projet" : "Rename project"} close={() => setProjectDialog(null)}>
         <form className="project-management-form" onSubmit={event => {
