@@ -3,20 +3,17 @@ import { version } from "../package.json";
 import {
   addEdge,
   Background,
+  BackgroundVariant,
   ConnectionMode,
   Controls,
-  Handle,
   MiniMap,
-  Position,
   ReactFlow,
   ViewportPortal,
   getNodesBounds,
-  useUpdateNodeInternals,
   type Connection,
   type Edge,
   type EdgeChangeset,
   type NodeChangeset,
-  type NodeProps,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import {
@@ -44,7 +41,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import "./App.css";
 import "./components/DeviceNode.css";
-import { canConnectPorts, duplicateCanvasSelection, removeCanvasSelection, alignCanvasSelection, distributeCanvasSelection, snapCanvasPosition } from "./network/canvasOperations";
+import { canConnectPorts, duplicateCanvasSelection, removeCanvasSelection, alignCanvasSelection, distributeCanvasSelection, snapCanvasPosition, placeNewCanvasNode } from "./network/canvasOperations";
 import {
   allocateSubnets,
   type Configuration,
@@ -61,7 +58,7 @@ import {
 } from "./network/simulation";
 import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
 import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
-import { PortConnector } from "./components/PortConnector";
+import { DeviceNode } from "./components/DeviceNode";
 import { escapeCsvCell } from "./network/ipam";
 import { loadLabEvidence } from "./network/labEvidence";
 import { DeploymentPreparation } from "./components/DeploymentPreparation";
@@ -213,57 +210,6 @@ function initialStore(): { store: ProjectStore; unreadable: string | null; raw: 
   }
 }
 
-function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
-  const { t, language } = useLanguage();
-  const updateNodeInternals = useUpdateNodeInternals();
-  const portNames = JSON.stringify(data.ports.map((port) => port.name));
-  useEffect(() => {
-    updateNodeInternals(id);
-  }, [id, portNames, updateNodeInternals]);
-  const Icon = kinds[data.kind].icon;
-  const grouped = data.ports.length > 10;
-  const rowSize = grouped ? 12 : Math.max(1, data.ports.length);
-  const rows = Array.from({ length: Math.ceil(data.ports.length / rowSize) }, (_, index) =>
-    data.ports.slice(index * rowSize, (index + 1) * rowSize),
-  );
-  return (
-    <div className={`device-node port-card device-${data.kind} ${grouped ? "port-card-grouped" : ""} ${selected ? "selected" : ""}`}>
-      <div className="device-title">
-        <span className={`device-symbol ${data.kind}`}><Icon size={20} strokeWidth={1.8} /></span>
-        <div>
-          <strong>{data.hostname}</strong>
-          <small>{t(kinds[data.kind].name)} · {data.model ?? vendors[data.vendor]?.name ?? data.vendor}</small>
-          {typeof data.siteLabel === "string" && <small className="device-site-label">{data.siteLabel}</small>}
-        </div>
-      </div>
-      <div className={`device-chassis ${data.kind}`}>
-        <div className="chassis-identification" aria-hidden="true">
-          <span className="equipment-brand">{data.kind === "pc" ? "CLIENT" : (vendors[data.vendor]?.name.split(" ")[0] ?? data.vendor)}</span>
-          <span className="equipment-spec">{data.ports.length} {data.ports.length === 1 ? "port" : t("Ports").toLowerCase()}</span>
-        </div>
-        <div className="ports port-card-rows">
-        {rows.map((row, rowIndex) => (
-          <div className="port-card-row" key={rowIndex}>
-            {row.map((p, index) => {
-              const number = rowIndex * rowSize + index + 1;
-              const medium = (data.portPresentation as Map<string, Medium> | undefined)?.get(p.name);
-              const mediumLabel = medium ? mediumNames[medium][language] : language === "fr" ? "Support non renseigné" : "Medium unspecified";
-              const description = `${p.name} · ${mediumLabel} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}`;
-              return (
-                <div className={`port-slot medium-${medium ?? "unknown"}`} key={p.name} title={description}>
-                  <button type="button" className={`port-number nodrag nopan ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`} aria-label={description} onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}><span className="port-index">{number}</span><PortConnector medium={medium ?? "copper"}/></button>
-                  <Handle type="source" id={p.name} position={Position.Bottom} title={description}
-                    style={{ background: !p.enabled ? "#9a9fa8" : p.mode === "access" ? vlanColor(p.vlan) : p.mode === "trunk" ? "#8056b3" : "#229568" }} />
-                </div>
-              );
-            })}
-          </div>
-        ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 const nodeTypes = { device: DeviceNode };
 const fitOptions = { padding: "8%" as const, maxZoom: 1.25 };
 function download(filename: string, contents: string | Uint8Array) {
@@ -645,6 +591,8 @@ function Workspace({
 }) {
   const { t, language } = useLanguage();
   const [workspacePanel, setWorkspacePanel] = useState<"catalog" | "connect" | null>(null);
+  const [catalogExpanded, setCatalogExpanded] = useState(() => !mobile && matchMedia("(min-width: 1061px)").matches);
+  const [dockView, setDockView] = useState<"catalog" | "outline">("catalog");
   const [stageOpen, setStageOpen] = useState<Stage | null>(null);
   const [topology, setTopology] = useState(project.topology),
     ref = useRef(project.topology),
@@ -716,7 +664,8 @@ function Workspace({
     [baseline, setBaseline] = useState<SimulationResult | null>(null),
     [simulation, setSimulation] = useState<SimulationResult | null>(null);
   const instance = useRef<ReactFlowInstance<NetworkNode, Edge> | null>(null);
-  const dockedCatalog = !mobile && workspacePanel === "catalog";
+  const flowViewport = useRef<HTMLDivElement>(null);
+  const dockedCatalog = !mobile && catalogExpanded;
   const stageMenuAnchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const fit = window.setTimeout(() => void instance.current?.fitView(fitOptions), 100);
@@ -834,20 +783,14 @@ function Workspace({
       )
     )
       index++;
-    const pos = position ??
-      instance.current?.screenToFlowPosition({
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2,
-      }) ?? { x: 80, y: 100 };
-    const node = makeNode(
-      crypto.randomUUID(),
-      kind,
-      `${kinds[kind].prefix}${index}`,
-      snapCanvasPosition({ x: pos.x + (position ? 0 : index * 15), y: pos.y + (position ? 0 : index * 15) }).x,
-      snapCanvasPosition({ x: pos.x + (position ? 0 : index * 15), y: pos.y + (position ? 0 : index * 15) }).y,
-      vendor,
-      profile,
-    );
+    const bounds = flowViewport.current?.getBoundingClientRect();
+    const center = instance.current?.screenToFlowPosition({
+      x: bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2,
+      y: bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2,
+    }) ?? { x: 80, y: 100 };
+    const node = makeNode(crypto.randomUUID(), kind, `${kinds[kind].prefix}${index}`, 0, 0, vendor, profile);
+    const existing = (instance.current?.getNodes() ?? current.nodes).filter(item => visible(item.id));
+    node.position = position ? snapCanvasPosition(position) : placeNewCanvasNode(existing, node, center);
     node.data.siteId = visibleSite !== "all" ? visibleSite : sites[0].id;
     save({ ...current, nodes: [...current.nodes, node] });
     setSelectedId(node.id);
@@ -1125,10 +1068,28 @@ function Workspace({
   }, [history.present, nodes, graphIndex, visibleSite]);
   const catalog = (
     <aside className={mobile ? "mobile-catalog" : "catalog desktop-catalog"}>
-      <div className="panel-heading catalog-heading">
-        <h2>{t("Équipements")}</h2>
-        {!mobile && <button className="icon-button" aria-label={t("Fermer le catalogue")} onClick={() => setWorkspacePanel(null)}><X size={19}/></button>}
-      </div>
+      {!mobile && <div className="dock-header">
+        <div className="dock-tabs" role="group" aria-label={language === "fr" ? "Panneau de navigation" : "Navigation panel"}>
+          <button type="button" aria-pressed={dockView === "catalog"} onClick={() => setDockView("catalog")}>{language === "fr" ? "Catalogue" : "Catalog"}</button>
+          <button type="button" aria-pressed={dockView === "outline"} onClick={() => setDockView("outline")}>{language === "fr" ? "Topologie" : "Topology"}</button>
+        </div>
+        <button className="icon-button" aria-label={t("Fermer le catalogue")} title={t("Fermer le catalogue")} onClick={() => setCatalogExpanded(false)}><X size={15}/></button>
+      </div>}
+      {!mobile && dockView === "outline" ? <div className="topology-outline">{sites.map(site => {
+        const members = nodes.filter(node => graphIndex.siteById.get(node.id)?.id === site.id);
+        return <section key={site.id}><h3><span>{site.name}</span><small>{members.length}</small></h3>
+          {members.map(node => {
+            const Icon = kinds[node.data.kind].icon;
+            return <button key={node.id} className="outline-device" aria-pressed={selectedIds.includes(node.id)} onClick={() => {
+              if (!visible(node.id)) setSiteFilter(site.id);
+              setSelectedId(node.id); setSelection([node.id]); setInitialPort(undefined);
+              window.setTimeout(() => void instance.current?.fitView({ ...fitOptions, nodes: [{ id: node.id }] }), 80);
+            }} onDoubleClick={() => selectDevice(node.id)}>
+              <Icon size={16}/><span><strong>{node.data.hostname}</strong><small>{node.data.model ?? t(kinds[node.data.kind].name)}</small></span>
+            </button>;
+          })}
+        </section>;
+      })}</div> : <>
       <div className="catalog-filter">
         <label>
           {t("Constructeur")}
@@ -1216,6 +1177,7 @@ function Workspace({
           {t("Ajoutez ou glissez un équipement, puis reliez deux ports libres.")}
         </p>
       </div>
+      </>}
     </aside>
   );
   const siteSelector = (
@@ -1287,6 +1249,9 @@ function Workspace({
     setWorkspacePanel(null);
     if (isProjectAction(id)) {
       onProjectAction(id);
+    } else if (id === "catalog" && !mobile) {
+      setCatalogExpanded(true);
+      setDockView("catalog");
     } else if (id === "catalog" || id === "connect") {
       setWorkspacePanel(id);
     } else if (id === "prepare") {
@@ -1327,6 +1292,7 @@ function Workspace({
         <main className="canvas">
           <div className="canvas-header">
             <div className="project-heading">
+              <Network size={16} aria-hidden="true"/>
               <input aria-label={t("Nom du projet")} title={project.name} value={project.name}
                 onChange={event => onRename(event.target.value.trim() ? event.target.value : project.name)} />
             </div>
@@ -1339,13 +1305,18 @@ function Workspace({
             <div className="canvas-header-actions">{siteSelector}</div>
           </div>
           <div className="drawing-toolbar" role="toolbar" aria-label={language === "fr" ? "Outils du plan" : "Canvas tools"}>
-            <button className="drawing-add" aria-expanded={workspacePanel === "catalog"} onClick={() => workspacePanel === "catalog" ? setWorkspacePanel(null) : openTool("catalog")}><Plus size={18}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
+            <button className="drawing-add" aria-expanded={mobile ? workspacePanel === "catalog" : dockedCatalog && dockView === "catalog"} onClick={() => {
+              if (mobile && workspacePanel === "catalog") setWorkspacePanel(null);
+              else if (!mobile && dockedCatalog && dockView === "catalog") setCatalogExpanded(false);
+              else openTool("catalog");
+            }}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
             <button onClick={() => openTool("connect")} disabled={visibleDeviceCount < 2}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
             <span className="toolbar-divider" aria-hidden="true"/>
             <button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={17}/></button>
             <div className="workspace-history">{historyButtons}</div>
           </div>
           <div
+            ref={flowViewport}
             className={`flow detail-${zoom < 0.55 ? "overview" : zoom > 1.15 ? "full" : "normal"} ${selectedIds.length ? "has-selection" : ""}`}
             tabIndex={0}
             onKeyDown={event => {
@@ -1391,10 +1362,11 @@ function Workspace({
               minZoom={0.1}
               maxZoom={2}
             >
-              <Background color="var(--grid-dot)" gap={24} size={1.1} />
+              <Background id="minor-grid" variant={BackgroundVariant.Lines} className="minor-grid" color="var(--grid-minor)" gap={20} lineWidth={0.65} />
+              <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={100} lineWidth={1} />
               {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(48, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
               <Controls fitViewOptions={fitOptions} />
-              {!mobile && <MiniMap pannable zoomable nodeColor="#6385ad" style={{ width: 156, height: 106 }} />}
+              {!mobile && (visibleDeviceCount > 8 || zoom < 0.55) && <MiniMap pannable zoomable nodeColor="#88989b" style={{ width: 156, height: 106 }} />}
             </ReactFlow>
             {selectedIds.length > 0 && <div className="selection-tools" role="toolbar" aria-label={language === "fr" ? "Sélection" : "Selection"}>
               <span className="selection-label"><MousePointer2 size={15}/>{selectedIds.length === 1 ? nodes.find(node => node.id === selectedIds[0])?.data.hostname : `${selectedIds.length} ${language === "fr" ? "équipements" : "devices"}`}</span>
@@ -1425,7 +1397,7 @@ function Workspace({
             <div className="project-metrics" aria-label={language === "fr" ? "Inventaire du plan" : "Topology inventory"}>
               <span><b>{nodes.length}</b> {t("équipements")}</span><span><b>{edges.length}</b> {t("liaisons")}</span><span><b>{topology.plan?.length ?? 0}</b> {t("sous-réseaux")}</span><span><b>{sites.length}</b> {t("site(s)")}</span>
             </div>
-            <span className={`saved ${saved ? "" : "save-error"}`} role="status" title={saved ? t("Sauvegarde locale") : t("Stockage indisponible — exportez votre projet")}><i aria-hidden="true"/><span>{saved ? (mobile ? "Local" : t("Sauvegarde locale")) : t("Stockage indisponible — exportez votre projet")}</span></span>
+            <div className="status-end"><span className="zoom-readout" aria-label={language === "fr" ? "Zoom du plan" : "Canvas zoom"}>{Math.round(zoom * 100)}%</span><span className={`saved ${saved ? "" : "save-error"}`} role="status" title={saved ? t("Sauvegarde locale") : t("Stockage indisponible — exportez votre projet")}><i aria-hidden="true"/><span>{saved ? (mobile ? "Local" : t("Sauvegarde locale")) : t("Stockage indisponible — exportez votre projet")}</span></span></div>
           </div>
           {mobile && workspaceActions}
         </main>

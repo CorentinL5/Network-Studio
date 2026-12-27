@@ -1,4 +1,4 @@
-/* Each handle is anchored to its own port, including ports in later rows. */
+/* Network equipment faceplates and their connection handles. */
 .device-node.port-card {
   width: 190px;
   min-width: 190px;
@@ -7,21 +7,73 @@
   width: 240px;
   min-width: 240px;
 }
-.port-card .device-title small {
+.device-node.port-card .device-title small {
   overflow-wrap: anywhere;
 }
-.port-card-count {
-  margin-top: 8px;
-  color: #53677e;
-  font-size: 11px;
-  font-weight: 600;
+.device-node.port-card .device-chassis {
+  overflow: visible;
+  background: #303943;
+  border: 1px solid #53606c;
+  border-radius: 2px;
+  color: #d3dae0;
+  box-shadow: inset 0 1px #ffffff18, 0 2px 3px #10182024;
 }
-.device-node.port-card .port-card-rows {
+.device-node.port-card .device-chassis.router {
+  background: #34444f;
+  border-color: #536978;
+}
+.device-node.port-card .device-chassis.firewall {
+  background: #44474b;
+  border-color: #696d72;
+}
+.device-node.port-card .device-chassis.ap {
+  background: #d7dde0;
+  border-color: #99a5ad;
+  color: #34414a;
+}
+.device-node.port-card .device-chassis.pc {
+  background: #343e49;
+  border-color: #586574;
+}
+.device-node.port-card .chassis-face {
+  position: relative;
+  height: 39px;
+  margin: 2px 3px 0;
+  border-bottom: 1px solid #111a2280;
+}
+.device-node.port-card .face-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.chassis-face .face-brand, .chassis-face .face-port-count {
+  position: absolute;
+  top: 3px;
+  color: #d1d9e0;
+  font: 600 8px/1.1 Consolas, monospace;
+  letter-spacing: .025em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.chassis-face .face-brand { left: 12px; }
+.chassis-face .face-port-count { right: 12px; color: #a7b3bd; font-weight: 400; }
+.chassis-face-ap.chassis-face, .chassis-face-pc.chassis-face { height: 58px; }
+.chassis-face-ap .face-brand, .chassis-face-pc .face-brand {
+  top: auto;
+  bottom: 3px;
+  left: 5px;
+}
+.chassis-face-ap .face-brand { color: #54616a; }
+.device-node.port-card .device-chassis .port-card-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-content: stretch;
   gap: 5px;
   padding: 5px 5px 9px;
+  background: transparent;
+  border: 0;
+  margin: 0;
 }
 .port-card-row {
   display: flex;
@@ -33,18 +85,10 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 2px;
 }
-.device-node .port-card .port-slot,
 .device-node.port-card .port-slot {
   position: relative;
   min-width: 0;
   padding-bottom: 7px;
-}
-.device-node.port-card .port-slot span {
-  display: block;
-  padding: 2px 0;
-  font-size: 10px;
-  line-height: 13px;
-  min-width: 0;
 }
 .device-node.port-card .react-flow__handle {
   left: 50%;
@@ -59,21 +103,21 @@
 .device-node.port-card .react-flow__handle:hover {
   box-shadow: 0 0 0 3px #8ac2ff;
 }
-
-/* Port faceplates retain their clickable handle and status indicator. */
 .device-node.port-card .port-slot .port-number {
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 1px;
+  width: 100%;
+  min-width: 0;
   min-height: 34px;
   max-width: 34px;
   margin-inline: auto;
   padding: 2px 1px;
   color: #e9f1fb;
-  background: #101923;
-  border: 1px solid #536478;
-  border-radius: 2px;
+  background: #111820;
+  border: 1px solid #64717d;
+  border-radius: 1px;
 }
 .device-node.port-card .port-number .port-index {
   display: block;
@@ -83,7 +127,12 @@
   min-width: 0;
   font: 9px/10px Consolas, monospace;
 }
-.port-connector { display: block; width: min(100%, 24px); height: 17px; color: #c6b5ff; }
+.port-connector {
+  display: block;
+  width: min(100%, 24px);
+  height: 17px;
+  color: #c6b5ff;
+}
 .device-node.port-card .medium-fiber .port-number { border-color: #aa7a36; }
 .device-node.port-card .medium-dac .port-number { border-color: #5798a6; }
 .device-node.port-card .medium-wireless .port-number { border-color: #8d78ba; background: #201b36; }
@@ -91,5 +140,43 @@
 .device-node.port-card .port-number.disabled { border-style: dashed; }
 .device-node.port-card .port-number.disabled .port-connector { opacity: .53; }
 .device-node.port-card .port-number.wired { box-shadow: inset 0 -2px #79b5ff; }
-.device-node.port-card .port-number:hover, .device-node.port-card .port-number:focus-visible { border-color: #b9d7ff; background: #294d77; }
+.device-node.port-card .port-number:hover,
+.device-node.port-card .port-number:focus-visible {
+  border-color: #b9d7ff;
+  background: #294d77;
+}
+.device-node.port-card-grouped .port-slot .port-number { min-height: 28px; padding: 1px 0; gap: 0; }
+.device-node.port-card-grouped .port-number .port-index { font-size: 8px; line-height: 9px; }
+.device-node.port-card-grouped .port-connector { height: 14px; }
 .detail-overview .port-index { visibility: hidden; }
+
+/* The ceiling AP and client are shown as standalone objects, with a separate port strip. */
+.device-node.port-card .device-chassis:is(.ap,.pc) { background: transparent; border-color: transparent; box-shadow: none; }
+.device-node.port-card .device-chassis:is(.ap,.pc) .chassis-face { height: 66px; margin: 0; border: 0; }
+.device-node.port-card .device-chassis:is(.ap,.pc) .port-card-rows { max-width: 90px; margin: 0 auto; padding: 3px 4px 8px; background: #303943; border: 1px solid #53606c; border-radius: 2px; }
+.device-node.port-card .device-chassis.ap .port-card-rows { background: #d7dde0; border-color: #99a5ad; }
+.device-node.port-card .chassis-face-ap .face-brand, .device-node.port-card .chassis-face-pc .face-brand { display: none; }
+.device-node.port-card .device-chassis:is(.ap,.pc) .port-card-row { justify-content: center; }
+
+/* Front panels are kept compact and use the actual number of editable interfaces. */
+.device-node.port-card .device-chassis:is(.switch,.router,.server) { position: relative; margin-inline: 5px; }
+.device-node.port-card .device-chassis:is(.switch,.router,.server)::before,
+.device-node.port-card .device-chassis:is(.switch,.router,.server)::after { content: ""; position: absolute; width: 7px; top: -1px; bottom: -1px; border: 1px solid #53606c; background: radial-gradient(circle at 50% 7px, #19232d 1.5px, #87949e 2px, transparent 2.6px), radial-gradient(circle at 50% calc(100% - 7px), #19232d 1.5px, #87949e 2px, transparent 2.6px), #64737d; pointer-events: none; }
+.device-node.port-card .device-chassis:is(.switch,.router,.server)::before { left: -7px; }
+.device-node.port-card .device-chassis:is(.switch,.router,.server)::after { right: -7px; }
+.device-node.port-card .device-chassis.switch { background: #39434a; border-color: #6a7881; }
+.device-node.port-card .device-chassis.router { background: #273943; border-color: #516e7b; }
+.device-node.port-card .device-chassis.firewall { background: #c5cbcd; border-color: #929da3; color: #303b40; box-shadow: inset 0 1px #fff8, 0 2px 3px #10182024; }
+.device-node.port-card .device-chassis:is(.switch,.router,.firewall) .chassis-face { height: 25px; margin: 1px 3px 0; }
+.device-node.port-card .device-chassis.firewall .chassis-face { border-bottom-color: #87949b; }
+.device-node.port-card .device-chassis.firewall .face-brand { color: #374047; }
+.device-node.port-card .device-chassis.firewall .face-port-count { color: #56636c; }
+.device-node.port-card .port-number.disabled { border-style: solid; border-color: #63717a; }
+.device-node.port-card .port-slot .port-number { min-height: 29px; gap: 0; background: #16212a; }
+.device-node.port-card .port-slot.medium-wireless .port-number { background: #28233a; }
+.device-node.port-card .port-slot .port-number.wired { box-shadow: inset 0 -2px #79b5ff; }
+.device-node.port-card .medium-sfp .port-number { border-color: #8796a2; }
+.device-node.port-card .device-chassis:is(.pc,.ap) .port-card-rows { max-width: 64px; }
+.device-node.port-card-catalyst { width: 276px; min-width: 276px; }
+.port-card-catalyst .port-card-row { grid-template-columns: repeat(12,minmax(0,1fr)) repeat(2,minmax(0,1.18fr)); }
+.port-card-catalyst .port-slot:nth-child(13) { margin-left: 4px; }

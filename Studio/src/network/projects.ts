@@ -1137,8 +1137,9 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
       (node.data.kind === "router" || node.data.kind === "firewall") ? 0 : node.data.kind === "switch" ? 1 : 2;
     return rank(a) - rank(b);
   });
+  const isolated = roots.filter(root => !adjacency.get(root.id)?.length);
   for (const root of roots) {
-    if (positions.has(root.id)) continue;
+    if (positions.has(root.id) || !adjacency.get(root.id)?.length) continue;
     const queue = [root.id];
     const visited = new Set(queue);
     const children = new Map<string, string[]>();
@@ -1164,6 +1165,12 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
     }
     placeBranch(root.id, 0);
     rowOffset = nextRow + 1;
+  }
+  // Pack devices without links into a separate compact group below connected devices.
+  const startY = positions.size ? Math.ceil(Math.max(...Array.from(positions.values(), point => point.y)) / rowHeight + 1) * rowHeight : 0;
+  const isolatedColumns = direction === "vertical" ? 2 : 3;
+  for (const [index, node] of isolated.entries()) {
+    positions.set(node.id, { x: (index % isolatedColumns) * columnWidth, y: startY + Math.floor(index / isolatedColumns) * rowHeight });
   }
   return {
     ...topology,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canConnectPorts, alignCanvasSelection, distributeCanvasSelection, duplicateCanvasSelection, removeCanvasSelection, snapCanvasPosition } from "../src/network/canvasOperations.ts";
+import { canConnectPorts, alignCanvasSelection, distributeCanvasSelection, duplicateCanvasSelection, removeCanvasSelection, snapCanvasPosition, placeNewCanvasNode } from "../src/network/canvasOperations.ts";
 import { emptyPhysical } from "../src/network/physical.ts";
 import type { Topology } from "../src/network/projects.ts";
 import { vendors } from "../src/vendors/index.ts";
@@ -90,4 +90,17 @@ test("connections require two existing free ports on distinct devices", () => {
   assert.equal(canConnectPorts(topology, { ...connection, sourceHandle: "missing" }), false);
   assert.equal(canConnectPorts(topology, { ...connection, sourceHandle: topology.edges[0].sourceHandle }), false);
   assert.equal(canConnectPorts(topology, { ...connection, target: "n0" }), false);
+});
+
+
+test("catalog placement avoids existing measured equipment and preserves the grid", () => {
+  const original = fixture();
+  const existing = { ...original.nodes[0], position: { x: 0, y: 0 }, measured: { width: 250, height: 220 } };
+  const newNode = original.nodes[1];
+  const placed = placeNewCanvasNode([existing], newNode, { x: 125, y: 110 });
+  assert.equal(placed.x % 20, 0);
+  assert.equal(placed.y % 20, 0);
+  assert.ok(placed.x >= 266 || placed.x <= -216 || placed.y >= 236 || placed.y <= -184);
+  const free = placeNewCanvasNode([], newNode, { x: 100, y: 84 });
+  assert.deepEqual(free, { x: 0, y: 0 });
 });

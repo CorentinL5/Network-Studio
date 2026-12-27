@@ -1,6 +1,6 @@
 import type { Medium } from "../network/physical";
 
-export function PortConnector({ medium }: { medium: Medium }) {
+export function PortConnector({ medium }: { medium: Medium | "sfp" }) {
   return (
     <svg className="port-connector" viewBox="0 0 24 20" aria-hidden="true">
       {medium === "wireless" ? (
@@ -8,7 +8,7 @@ export function PortConnector({ medium }: { medium: Medium }) {
           <path d="M3 7a14 14 0 0 1 18 0M6 10a9 9 0 0 1 12 0M9 13a4.5 4.5 0 0 1 6 0"/>
           <circle cx="12" cy="16" r="1" fill="currentColor"/>
         </g>
-      ) : medium === "fiber" || medium === "dac" ? (
+      ) : medium === "fiber" || medium === "dac" || medium === "sfp" ? (
         <g>
           <rect x="1.5" y="3" width="21" height="14" rx="1" fill="#8796a2" stroke="#afbfce"/>
           <rect x="4" y="6" width="16" height="8" rx="1" fill="#131c26"/>
@@ -17,7 +17,7 @@ export function PortConnector({ medium }: { medium: Medium }) {
               <circle cx="8" cy="10" r="2.3"/>
               <circle cx="16" cy="10" r="2.3"/>
             </g>
-          ) : <path d="M7 10h10" stroke="#b4c9e3" strokeWidth="3"/>}
+          ) : medium === "dac" ? <path d="M7 10h10" stroke="#b4c9e3" strokeWidth="3"/> : <path d="M6 8h12v4H6z" fill="#26323d" stroke="#798996"/>}
         </g>
       ) : (
         <g>

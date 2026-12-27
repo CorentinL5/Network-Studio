@@ -240,3 +240,17 @@ test("local saves reject invalid stores before replacing a recoverable save", ()
   assert.throws(() => serializeProjectStore({ ...store, activeProjectId: "missing" }));
   assert.throws(() => serializeProjectStore({ ...store, projects: [...store.projects, store.projects[0]] }));
 });
+
+
+test("disconnected equipment is packed into rows while preserving existing links", () => {
+  const original = topology();
+  const extra = Array.from({ length: 4 }, (_, i) => ({ ...original.nodes[0], id: `isolated-${i}` }));
+  const project = { ...original, nodes: [...original.nodes, ...extra] };
+  for (const direction of ["horizontal", "vertical"] as const) {
+    const result = layoutTopology(project, direction);
+    assert.deepEqual(result.edges, original.edges);
+    const positions = result.nodes.filter(node => node.id.startsWith("isolated-")).map(node => node.position);
+    assert.equal(new Set(positions.map(point => point.y)).size, 2);
+    assert.equal(new Set(positions.map(point => `${point.x},${point.y}`)).size, 4);
+  }
+});

@@ -1,5 +1,5 @@
 import { prunePhysical } from "./physical.ts";
-import type { Topology } from "./projects.ts";
+import type { NetworkNode, Topology } from "./projects.ts";
 
 type ConnectionTopology = Pick<Topology, "nodes" | "edges">;
 
@@ -26,6 +26,30 @@ export function snapCanvasPosition(position: Point, grid = 20): Point {
   if (!Number.isFinite(grid) || grid <= 0 || !Number.isFinite(position.x) || !Number.isFinite(position.y))
     throw new Error("Invalid canvas position or grid.");
   return { x: Math.round(position.x / grid) * grid, y: Math.round(position.y / grid) * grid };
+}
+
+/** Pick nearby free canvas space when the catalog is clicked. Drag positions remain explicit. */
+export function placeNewCanvasNode(nodes: readonly NetworkNode[], node: NetworkNode, center: Point): Point {
+  const size = (item: NetworkNode) => ({
+    width: item.measured?.width ?? (item.data.model === "Catalyst C9200L-24T-4G" ? 276 : item.data.ports.length > 10 ? 240 : 190) + 10,
+    height: item.measured?.height ?? Math.max(168, 92 + Math.ceil(item.data.ports.length / 12) * 44),
+  });
+  const target = size(node);
+  const origin = snapCanvasPosition({ x: center.x - target.width / 2, y: center.y - target.height / 2 });
+  const bounds = nodes.map(item => ({ ...item.position, ...size(item) }));
+  const free = (point: Point) => bounds.every(item => point.x + target.width + 16 <= item.x ||
+    point.x >= item.x + item.width + 16 || point.y + target.height + 16 <= item.y || point.y >= item.y + item.height + 16);
+  if (free(origin)) return origin;
+  const stepX = Math.ceil((target.width + 36) / 20) * 20;
+  const stepY = Math.ceil((target.height + 36) / 20) * 20;
+  const offsets = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (let distance = 1; distance <= 3; distance++) {
+    for (const [x, y] of offsets) {
+      const point = { x: origin.x + x * stepX * distance, y: origin.y + y * stepY * distance };
+      if (free(point)) return point;
+    }
+  }
+  return { x: Math.ceil(Math.max(...bounds.map(item => item.x + item.width + 36)) / 20) * 20, y: origin.y };
 }
 
 export function duplicateCanvasSelection(

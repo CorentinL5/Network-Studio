@@ -299,3 +299,9 @@ In **Design → Import diagram from an image**, select a PNG, JPEG or WebP scree
 Dans **Relier**, sélectionnez le support Ethernet RJ45, fibre optique, DAC ou Wi-Fi/radio. Pour les liaisons existantes, utilisez **Concevoir → Infrastructure → Baies et câblage → Supports des liaisons**. Les ports affichent le support déclaré, et le trait représente le type de liaison. La radio est une représentation déclarative du lien réseau ; la configuration SSID et la validation radio restent spécifiques au matériel.
 
 In **Connect**, select Ethernet RJ45, fiber optic, DAC or Wi-Fi/radio. Existing links can be changed in **Design → Infrastructure → Racks and cabling → Link media**. Radio is represented as declared network connectivity; SSID configuration and radio validation depend on the actual equipment.
+
+### Éditeur technique / Technical editor (0.8.7)
+
+Le panneau **Catalogue / Topologie** donne accès aux équipements et à leur sélection dans le plan. La grille et les outils de dessin utilisent une présentation compacte en thèmes clair et sombre. Un clic sur un équipement du catalogue recherche une position libre. La commande d’organisation regroupe les équipements isolés. Les façades matérielles sont des représentations schématiques adaptées à la famille d’équipement et aux ports du profil sélectionné. Les réglages restent accessibles directement depuis les ports et les fenêtres de configuration.
+
+The **Catalog / Topology** dock provides access to devices and their selection on the drawing. The grid and drawing tools use a compact light or dark layout. Clicking a catalog device finds available space. The Organize action packs disconnected devices. Equipment faces are schematic representations of device families and the ports of the selected profile. Port and configuration dialogs remain accessible.
