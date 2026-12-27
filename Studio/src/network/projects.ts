@@ -1136,7 +1136,10 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
     const height = Math.max(...layout.nodes.map(node => node.position.y + deviceFaceLayout(node.data).height));
     return { nodes: layout.nodes, width, height };
   });
-  const origins = packLayoutBlocks(blocks, direction === "vertical" ? 1 : 3, 200, 1.75);
+  const siteOf = new Map(topology.nodes.map(node => [node.id, node.data.siteId ?? sites[0].id]));
+  const intersiteCount = [...topology.edges, ...(topology.siteLinks ?? [])].filter(link => siteOf.get(link.source) !== siteOf.get(link.target)).length;
+  const siteGap = 200 + Math.min(160, intersiteCount * 8);
+  const origins = packLayoutBlocks(blocks, direction === "vertical" ? 1 : 3, siteGap, 1.75);
   const positions = new Map(blocks.flatMap((block, index) => block.nodes.map(node => [node.id, {
     x: node.position.x + origins[index].x, y: node.position.y + origins[index].y,
   }] as const)));
@@ -1173,8 +1176,10 @@ function layoutSingleTopology(topology: Topology, direction: "horizontal" | "ver
   }
   const positions = new Map<string, { x: number; y: number }>();
   const faces = new Map(topology.nodes.map(node => [node.id, deviceFaceLayout(node.data)]));
-  const columnWidth = Math.max(270, ...Array.from(faces.values(), face => face.width + 80));
-  const rowHeight = Math.max(210, ...Array.from(faces.values(), face => face.height + 42));
+  const maxPeers = Math.max(1, ...Array.from(adjacency.values(), peers => new Set(peers).size));
+  const cableSpace = Math.min(100, Math.max(0, maxPeers - 2) * 10);
+  const columnWidth = Math.max(270, ...Array.from(faces.values(), face => face.width + 80 + cableSpace));
+  const rowHeight = Math.max(210, ...Array.from(faces.values(), face => face.height + 42 + cableSpace));
   const components: string[][] = [];
   const roots = [...topology.nodes].sort((a, b) => {
     const rank = (node: NetworkNode) =>
@@ -1219,7 +1224,7 @@ function layoutSingleTopology(topology: Topology, direction: "horizontal" | "ver
     const widths: number[] = [];
     for (const [id, point] of positions) {
       const column = Math.round(point.x / columnWidth);
-      widths[column] = Math.max(widths[column] ?? 270, (faces.get(id)?.width ?? 190) + 80);
+      widths[column] = Math.max(widths[column] ?? 270, (faces.get(id)?.width ?? 190) + 80 + cableSpace);
     }
     const starts = offsets(widths);
     for (const point of positions.values()) point.x = starts[Math.round(point.x / columnWidth)];

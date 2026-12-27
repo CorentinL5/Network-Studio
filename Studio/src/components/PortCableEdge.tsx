@@ -1,11 +1,13 @@
-import { useContext, useEffect, useMemo } from "react";
+import { useContext, useEffect, useId, useMemo, useSyncExternalStore } from "react";
 import { BaseEdge, getSmoothStepPath, useInternalNode, type EdgeProps } from "@xyflow/react";
 import { roundedPortCable, routePortCable, type Bounds, type Point, type SocketDirection } from "../network/portCableRoute";
 import type { CableMember } from "../network/cableGroups";
 
-import { CableLabels, CableObstacles } from "./CableRouteContext";
+import { CableLabels, CableObstacles, CableRoutes } from "./CableRouteContext";
+import type { CableRouteRequest } from "../network/cableRoutePlanner";
 import type { CableSegment } from "../network/cableLabelLayout";
 const noMembers: CableMember[] = [];
+const noSubscribe = () => () => {};
 type InternalNode = NonNullable<ReturnType<typeof useInternalNode>>;
 
 function nodeBounds(node: InternalNode | undefined): Bounds | undefined {
@@ -39,6 +41,8 @@ export function PortCableEdge(props: EdgeProps) {
   const a = useInternalNode(source), b = useInternalNode(target);
   const obstacles = useContext(CableObstacles);
   const registry = useContext(CableLabels);
+  const planner = useContext(CableRoutes);
+  const maskId = useId();
   const offset = typeof data?.routeOffset === "number" ? data.routeOffset : 18;
   const members = Array.isArray(data?.members) ? data.members as CableMember[] : noMembers;
   const sourceSide = sourcePosition === "top" ? "top" : "bottom";
@@ -56,12 +60,25 @@ export function PortCableEdge(props: EdgeProps) {
     const point = { x: targetX, y: targetY };
     return bundled ? bundleEndpoint(b, members.map(member => member.targetHandle), targetSide, point, targetLane) : { point, branch: "", segments: [] as CableSegment[] };
   }, [b, members, targetSide, targetX, targetY, targetLane, bundled]);
+  const request = useMemo<CableRouteRequest | undefined>(()=>aBounds && bBounds ? {
+    id, source, target, start:start.point, end:end.point, a:aBounds, b:bBounds, sourceSide,targetSide,
+    offset:bundled ? 12 : offset, branches:[...start.segments,...end.segments], logical:Boolean(data?.logical),
+    priority: data?.logical ? 2 : bundled ? 0 : 1,
+  } : undefined,[id,source,target,start,end,aBounds,bBounds,sourceSide,targetSide,bundled,offset,data?.logical]);
+  const key = request ? JSON.stringify(request) : "";
+  useEffect(()=>{
+    if (planner && request) planner.set(request,key,obstacles);
+  },[planner,request,key,obstacles]);
+  useEffect(()=>()=>planner?.remove(id),[planner,id]);
+  const planned = useSyncExternalStore(planner?.subscribe ?? noSubscribe,()=>planner?.get(id));
+  const currentPlan = planned?.key===key ? planned?.route : undefined;
   const route = useMemo(() => {
+    if (currentPlan) return { ...roundedPortCable(currentPlan.points), points:currentPlan.points };
     const points = aBounds && bBounds ? routePortCable(start.point, end.point, aBounds, bBounds, sourceSide, targetSide, bundled ? 12 : offset, obstacles.filter(obstacle => obstacle.id !== source && obstacle.id !== target)) : undefined;
     if (points) return { ...roundedPortCable(points), points };
     const fallback = getSmoothStepPath({ sourceX: start.point.x, sourceY: start.point.y, targetX: end.point.x, targetY: end.point.y, sourcePosition, targetPosition, offset: Math.min(24, offset), borderRadius: 6 });
     return { path: fallback[0], labelX: fallback[1], labelY: fallback[2], points: [] as Point[] };
-  }, [aBounds, bBounds, start, end, sourceSide, targetSide, bundled, offset, obstacles, source, target, sourcePosition, targetPosition]);
+  }, [currentPlan, aBounds, bBounds, start, end, sourceSide, targetSide, bundled, offset, obstacles, source, target, sourcePosition, targetPosition]);
   const text = typeof label === "string" ? label : "";
   const fontSize = typeof labelStyle?.fontSize === "number" ? labelStyle.fontSize : 12;
   const priority = data?.focused ? 4 : bundled ? 3 : data?.logical ? 2 : 1;
@@ -75,8 +92,11 @@ export function PortCableEdge(props: EdgeProps) {
       segments: dimmed ? [] : [...routeSegments, ...start.segments, ...end.segments] });
     return () => registry.remove(id);
   }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed]);
+  const gaps = currentPlan?.gaps ?? [];
+  const bounds = gaps.length ? { x:Math.min(...route.points.map(p=>p.x))-20, y:Math.min(...route.points.map(p=>p.y))-20, width:Math.max(...route.points.map(p=>p.x))-Math.min(...route.points.map(p=>p.x))+40, height:Math.max(...route.points.map(p=>p.y))-Math.min(...route.points.map(p=>p.y))+40 } : undefined;
   return <>
+    {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={5} fill="black"/>)}</mask></defs>}
     {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.2" strokeDasharray={style?.strokeDasharray} opacity={Math.min(0.85, Number(style?.opacity ?? 1))} pointerEvents="none"/>}
-    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={interactionWidth}/>
+    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={bounds ? {...style,mask:`url(#${maskId})`} : style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={interactionWidth}/>
   </>;
 }

@@ -1,0 +1,178 @@
+import { routePortCable, cableCorridorCandidates, type Bounds, type Point, type SocketDirection } from "./portCableRoute.ts";
+import type { CableSegment } from "./cableLabelLayout.ts";
+
+export type CableObstacle = Bounds & { id: string; siteId?: string };
+export interface CableRouteRequest {
+  id: string;
+  source: string;
+  target: string;
+  start: Point;
+  end: Point;
+  a: Bounds;
+  b: Bounds;
+  sourceSide: SocketDirection;
+  targetSide: SocketDirection;
+  offset: number;
+  branches: CableSegment[];
+  logical: boolean;
+  priority: number;
+}
+export interface PlannedCable {
+  points: Point[];
+  gaps: Point[];
+}
+
+const segments = (points: Point[]): CableSegment[] => points.slice(1).map((point, index) => [points[index], point]);
+const horizontal = ([a, b]: CableSegment) => a.y === b.y;
+const length = ([a, b]: CableSegment) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const between = (value: number, a: number, b: number, margin = 0) => value > Math.min(a,b) + margin && value < Math.max(a,b) - margin;
+
+/** Only perpendicular interior intersections count as crossings. Shared endpoints are not crossings. */
+export function cableCrossing(first: CableSegment, second: CableSegment, margin = 0): Point | undefined {
+  if (horizontal(first) === horizontal(second)) return undefined;
+  const [h,v] = horizontal(first) ? [first,second] : [second,first];
+  const x = v[0].x, y = h[0].y;
+  return between(x,h[0].x,h[1].x,margin) && between(y,v[0].y,v[1].y,margin) ? { x,y } : undefined;
+}
+
+function parallelPenalty(first: CableSegment, second: CableSegment) {
+  if (horizontal(first) !== horizontal(second)) return 0;
+  const h = horizontal(first);
+  const a = h ? "x" : "y", b = h ? "y" : "x";
+  const distance = Math.abs(first[0][b] - second[0][b]);
+  if (distance >= 10) return 0;
+  const overlap = Math.min(Math.max(first[0][a],first[1][a]),Math.max(second[0][a],second[1][a])) -
+    Math.max(Math.min(first[0][a],first[1][a]),Math.min(second[0][a],second[1][a]));
+  return Math.max(0,overlap) * (distance < 1 ? 5 : (10-distance)*0.18);
+}
+
+function siteBounds(obstacles: CableObstacle[]) {
+  const sites = new Map<string, Bounds>();
+  for (const obstacle of obstacles) {
+    if (!obstacle.siteId) continue;
+    const existing = sites.get(obstacle.siteId);
+    if (!existing) { sites.set(obstacle.siteId, {...obstacle}); continue; }
+    const x = Math.min(existing.x,obstacle.x), y = Math.min(existing.y,obstacle.y);
+    sites.set(obstacle.siteId,{x,y,width:Math.max(existing.x+existing.width,obstacle.x+obstacle.width)-x,
+      height:Math.max(existing.y+existing.height,obstacle.y+obstacle.height)-y});
+  }
+  return sites;
+}
+
+function distanceInside(segment: CableSegment, box: Bounds) {
+  const [a,b] = segment;
+  const h = horizontal(segment);
+  const axis = h ? "x" : "y", cross = h ? "y" : "x";
+  const span = h ? box.width : box.height, depth = h ? box.height : box.width;
+  if (!between(a[cross],box[cross],box[cross]+depth)) return 0;
+  return Math.max(0,Math.min(Math.max(a[axis],b[axis]),box[axis]+span)-Math.max(Math.min(a[axis],b[axis]),box[axis]));
+}
+
+type ReservedSegment = { id: string; segment: CableSegment };
+function cableOccupancy() {
+  const size=240;
+  const cells=new Map<string,Set<ReservedSegment>>();
+  function keys([a,b]:CableSegment) {
+    const result:string[]=[];
+    const left=Math.floor((Math.min(a.x,b.x)-10)/size), right=Math.floor((Math.max(a.x,b.x)+10)/size);
+    const top=Math.floor((Math.min(a.y,b.y)-10)/size), bottom=Math.floor((Math.max(a.y,b.y)+10)/size);
+    if ((right-left+1)*(bottom-top+1)>256) return [];
+    for(let x=left;x<=right;x++) for(let y=top;y<=bottom;y++) result.push(x+","+y);
+    return result;
+  }
+  const all=new Set<ReservedSegment>(), wide=new Set<ReservedSegment>();
+  return {
+    add(item:ReservedSegment) {
+      all.add(item);
+      const positions=keys(item.segment);
+      if(!positions.length) {wide.add(item); return;}
+      for(const key of positions) {
+        const cell=cells.get(key)??new Set<ReservedSegment>();
+        cell.add(item); cells.set(key,cell);
+      }
+    },
+    remove(item:ReservedSegment) {
+      all.delete(item); wide.delete(item);
+      for(const key of keys(item.segment)) cells.get(key)?.delete(item);
+    },
+    nearby(segment:CableSegment) {
+      const positions=keys(segment);
+      if(!positions.length) return all;
+      const result=new Set(wide);
+      for(const key of positions) for(const entry of cells.get(key)??[]) result.add(entry);
+      return result;
+    },
+  };
+}
+/** Plan in a stable order, reserving branch buses before routing trunks.
+ * Long overlaps cost more than detours; crossings are allowed when the topology requires them. */
+export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableObstacle[]): Map<string, PlannedCable> {
+  const byId = new Map(obstacles.map(o=>[o.id,o]));
+  const sites = siteBounds(obstacles);
+  const reserved=cableOccupancy();
+  requests.forEach(r=>r.branches.forEach(segment=>reserved.add({id:r.id,segment})));
+  const routes = new Map<string, PlannedCable>();
+  const ordered = [...requests].sort((a,b)=>a.priority-b.priority || Number(a.logical)-Number(b.logical) ||
+    Math.abs(b.start.x-b.end.x)+Math.abs(b.start.y-b.end.y)-Math.abs(a.start.x-a.end.x)-Math.abs(a.start.y-a.end.y) ||
+    a.id.localeCompare(b.id));
+  const alternatives = new Map<string,{points:Point[]; parts:CableSegment[]; base:number}[]>();
+  const assignments = new Map<string,ReservedSegment[]>();
+  function assign(id:string) {
+    for(const item of assignments.get(id)??[]) reserved.remove(item);
+    let best: Point[] | undefined, bestScore = Infinity;
+    for (const candidate of alternatives.get(id)??[]) {
+      let score=candidate.base;
+      for (const segment of candidate.parts) {
+        for (const occupied of reserved.nearby(segment)) {
+          if (occupied.id===id) continue;
+          score += parallelPenalty(segment,occupied.segment);
+          if (cableCrossing(segment,occupied.segment)) score += 2600;
+        }
+        if (score >= bestScore) break;
+      }
+      if (score < bestScore) { best = candidate.points; bestScore = score; }
+    }
+    if (!best) return;
+    routes.set(id,{points:best,gaps:[]});
+    const assigned=segments(best).map(segment=>({id,segment}));
+    assignments.set(id,assigned);
+    assigned.forEach(item=>reserved.add(item));
+  }
+  for (const request of ordered) {
+    const {id,source,target,start,end,a,b,sourceSide,targetSide,offset} = request;
+    const other = obstacles.filter(o=>o.id!==source && o.id!==target);
+    const sourceSite = byId.get(source)?.siteId, targetSite = byId.get(target)?.siteId;
+    const intersite = sourceSite && targetSite && sourceSite !== targetSite;
+    const unrelated = intersite ? [...sites].filter(([key])=>key!==sourceSite&&key!==targetSite).map(([,box])=>box) : [];
+    const siteCorridors = intersite ? [sites.get(sourceSite),sites.get(targetSite),...unrelated].filter((box): box is Bounds => !!box) : [];
+    const direct = routePortCable(start,end,a,b,sourceSide,targetSide,offset,other);
+    const candidates = [...(direct ? [direct] : []),...cableCorridorCandidates(start,end,a,b,sourceSide,targetSide,offset,other,siteCorridors)];
+    const directLength=direct ? segments(direct).reduce((sum,segment)=>sum+length(segment),0) : Infinity;
+    const maxLength=directLength+Math.max(300,directLength*0.5);
+    alternatives.set(id,candidates.map(points=>{
+      const parts=segments(points);
+      const base=parts.reduce((sum,segment)=>sum+length(segment)+unrelated.reduce((cost,box)=>cost+distanceInside(segment,box)*2,0),0)+parts.length*22;
+      return {points,parts,base};
+    }).filter(candidate=>candidate.parts.reduce((sum,segment)=>sum+length(segment),0)<=maxLength));
+    assign(id);
+  }
+  // Improve early decisions once all other paths are known. Reversing the
+  // order gives crowded local links a chance to move before the long trunks.
+  for(const request of [...ordered].reverse()) assign(request.id);
+  // A crossing gap belongs to just one trunk. Branch buses remain continuous.
+  const painted=cableOccupancy();
+  requests.forEach(r=>r.branches.forEach(segment=>painted.add({id:r.id,segment})));
+  for(const {id} of ordered) {
+    const route=routes.get(id);
+    if(!route) continue;
+    for(const segment of segments(route.points)) {
+      for(const occupied of painted.nearby(segment)) {
+        if(occupied.id===id) continue;
+        const crossing=cableCrossing(segment,occupied.segment,9);
+        if(crossing&&!route.gaps.some(p=>Math.hypot(p.x-crossing.x,p.y-crossing.y)<12)) route.gaps.push(crossing);
+      }
+    }
+    segments(route.points).forEach(segment=>painted.add({id,segment}));
+  }
+  return routes;
+}

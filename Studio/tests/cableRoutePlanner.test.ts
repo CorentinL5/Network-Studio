@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cableCrossing, planCableRoutes, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
+import { routePortCable, type Point } from "../src/network/portCableRoute.ts";
+
+function request(id:string,a:CableObstacle,b:CableObstacle,start:Point,end:Point):CableRouteRequest {
+  return {id,source:a.id,target:b.id,a,b,start,end,sourceSide:"top",targetSide:"top",offset:18,branches:[],logical:false,priority:1};
+}
+const parts=(points:Point[])=>points.slice(1).map((p,i)=>[points[i],p] as [Point,Point]);
+function crossings(routes:Point[][]) {
+  let total=0;
+  routes.forEach((route,i)=>routes.slice(0,i).forEach(other=>parts(route).forEach(a=>parts(other).forEach(b=>{ if(cableCrossing(a,b)) total++; }))));
+  return total;
+}
+
+test("collective routing separates the parallel corridors of 48-port equipment",()=>{
+  const a={id:"a",x:0,y:0,width:650,height:130}, b={id:"b",x:850,y:0,width:650,height:130};
+  const requests=Array.from({length:6},(_,i)=>request(String(i),a,b,{x:40+i*27,y:20},{x:900+i*27,y:20}));
+  const planned=planCableRoutes(requests,[a,b]);
+  assert.equal(planned.size,6);
+  const corridors=[...planned.values()].map(route=>parts(route.points).filter(([a,b])=>a.y===b.y).sort((a,b)=>Math.abs(b[0].x-b[1].x)-Math.abs(a[0].x-a[1].x))[0][0].y);
+  assert.ok(new Set(corridors).size>=5);
+  assert.deepEqual(planned,planCableRoutes([...requests].reverse(),[a,b]));
+});
+
+test("collective routing reduces crossings on a dense intersite plan and preserves every endpoint",()=>{
+  const boxes=Array.from({length:100},(_,i)=>({id:String(i),siteId:String(Math.floor(i/20)),
+    x:(i%10)*280,y:Math.floor(i/10)*190,width:170,height:84}));
+  const requests=Array.from({length:400},(_,i)=>{
+    const a=boxes[i%100],b=boxes[(i%100+11+Math.floor(i/100)*13)%100];
+    return request(String(i),a,b,{x:a.x+35+Math.floor(i/100)*22,y:a.y+12},{x:b.x+35+Math.floor(i/100)*22,y:b.y+12});
+  });
+  const baseline=requests.map(r=>routePortCable(r.start,r.end,r.a,r.b,r.sourceSide,r.targetSide,r.offset,boxes)!).filter(Boolean);
+  const begin=performance.now();
+  const result=planCableRoutes(requests,boxes);
+  console.log("400-route planning time:",Math.round(performance.now()-begin),"ms");
+  assert.equal(result.size,400);
+  const planned=[...result.values()].map(r=>r.points);
+  const before=crossings(baseline), after=crossings(planned);
+  console.log("Crossings before:",before,"after:",after);
+  assert.ok(after<before*0.9, "collective planning must improve crossing count by at least 10%");
+  assert.ok([...result.values()].some(route=>route.gaps.length>0), "unavoidable crossings need visible gaps");
+  for (const r of requests) {
+    const route=result.get(r.id)!;
+    assert.deepEqual(route.points[0],r.start);
+    assert.deepEqual(route.points.at(-1),r.end);
+    for(const [p,q] of parts(route.points)) {
+      assert.ok(p.x===q.x||p.y===q.y);
+      for(const o of boxes.filter(o=>o.id!==r.source&&o.id!==r.target)) {
+        const hit=p.x===q.x ? p.x>o.x&&p.x<o.x+o.width&&Math.max(p.y,q.y)>o.y&&Math.min(p.y,q.y)<o.y+o.height :
+          p.y>o.y&&p.y<o.y+o.height&&Math.max(p.x,q.x)>o.x&&Math.min(p.x,q.x)<o.x+o.width;
+        assert.equal(hit,false);
+      }
+    }
+  }
+});
+
+test("moving an intermediate chassis recomputes routes and avoids the new obstacle",()=>{
+  const a={id:"a",x:0,y:0,width:150,height:90}, b={id:"b",x:600,y:0,width:150,height:90};
+  const obstacle={id:"c",x:260,y:100,width:160,height:80};
+  const link=request("wire",a,b,{x:40,y:8},{x:640,y:8});
+  const first=planCableRoutes([link],[a,b,obstacle]).get(link.id)!;
+  const moved={...obstacle,y:-65};
+  const second=planCableRoutes([link],[a,b,moved]).get(link.id)!;
+  assert.notDeepEqual(first.points,second.points);
+  for(const [p,q] of parts(second.points)) {
+    const hit=p.x===q.x ? p.x>moved.x&&p.x<moved.x+moved.width&&Math.max(p.y,q.y)>moved.y&&Math.min(p.y,q.y)<moved.y+moved.height :
+      p.y>moved.y&&p.y<moved.y+moved.height&&Math.max(p.x,q.x)>moved.x&&Math.min(p.x,q.x)<moved.x+moved.width;
+    assert.equal(hit,false);
+  }
+});

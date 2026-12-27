@@ -60,7 +60,7 @@ import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
 import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
 import { DeviceNode } from "./components/DeviceNode";
 import { PortCableEdge } from "./components/PortCableEdge";
-import { CableObstacles, CableLabels, createCableLabelStore } from "./components/CableRouteContext";
+import { CableObstacles, CableLabels, CableRoutes, createCableRouteStore, createCableLabelStore } from "./components/CableRouteContext";
 import { CableLabelOverlay } from "./components/CableLabelOverlay";
 import { groupPhysicalCables, cableGroupVlans, type CableMember, type CableGroup } from "./network/cableGroups";
 import { deviceFaceLayout } from "./network/portFaceLayout";
@@ -610,6 +610,8 @@ function Workspace({
   const [multiSelect, setMultiSelect] = useState(false);
   const [cableInspectorIds, setCableInspectorIds] = useState<string[] | null>(null);
   const [cableLabelStore] = useState(createCableLabelStore);
+  const [cableRouteStore] = useState(createCableRouteStore);
+  useEffect(() => () => cableRouteStore.dispose(), [cableRouteStore]);
   const [focusedCableId, setFocusedCableId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [selection, setSelection] = useState<string[]>([]);
@@ -709,9 +711,9 @@ function Workspace({
     const sizes = new Map((JSON.parse(measuredSizes) as [string, number | null, number | null][]).map(([id, width, height]) => [id, { width, height }]));
     return history.present.nodes.filter(node => visible(node.id)).map(node => {
       const face = deviceFaceLayout(node.data), size = sizes.get(node.id);
-      return { id: node.id, ...node.position, width: size?.width ?? face.width, height: size?.height ?? face.height };
+      return { id: node.id, siteId: graphIndex.siteById.get(node.id)?.id, ...node.position, width: size?.width ?? face.width, height: size?.height ?? face.height };
     });
-  }, [history.present, visible, measuredSizes]);
+  }, [history.present, visible, measuredSizes, graphIndex]);
   const selected = nodes.find(node => node.id === selectedId && visible(node.id));
   const selectedIds = useMemo(() => selection.filter(id => graphIndex.byId.has(id) && visible(id)), [selection, graphIndex, visible]);
   function render(next: Topology) {
@@ -1367,6 +1369,7 @@ function Workspace({
             }}
             onDrop={drop}
           >
+            <CableRoutes.Provider value={cableRouteStore}>
             <CableLabels.Provider value={cableLabelStore}>
             <CableObstacles.Provider value={cableObstacles}>
             <ReactFlow<NetworkNode, Edge>
@@ -1408,12 +1411,13 @@ function Workspace({
               <Background id="minor-grid" variant={BackgroundVariant.Lines} className="minor-grid" color="var(--grid-minor)" gap={20} lineWidth={0.65} />
               <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={zoom < 0.25 ? 400 : 100} lineWidth={1} />
               {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(240, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
-              <CableLabelOverlay onSelect={ids => { setSelection([]); setSelectedId(null); setCableInspectorIds(ids); }}/ >
+              <CableLabelOverlay onSelect={ids => { setSelection([]); setSelectedId(null); setCableInspectorIds(ids); }}/>
               <Controls fitViewOptions={fitOptions} />
               {!mobile && (visibleDeviceCount > 24 || zoom < 0.4) && <MiniMap pannable zoomable nodeColor="#88989b" style={{ width: 156, height: 106 }} />}
             </ReactFlow>
             </CableObstacles.Provider>
             </CableLabels.Provider>
+            </CableRoutes.Provider>
             {focusedCable && <div className="selection-tools cable-selection" role="toolbar" aria-label={language === "fr" ? "Liaison sélectionnée" : "Selected link"}>
               <span className="selection-label"><Cable size={15}/>{graphIndex.byId.get(focusedCable.source)?.data.hostname} ↔ {graphIndex.byId.get(focusedCable.target)?.data.hostname}</span>
               <button className="primary" onClick={() => setCableInspectorIds([focusedCable.id])}>{language === "fr" ? "Détails" : "Details"}</button>

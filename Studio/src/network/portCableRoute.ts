@@ -177,3 +177,45 @@ export function roundedPortCable(points: Point[], radius = 6) {
   if (longestHorizontal >= 44) label = horizontalLabel;
   return { path, labelX: label.x, labelY: label.y };
 }
+
+/** Candidate corridors around both endpoint chassis and site blocks. All segments
+ * are checked against unrelated devices before they enter the collective planner. */
+export function cableCorridorCandidates(source: Point, target: Point, a: Bounds, b: Bounds,
+  sourceSide: SocketDirection, targetSide: SocketDirection, offset: number, obstacles: Bounds[], siteCorridors: Bounds[] = []): Point[][] {
+  const other = obstacles.filter(o => !sameBounds(o,a) && !sameBounds(o,b)).map(o=>expand(o,8));
+  if (sameBounds(a,b)) return [];
+  const candidates: Point[][] = [];
+  const seen = new Set<string>();
+  const add = (points: Point[]) => {
+    if (!clearRoute(points,a,b,other)) return;
+    const compacted = compact(points);
+    const key = JSON.stringify(compacted);
+    if (!seen.has(key)) { seen.add(key); candidates.push(compacted); }
+  };
+  const top = Math.min(a.y,b.y), bottom = Math.max(a.y+a.height,b.y+b.height);
+  const left = Math.min(a.x,b.x), right = Math.max(a.x+a.width,b.x+b.width);
+  const exits = (p: Point, box: Bounds, side: SocketDirection, gap: number): Point => ({
+    x:p.x, y:side==="top" ? Math.min(p.y,box.y)-gap : Math.max(p.y,box.y+box.height)+gap,
+  });
+  const distances = [...new Set([offset,12,24,36,48,60,84])];
+  for (const distance of distances) {
+    const direct = directPortCable(source,target,a,b,sourceSide,targetSide,distance);
+    if (direct) add(direct);
+    const start = exits(source,a,sourceSide,distance), end = exits(target,b,targetSide,distance);
+    for (const x of [left-distance,right+distance,(a.x+a.width+b.x)/2,(b.x+b.width+a.x)/2,(start.x+end.x)/2]) {
+      add([source,start,{x,y:start.y},{x,y:end.y},end,target]);
+    }
+    for (const y of [top-distance,bottom+distance,(a.y+a.height+b.y)/2,(b.y+b.height+a.y)/2,(start.y+end.y)/2]) {
+      // Horizontal corridors must be entered from outside both chassis.
+      add([source,start,{x:start.x,y},{x:end.x,y},end,target]);
+    }
+    if (siteCorridors.length) {
+      const corridorTop = Math.min(...siteCorridors.map(box=>box.y))-distance;
+      const corridorBottom = Math.max(...siteCorridors.map(box=>box.y+box.height))+distance;
+      for (const y of [corridorTop,corridorBottom]) for (const x of [left-distance,right+distance]) {
+        add([source,start,{x,y:start.y},{x,y},{x:end.x,y},end,target]);
+      }
+    }
+  }
+  return candidates;
+}
