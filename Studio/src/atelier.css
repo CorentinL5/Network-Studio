@@ -438,3 +438,25 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .manual-segment { fill:#edbc7e; stroke:var(--surface); stroke-width:1.5; pointer-events:all; touch-action:none; }
 .manual-waypoint:focus-visible,.manual-segment:focus-visible { outline:2px solid var(--accent); }
+
+/* The visible stroke is deliberately slender; pointer targets stay usable at zoom. */
+.cable-interactive .react-flow__edge-path,.cable-interactive .cable-branch { stroke-linecap:round; stroke-linejoin:round; }
+.cable-interactive .cable-pick-path { pointer-events:stroke; cursor:pointer; }
+.cable-interactive:hover .react-flow__edge-path,.cable-interactive:focus-visible .react-flow__edge-path { filter:brightness(1.35); }
+.cable-interactive:hover .cable-branch { filter:brightness(1.25); }
+.cable-interactive.animated .cable-pick-path { animation:none; stroke-dasharray:none; }
+.architecture-hit { stroke-width:12; pointer-events:stroke; }
+.architecture-link:hover .architecture-line,.architecture-link:focus-within .architecture-line { stroke:#bbbfca; }
+.architecture-link.selected .architecture-line { stroke:#e8b56e; stroke-width:3; }
+.architecture-link-label.selectable { pointer-events:all; cursor:pointer; }
+.architecture-caption button { color:var(--ink); background:var(--surface); border:1px solid var(--line); padding:3px 8px; border-radius:2px; font-size:11px; }
+.architecture-selected-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cable-interactive .cable-pick-path:focus { outline:none; }
+.cable-interactive:focus-within .react-flow__edge-path { filter:brightness(1.25); }
+.cable-focused:hover .react-flow__edge-path,.cable-focused:focus-within .react-flow__edge-path { filter:none; }
+.cable-branch-hits { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+.cable-branch-hit { cursor:pointer; pointer-events:stroke; }
+.route-hint,.cable-selection { user-select:none; }
+.device-node .device-title strong,.device-node .device-title small { width:fit-content; max-width:100%; background:var(--paper); padding-inline:2px; }
+.architecture-hit:focus,.architecture-link-label:focus { outline:none; }
+.architecture-caption { min-height:32px; box-sizing:border-box; }

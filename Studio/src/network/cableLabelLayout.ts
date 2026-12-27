@@ -1,6 +1,7 @@
 import type { Bounds, Point } from "./portCableRoute.ts";
 
 export type CableSegment = [Point, Point];
+export type CablePickSegment = { segment:CableSegment; members?:string[]; trunk?:boolean };
 export interface CableLabelEntry {
   id: string;
   text: string;
@@ -11,6 +12,9 @@ export interface CableLabelEntry {
   preferred: Point;
   segments: CableSegment[];
   route: CableSegment[];
+  pickSegments?: CablePickSegment[];
+  gaps?: Point[];
+  logical?: boolean;
 }
 export interface CableLabelPlacement extends CableLabelEntry {
   x: number; y: number; width: number; height: number;
@@ -84,4 +88,36 @@ export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]
     if (placed) placements.push(placed);
   }
   return placements;
+}
+
+export type CablePick = { members:string[]; logicalId?:string };
+
+function distanceToSegment(point:Point,[a,b]:CableSegment) {
+  const dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy;
+  const t=length?Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/length)):0;
+  return Math.hypot(point.x-a.x-dx*t,point.y-a.y-dy*t);
+}
+
+/** Use the nearest actual cable instead of SVG painting order. In ambiguous
+ * overlaps keep all physical candidates available in the link inspector. */
+export function pickCableAtPoint(entries:CableLabelEntry[],point:Point,zoom:number):CablePick|undefined {
+  const scale=Math.max(.025,zoom),tolerance=6/scale;
+  const candidates:{entry:CableLabelEntry;members:string[];distance:number;branch:boolean}[]=[];
+  for(const entry of entries) {
+    for(const part of entry.pickSegments??[]) {
+      if(part.trunk&&entry.gaps?.some(gap=>Math.hypot(point.x-gap.x,point.y-gap.y)<4.5))continue;
+      const distance=distanceToSegment(point,part.segment);
+      if(distance>tolerance)continue;
+      const branch=scale>=.6&&Boolean(part.members?.length);
+      candidates.push({entry,members:branch?part.members!:entry.members,distance,branch});
+    }
+  }
+  candidates.sort((a,b)=>a.distance-b.distance||Number(b.branch)-Number(a.branch)||b.entry.priority-a.entry.priority||a.entry.id.localeCompare(b.entry.id));
+  const nearest=candidates[0];
+  if(!nearest)return undefined;
+  if(nearest.entry.logical)return {members:[],logicalId:nearest.entry.id};
+  // A branch takes precedence over its own bus at the socket junction.
+  const equallyNear=candidates.filter(candidate=>!candidate.entry.logical&&candidate.distance-nearest.distance<=.75/scale&&
+    (candidate.entry.id!==nearest.entry.id||candidate.branch===nearest.branch));
+  return {members:[...new Set(equallyNear.flatMap(candidate=>candidate.members))]};
 }

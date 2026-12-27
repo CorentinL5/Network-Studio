@@ -6,8 +6,9 @@ import { useLanguage } from "../i18n/Language";
 
 import { CableLabels, CableObstacles, CableRoutes } from "./CableRouteContext";
 import type { CableRouteRequest } from "../network/cableRoutePlanner";
-import type { CableSegment } from "../network/cableLabelLayout";
+import { pickCableAtPoint, type CableSegment, type CablePickSegment } from "../network/cableLabelLayout";
 const noMembers: CableMember[] = [];
+const noGaps: Point[] = [];
 const noSubscribe = () => () => {};
 type InternalNode = NonNullable<ReturnType<typeof useInternalNode>>;
 
@@ -17,28 +18,31 @@ function nodeBounds(node: InternalNode | undefined): Bounds | undefined {
 }
 
 /** Fan out only inside the endpoint corridor, then use one shared trunk. */
-function bundleEndpoint(node: InternalNode | undefined, names: (string | null)[], side: SocketDirection, fallback: Point, lane: number) {
+function bundleEndpoint(node: InternalNode | undefined, members: {id:string;name:string|null}[], side: SocketDirection, fallback: Point, lane: number) {
   const bounds = nodeBounds(node);
-  if (!node || !bounds) return { point: fallback, branch: "", segments: [] as CableSegment[] };
+  if (!node || !bounds) return { point: fallback, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
   const byId = new Map((node.internals.handleBounds?.source ?? []).map(handle => [handle.id, handle]));
-  const points = names.flatMap(name => {
+  const sockets = members.flatMap(({id,name}) => {
     const handle = byId.get(name);
     if (!handle) return [];
-    return [{ x: bounds.x + handle.x + handle.width / 2,
-      y: bounds.y + handle.y + (side === "bottom" ? handle.height : 0) }];
+    return [{ id, point:{ x: bounds.x + handle.x + handle.width / 2,
+      y: bounds.y + handle.y + (side === "bottom" ? handle.height : 0) } }];
   });
-  if (points.length < 2) return { point: fallback, branch: "", segments: [] as CableSegment[] };
-  const gap = 9 + lane * 6;
+  const points=sockets.map(socket=>socket.point);
+  if (points.length < 2) return { point: fallback, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
+  const gap = 12 + lane * 9;
   const busY = side === "top" ? bounds.y - gap : bounds.y + bounds.height + gap;
   const minX = Math.min(...points.map(point => point.x));
   const maxX = Math.max(...points.map(point => point.x));
   const segments: CableSegment[] = [...points.map(point => [point, { x: point.x, y: busY }] as CableSegment), [{ x: minX, y: busY }, { x: maxX, y: busY }]];
   const branch = segments.map(([a,b]) => `M ${a.x} ${a.y} L ${b.x} ${b.y}`).join(" ");
-  return { point: { x: (minX + maxX) / 2, y: busY }, branch, segments };
+  const picks:CablePickSegment[]=sockets.map((socket,index)=>({segment:segments[index],members:[socket.id]}));
+  picks.push({segment:segments.at(-1)!});
+  return { point: { x: (minX + maxX) / 2, y: busY }, branch, segments, picks };
 }
 
 export function PortCableEdge(props: EdgeProps) {
-  const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, style, label, labelStyle, labelShowBg, labelBgStyle, labelBgPadding, labelBgBorderRadius, markerStart, markerEnd, interactionWidth } = props;
+  const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, style, label, labelStyle, labelShowBg, labelBgStyle, labelBgPadding, labelBgBorderRadius, markerStart, markerEnd } = props;
   const a = useInternalNode(source), b = useInternalNode(target);
   const obstacles = useContext(CableObstacles);
   const registry = useContext(CableLabels);
@@ -67,11 +71,11 @@ export function PortCableEdge(props: EdgeProps) {
   const targetLane = typeof data?.targetLane === "number" ? data.targetLane : 0;
   const start = useMemo(() => {
     const point = { x: sourceX, y: sourceY };
-    return bundled ? bundleEndpoint(a, members.map(member => member.sourceHandle), sourceSide, point, sourceLane) : { point, branch: "", segments: [] as CableSegment[] };
+    return bundled ? bundleEndpoint(a, members.map(member => ({id:member.id,name:member.sourceHandle})), sourceSide, point, sourceLane) : { point, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
   }, [a, members, sourceSide, sourceX, sourceY, sourceLane, bundled]);
   const end = useMemo(() => {
     const point = { x: targetX, y: targetY };
-    return bundled ? bundleEndpoint(b, members.map(member => member.targetHandle), targetSide, point, targetLane) : { point, branch: "", segments: [] as CableSegment[] };
+    return bundled ? bundleEndpoint(b, members.map(member => ({id:member.id,name:member.targetHandle})), targetSide, point, targetLane) : { point, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
   }, [b, members, targetSide, targetX, targetY, targetLane, bundled]);
   const request = useMemo<CableRouteRequest | undefined>(()=>aBounds && bBounds ? {
     id, source, target, start:start.point, end:end.point, a:aBounds, b:bBounds, sourceSide,targetSide,
@@ -103,20 +107,34 @@ export function PortCableEdge(props: EdgeProps) {
   const priority = data?.focused ? 4 : bundled ? 3 : data?.logical ? 2 : 1;
   const stroke = typeof style?.stroke === "string" ? style.stroke : "#7891ad";
   const dimmed = Number(style?.opacity ?? 1) < 0.5;
+  const gaps = dragged || segmentDrag ? noGaps : currentPlan?.gaps ?? noGaps;
+  const pick = data?.pickCable as ((members:string[],logicalId?:string,edit?:boolean)=>void) | undefined;
+  const selectPath=(event:React.MouseEvent<SVGPathElement>,edit=false)=>{
+    event.stopPropagation();event.preventDefault();
+    const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
+    const nearest=pickCableAtPoint(registry?.snapshot()??[],point,flow.getZoom());
+    if(nearest)pick?.(nearest.members,nearest.logicalId,edit);
+    else pick?.(members.map(member=>member.id),data?.logical?id:undefined,edit);
+  };
   useEffect(() => {
     if (!registry) return;
     const routeSegments: CableSegment[] = route.points.slice(1).map((point,i) => [route.points[i],point]);
     registry.set({ id, text, members: members.map(member=>member.id), priority, fontSize, color: stroke,
       preferred: { x: route.labelX, y: route.labelY }, route: routeSegments,
-      segments: dimmed ? [] : [...routeSegments, ...start.segments, ...end.segments] });
+      segments: dimmed ? [] : [...routeSegments, ...start.segments, ...end.segments],
+      pickSegments:[...routeSegments.map(segment=>({segment,trunk:true})),...start.picks,...end.picks],gaps,logical:Boolean(data?.logical) });
     return () => registry.remove(id);
-  }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed]);
-  const gaps = dragged || segmentDrag ? [] : currentPlan?.gaps ?? [];
+  }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed, gaps,data?.logical]);
   const bounds = gaps.length ? { x:Math.min(...route.points.map(p=>p.x))-20, y:Math.min(...route.points.map(p=>p.y))-20, width:Math.max(...route.points.map(p=>p.x))-Math.min(...route.points.map(p=>p.x))+40, height:Math.max(...route.points.map(p=>p.y))-Math.min(...route.points.map(p=>p.y))+40 } : undefined;
   return <>
-    {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={5} fill="black"/>)}</mask></defs>}
-    {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.2" strokeDasharray={style?.strokeDasharray} opacity={Math.min(0.85, Number(style?.opacity ?? 1))} pointerEvents="none"/>}
-    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={bounds ? {...style,mask:`url(#${maskId})`} : style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={interactionWidth}/>
+    {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4.5} fill="black"/>)}</mask></defs>}
+    {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={Number(style?.opacity ?? 1)} pointerEvents="none" className="cable-branch"/>}
+    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={bounds ? {...style,mask:`url(#${maskId})`} : style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
+    {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={12} vectorEffect="non-scaling-stroke" className="cable-pick-path" pointerEvents="stroke"
+      role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}`}
+      onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}
+      onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();pick(members.map(member=>member.id),data?.logical?id:undefined,event.shiftKey);}}}/>}
+    {pick && bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke="transparent" strokeWidth={10} vectorEffect="non-scaling-stroke" className="cable-pick-path" pointerEvents="stroke" onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}/>}
     {editing && (segmentDrag?.original??route.points).slice(1,-2).map((point,i)=>{
       const original=segmentDrag?.original??route.points,index=i+1,next=original[index+1];
       if(original.length>34||Math.hypot(next.x-point.x,next.y-point.y)<60)return null;

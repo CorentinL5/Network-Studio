@@ -134,10 +134,27 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
       if (score < bestScore) { best = candidate.points; bestScore = score; }
     }
     if (!best) return;
-    routes.set(id,{points:best,gaps:[]});
-    const assigned=segments(best).map(segment=>({id,segment}));
+    reserve(id,best);
+  }
+  function reserve(id:string,points:Point[]) {
+    routes.set(id,{points,gaps:[]});
+    const assigned=segments(points).map(segment=>({id,segment}));
     assignments.set(id,assigned);
     assigned.forEach(item=>reserved.add(item));
+  }
+
+  function congestion(id:string,parts:CableSegment[]) {
+    let crossings=0,overlap=0;
+    for(const segment of parts) {
+      for(const occupied of reserved.nearby(segment)) {
+        if(occupied.id===id)continue;
+        if(cableCrossing(segment,occupied.segment))crossings++;
+        if(horizontal(segment)!==horizontal(occupied.segment))continue;
+        const axis=horizontal(segment)?"y":"x";
+        if(Math.abs(segment[0][axis]-occupied.segment[0][axis])<1)overlap+=parallelPenalty(segment,occupied.segment)/5;
+      }
+    }
+    return {crossings,overlap};
   }
   for (const request of ordered) {
     const {id,source,target,start,end,a,b,sourceSide,targetSide,offset} = request;
@@ -160,6 +177,24 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
   // Improve early decisions once all other paths are known. Reversing the
   // order gives crowded local links a chance to move before the long trunks.
   for(const request of [...ordered].reverse()) assign(request.id);
+  // Free overlapping corridors without increasing the number of crossings.
+  // This pass only revisits cables that actually share a stretch of line.
+  for(const request of ordered) {
+    if(request.manual?.length)continue;
+    const current=routes.get(request.id);
+    if(!current)continue;
+    const before=congestion(request.id,segments(current.points));
+    if(before.overlap<12)continue;
+    let best:{points:Point[];base:number;overlap:number;crossings:number}|undefined;
+    for(const candidate of alternatives.get(request.id)??[]) {
+      const stats=congestion(request.id,candidate.parts);
+      if(stats.crossings>before.crossings||stats.overlap>before.overlap-8)continue;
+      if(!best||stats.overlap<best.overlap||(stats.overlap===best.overlap&&candidate.base<best.base))best={...candidate,...stats};
+    }
+    if(!best)continue;
+    for(const item of assignments.get(request.id)??[])reserved.remove(item);
+    reserve(request.id,best.points);
+  }
   // A crossing gap belongs to just one trunk. Branch buses remain continuous.
   const painted=cableOccupancy();
   requests.forEach(r=>r.branches.forEach(segment=>painted.add({id:r.id,segment})));

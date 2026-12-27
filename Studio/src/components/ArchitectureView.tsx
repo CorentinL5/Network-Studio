@@ -3,16 +3,19 @@ import { Minus, Plus, Maximize, Network } from "lucide-react";
 import { buildDiagram, diagramPaths } from "../network/diagrams";
 import type { Project } from "../network/projects";
 
-export function ArchitectureView({project,mode,site,language,onDevice,onSite,onLinks}:{
+export function ArchitectureView({project,mode,site,language,onDevice,onSite,onLinks,onLogical}:{
   project:Project; mode:"logical"|"sites"; site?:string; language:"fr"|"en";
-  onDevice:(id:string)=>void; onSite:(id:string)=>void; onLinks:(ids:string[])=>void;
+  onDevice:(id:string)=>void; onSite:(id:string)=>void; onLinks:(ids:string[])=>void; onLogical:()=>void;
 }) {
   const viewRef=useRef<HTMLDivElement>(null);
   const [available,setAvailable]=useState({width:800,height:500});
   const [magnification,setMagnification]=useState(1);
+  const [selectedPath,setSelectedPath]=useState<number|null>(null);
   const columns=available.width<600?1:4;
   const diagram=useMemo(()=>buildDiagram(project,mode==="sites"?"multisite":"routing",site,columns),[project,mode,site,columns]);
   const paths=useMemo(()=>diagramPaths(diagram),[diagram]);
+  const selected=paths.find(route=>route.links[0].number===selectedPath);
+  const selectedPhysical=selected?.links.filter(link=>!link.logical).flatMap(link=>link.members??[])??[];
   useEffect(()=>{
     const element=viewRef.current;
     if(!element)return;
@@ -30,10 +33,11 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
         viewBox={`0 0 ${diagram.width} ${diagram.graphHeight}`} role="group" aria-label={mode==="sites"?tr("Architecture multisite","Multisite architecture"):tr("Architecture logique","Logical architecture")}>
         {diagram.groups.map(group=><g key={group.name+"-"+group.y}><rect className="architecture-group" x={group.x} y={group.y} width={group.width} height={group.height} rx="3"/><text className="architecture-group-title" x={group.x+14} y={group.y+28}>{group.name}</text></g>)}
         {paths.map(route=>{
-          const physical=route.links.filter(link=>!link.logical).flatMap(link=>link.members??[]);
-          return <g key={route.links[0].number} className={route.links[0].logical?"architecture-link logical":"architecture-link"}>
+          const number=route.links[0].number;
+          const select=()=>setSelectedPath(number);
+          return <g key={route.links[0].number} className={`architecture-link ${route.links[0].logical?"logical":""} ${selectedPath===number?"selected":""}`}>
             <path d={route.path} className="architecture-line"/>
-            {physical.length>0&&<path d={route.path} className="architecture-hit" onClick={()=>onLinks(physical)} role="button" aria-label={route.links[0].detail} tabIndex={0} onKeyDown={event=>keyboard(event,()=>onLinks(physical))}/>}
+            <path d={route.path} className="architecture-hit" vectorEffect="non-scaling-stroke" onClick={select} role="button" aria-label={route.links[0].detail} tabIndex={0} onKeyDown={event=>keyboard(event,select)}/>
           </g>;
         })}
         {diagram.nodes.map(node=>{
@@ -55,7 +59,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
         {paths.map(route=>{
           if(!route.label)return null;
           const {x,y}=route.label,width=Math.max(26,route.text.length*7+10);
-          return <g key={route.links[0].number} className="architecture-link-label">{route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} stroke="#7891ad"/>}<rect x={x-width/2} y={y-10} width={width} height={20} rx="2"/><text x={x} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text></g>;
+          return <g key={route.links[0].number} className="architecture-link-label selectable" role="button" aria-label={route.links[0].detail} onClick={()=>setSelectedPath(route.links[0].number)}>{route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} stroke="#7891ad"/>}<rect x={x-width/2} y={y-10} width={width} height={20} rx="2"/><text x={x} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text></g>;
         })}
         {!diagram.nodes.length&&<text className="architecture-name" x={32} y={100}>{tr("Aucun équipement","No devices")}</text>}
       </svg>
@@ -66,6 +70,6 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
       <button title={tr("Ajuster","Fit view")} aria-label={tr("Ajuster","Fit view")} onClick={()=>setMagnification(1)}><Maximize size={16}/></button>
       <span>{Math.round(scale*100)}%</span>
     </div>
-    <div className="architecture-caption"><Network size={13}/>{mode==="sites"?tr("Sélectionnez un site pour ouvrir son plan.","Select a site to open its canvas."):tr("Sélectionnez un équipement pour le configurer.","Select a device to configure it.")}</div>
+    <div className="architecture-caption"><Network size={13}/>{selected ? <><span className="architecture-selected-text">{selected.links[0].source.hostname} ↔ {selected.links[0].target.hostname} · {selected.links[0].transport?.toUpperCase()??`${selectedPhysical.length} ${tr("liaison(s)","link(s)")}`}</span><button onClick={()=>selectedPhysical.length?onLinks(selectedPhysical):onLogical()}>{tr("Détails","Details")}</button><button aria-label={tr("Désélectionner","Clear selection")} onClick={()=>setSelectedPath(null)}>×</button></>:mode==="sites"?tr("Sélectionnez un site ou une liaison.","Select a site or link."):tr("Sélectionnez un équipement ou une liaison.","Select a device or link.")}</div>
   </div>;
 }

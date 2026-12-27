@@ -13,6 +13,14 @@ function crossings(routes:Point[][]) {
   return total;
 }
 
+function overlappingLength(routes:Point[][]) {
+  let total=0;
+  routes.forEach((route,i)=>routes.slice(0,i).forEach(other=>parts(route).forEach(([a,b])=>parts(other).forEach(([c,d])=>{
+    if(a.y===b.y&&c.y===d.y&&a.y===c.y)total+=Math.max(0,Math.min(Math.max(a.x,b.x),Math.max(c.x,d.x))-Math.max(Math.min(a.x,b.x),Math.min(c.x,d.x)));
+    if(a.x===b.x&&c.x===d.x&&a.x===c.x)total+=Math.max(0,Math.min(Math.max(a.y,b.y),Math.max(c.y,d.y))-Math.max(Math.min(a.y,b.y),Math.min(c.y,d.y)));
+  }))));
+  return total;
+}
 test("collective routing separates the parallel corridors of 48-port equipment",()=>{
   const a={id:"a",x:0,y:0,width:650,height:130}, b={id:"b",x:850,y:0,width:650,height:130};
   const requests=Array.from({length:6},(_,i)=>request(String(i),a,b,{x:40+i*27,y:20},{x:900+i*27,y:20}));
@@ -39,6 +47,9 @@ test("collective routing reduces crossings on a dense intersite plan and preserv
   const before=crossings(baseline), after=crossings(planned);
   console.log("Crossings before:",before,"after:",after);
   assert.ok(after<before*0.9, "collective planning must improve crossing count by at least 10%");
+  const overlapBefore=overlappingLength(baseline),overlapAfter=overlappingLength(planned);
+  console.log("Shared line length before:",overlapBefore,"after:",overlapAfter);
+  assert.ok(overlapAfter<overlapBefore,"collective planning must reduce superimposed cable segments");
   assert.ok([...result.values()].some(route=>route.gaps.length>0), "unavoidable crossings need visible gaps");
   for (const r of requests) {
     const route=result.get(r.id)!;
