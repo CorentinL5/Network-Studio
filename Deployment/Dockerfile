@@ -21,6 +21,8 @@ COPY Platform/package*.json ./
 RUN npm ci --omit=dev
 COPY --chown=node:node Platform/src ./src
 COPY --chown=node:node Studio/src/network/projects.ts /repo/Studio/src/network/projects.ts
+COPY --chown=node:node Studio/src/network/portFaceLayout.ts /repo/Studio/src/network/portFaceLayout.ts
+COPY --chown=node:node Studio/src/network/portLayouts.ts /repo/Studio/src/network/portLayouts.ts
 COPY --chown=node:node Studio/src/network/dossierDetails.ts /repo/Studio/src/network/dossierDetails.ts
 COPY --chown=node:node Studio/src/network/model.ts /repo/Studio/src/network/model.ts
 COPY --chown=node:node Studio/src/network/physical.ts /repo/Studio/src/network/physical.ts
