@@ -36,7 +36,8 @@ export function groupPhysicalCables(topology: Topology): CableGroup[] {
   const manual = new Set(topology.cableRoutes?.map(route=>route.edgeId));
   const groups = new Map<string, CableGroup>();
   const laneCounts = new Map<string, number>();
-  for (const edge of topology.edges) {
+  // Stable lane assignment survives a reordered JSON import or history restore.
+  for (const edge of [...topology.edges].sort((a,b)=>a.id.localeCompare(b.id))) {
     const reverse = edge.source > edge.target;
     const source = reverse ? edge.target : edge.source;
     const target = reverse ? edge.source : edge.target;
@@ -63,6 +64,11 @@ export function groupPhysicalCables(topology: Topology): CableGroup[] {
   }
   // Separate fan-out buses only where their port ranges overlap. Disjoint banks reuse the lane.
   const bundles = [...groups.values()];
+  for(const group of bundles){
+    const sourcePorts=ports.get(group.source),targetPorts=ports.get(group.target);
+    const column=(map:typeof sourcePorts,name:string|null)=>name?map?.get(name)?.column??0:0;
+    group.members.sort((a,b)=>column(sourcePorts,a.sourceHandle)-column(sourcePorts,b.sourceHandle)||column(targetPorts,a.targetHandle)-column(targetPorts,b.targetHandle)||a.id.localeCompare(b.id));
+  }
   const intervals = new Map<string, { first: number; last: number; group: CableGroup; end: "source" | "target" }[]>();
   for (const group of bundles) {
     if (group.members.length < 2) continue;

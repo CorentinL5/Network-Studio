@@ -13,11 +13,19 @@ export function DeviceEditorDialog({ topology, id, initialPort, close, save }: {
 }) {
   const { language } = useLanguage();
   const t = (fr: string, en: string) => language === "fr" ? fr : en;
-  const [draft, setDraft] = useState(() => snapshotTopology(topology));
+  const [original] = useState(() => snapshotTopology(topology));
+  const [draft, setDraft] = useState(original);
   const [confirm, setConfirm] = useState<"discard" | "delete" | null>(null);
   const node = draft.nodes.find(item => item.id === id);
   if (!node) return null;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(snapshotTopology(topology));
+  // Large plans retain the original untouched nodes by reference. Compare only
+  // altered records and collections when the user types into the draft.
+  const dirty = draft.nodes.length !== original.nodes.length || draft.nodes.some((item,index)=>item!==original.nodes[index]&&JSON.stringify(item)!==JSON.stringify(original.nodes[index])) ||
+    [...new Set([...Object.keys(draft),...Object.keys(original)])].some(key=>{
+      if(key==="nodes")return false;
+      const field=key as keyof Topology;
+      return draft[field]!==original[field]&&JSON.stringify(draft[field])!==JSON.stringify(original[field]);
+    });
   const validName = /^[a-zA-Z][a-zA-Z0-9-]{0,62}$/.test(node.data.hostname);
   const duplicateName = draft.nodes.some(item => item.id !== id && item.data.hostname.toLowerCase() === node.data.hostname.toLowerCase());
   const nameError = !validName

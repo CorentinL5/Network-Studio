@@ -96,7 +96,7 @@ export function DeviceEditor({
         : element.querySelector<HTMLElement>("h3, select, input") ?? element;
       if (!focus.matches("button, input, select, summary, a[href]")) focus.tabIndex = -1;
       focus.focus({ preventScroll: true });
-      focus.scrollIntoView({ block: "nearest" });
+      focus.scrollIntoView({ block: "center", inline: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
   }, [target, tab]);
@@ -150,7 +150,7 @@ export function DeviceEditor({
           const value = event.target.value as DeviceTechnology;
           if (value) navigate(technologySections[value], value);
         }}>
-          <option value="">{label("Choisir une fonction…", "Choose a feature…")}</option>
+          <option value="">{label("Fonction…", "Feature…")}</option>
           {(device.vendor !== "generic-unmanaged" && (device.kind === "switch" || device.kind === "ap")) && <option value="vlan">VLAN</option>}
           {device.kind === "ap" && <option value="wifi">Wi-Fi / SSID</option>}
           {device.vendor === "cisco" && (device.kind === "switch" || device.kind === "ap") && <>

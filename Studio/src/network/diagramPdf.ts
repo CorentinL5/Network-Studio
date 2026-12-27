@@ -84,22 +84,46 @@ export async function diagramPdf(diagram: Diagram, paper: "A4" | "A3" = "A4") {
 }
 
 export async function canvasPrintPdf(plan:import("./canvasPrint.ts").CanvasPrintPlan,paper:"A4"|"A3"="A4") {
-  const {visiblePrintSegments}=await import("./canvasPrint.ts");
+  const {visiblePrintSegments,canvasPrintSitePlans}=await import("./canvasPrint.ts");
   const document=await PDFDocument.create(),font=await document.embedFont(StandardFonts.Helvetica),bold=await document.embedFont(StandardFonts.HelveticaBold);
   const [width,height]=paper==="A3"?[1190.55,841.89]:[841.89,595.28];
-  const page=document.addPage([width,height]),scale=Math.min((width-40)/plan.width,(height-40)/plan.height);
-  const x=(value:number)=>20+value*scale,y=(value:number)=>height-20-value*scale;
+  const tr=(fr:string,en:string)=>plan.language==="fr"?fr:en;
   const color=(value:string)=>rgb(parseInt(value.slice(1,3),16)/255,parseInt(value.slice(3,5),16)/255,parseInt(value.slice(5,7),16)/255);
-  const label=(value:string,px:number,py:number,size:number,strong=false)=>page.drawText(printable(value,strong?bold:font),{x:x(px),y:y(py),size:size*scale,font:strong?bold:font,color:ink});
-  label(plan.title,20,30,22,true);
-  for(const cable of plan.cables)for(const [a,b] of visiblePrintSegments(cable))page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(.45,2*scale),color:color(cable.color),...(cable.logical?{dashArray:[4,3]}:{})});
-  for(const device of plan.devices){
-    const top=device.y+40;
-    const h=Math.max(12,device.y+device.height-top-4);
-    page.drawRectangle({x:x(device.x+4),y:y(top+h),width:Math.max(1,device.width-8)*scale,height:h*scale,color:rgb(.93,.95,.97),borderColor:border,borderWidth:.6});
-    label(device.hostname,device.x+7,device.y+16,14,true);label(device.model,device.x+7,device.y+32,11);
-    for(const socket of device.sockets){page.drawRectangle({x:x(socket.x),y:y(socket.y+socket.height),width:socket.width*scale,height:socket.height*scale,color:rgb(.15,.21,.27),borderColor:muted,borderWidth:.25});label(String(socket.ordinal??socket.name),socket.x+2,socket.y-3,8);}
+  document.setTitle(printable(plan.title,bold));
+  const sheets=canvasPrintSitePlans(plan);
+  for(const [index,sheet] of [plan,...sheets].entries()){
+    const page=document.addPage([width,height]);
+    page.drawText(fit(sheet.title,18,width-56,bold),{x:28,y:height-33,size:18,font:bold,color:ink});
+    const summary=`${index?tr("Plan du site","Site plan"):tr("Plan physique","Physical plan")}  |  ${sheet.devices.length} ${tr("équipements","devices")}  |  ${sheet.cables.reduce((sum,cable)=>sum+Math.max(1,cable.members.length),0)} ${tr("liaisons","links")}`;
+    page.drawText(summary,{x:28,y:height-50,size:10,font,color:muted});
+    page.drawLine({start:{x:28,y:height-58},end:{x:width-28,y:height-58},color:border,thickness:.8});
+    const scale=Math.min((width-48)/sheet.width,(height-100)/sheet.height);
+    const x=(value:number)=>(width-sheet.width*scale)/2+value*scale,y=(value:number)=>height-60-value*scale;
+    const label=(value:string,px:number,py:number,size:number,strong=false)=>page.drawText(printable(value,strong?bold:font),{x:x(px),y:y(py),size:size*scale,font:strong?bold:font,color:ink});
+    for(const cable of sheet.cables)for(const [a,b] of visiblePrintSegments(cable))page.drawLine({start:{x:x(a.x),y:y(a.y)},end:{x:x(b.x),y:y(b.y)},thickness:Math.max(.35,2*scale),color:color(cable.color),...(cable.logical||cable.conflict?{dashArray:[4,3]}:{})});
+    for(const device of sheet.devices){
+      const top=device.y+40,h=Math.max(12,device.y+device.height-top-4);
+      page.drawRectangle({x:x(device.x+4),y:y(top+h),width:Math.max(1,device.width-8)*scale,height:h*scale,color:rgb(.93,.95,.97),borderColor:border,borderWidth:.6});
+      label(device.hostname,device.x+7,device.y+16,14,true);label(device.model,device.x+7,device.y+32,11);
+      for(const socket of device.sockets){page.drawRectangle({x:x(socket.x),y:y(socket.y+socket.height),width:socket.width*scale,height:socket.height*scale,color:rgb(.15,.21,.27),borderColor:muted,borderWidth:.25});label(String(socket.ordinal??socket.name),socket.x+2,socket.y-3,8);}
+    }
+    for(const cable of sheet.cables)if(cable.label){const {x:px,y:py,text}=cable.label,w=text.length*6.6+10;page.drawRectangle({x:x(px-w/2),y:y(py+9),width:w*scale,height:18*scale,color:rgb(1,1,1),borderColor:border,borderWidth:.4});label(text,px-font.widthOfTextAtSize(printable(text,font),11)/2,py+4,11);}
+    const conflicts=sheet.cables.filter(cable=>cable.conflict).length;
+    const foot=conflicts?`${conflicts} ${tr("trajets à corriger (trait orange discontinu)","routes need review (dashed orange stroke)")}`:index?tr("Liaisons intersites : voir le plan général.","Intersite links: see overview."):tr("Les interruptions de trait signalent les croisements.","Stroke gaps indicate crossings.");
+    page.drawText(foot,{x:28,y:24,size:9,font,color:conflicts?blue:muted});
+    page.drawText(String(index+1),{x:width-38,y:24,size:9,font,color:muted});
   }
-  for(const cable of plan.cables)if(cable.label){const {x:px,y:py,text}=cable.label,w=text.length*6.6+10;page.drawRectangle({x:x(px-w/2),y:y(py+9),width:w*scale,height:18*scale,color:rgb(1,1,1),borderColor:border,borderWidth:.4});label(text,px-font.widthOfTextAtSize(printable(text,font),11)/2,py+4,11);}
+  const members=plan.cables.flatMap(cable=>cable.members.map(member=>({member,conflict:cable.conflict})));
+  if(members.length>12||plan.cables.some(cable=>cable.conflict)){
+    let page=document.addPage([width,height]),cursor=height-64;
+    function header(){page.drawText(tr("Registre des liaisons","Link register"),{x:28,y:height-34,size:17,font:bold,color:ink});cursor=height-64;}
+    header();
+    for(const [index,{member,conflict}] of members.entries()){
+      if(cursor<40){page=document.addPage([width,height]);header();}
+      const row=`${index+1}. ${member}${conflict?` · ${tr("Trajet à corriger","Route needs review")}`:""}`;
+      page.drawText(fit(row,10,width-56,font),{x:28,y:cursor,size:10,font,color:conflict?blue:ink});
+      cursor-=19;
+    }
+  }
   return document.save();
 }

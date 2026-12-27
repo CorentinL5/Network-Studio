@@ -16,6 +16,7 @@ export interface CableLabelEntry {
   gaps?: Point[];
   logical?: boolean;
   pending?: boolean;
+  conflict?: boolean;
   printText?: string;
   printColor?: string;
 }

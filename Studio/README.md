@@ -344,3 +344,13 @@ Large projects with more than 150 devices and multiple sites open in the multisi
 Le test de charge couvre 500 commutateurs et 1 500 liaisons. Le moteur cherche à réduire les croisements et les superpositions sans déplacer les points de passage manuels. Les croisements restants sont signalés graphiquement. Les exports reprennent les couleurs et les libellés des liaisons, même après un changement de zoom ou de sélection. Les fichiers d'import restent limités à 5 Mio.
 
 The load test covers 500 switches and 1,500 links. Routing reduces crossings and overlaps where possible while preserving manual waypoints. Remaining crossings have visual gaps. Exports retain cable colors and labels across zoom and selection changes. The import file limit remains 5 MiB.
+
+### Qualification et plan de travail / Qualification and workspace (0.8.16)
+
+Le plan indique les trajets à corriger lorsqu'un câble ne peut pas contourner les équipements. Les câbles restent sélectionnables et leurs prises restent ancrées. Les faisceaux conservent leurs couloirs après une réorganisation des données. Le PDF physique de grands projets multisites ajoute des feuilles par site et un registre lorsque les liaisons sont nombreuses ou qu'un trajet nécessite une correction.
+
+The canvas marks routes that cannot be confirmed clear. Cables remain selectable and anchored to their sockets. Bundle lane assignments remain stable when project data is reordered. Physical PDFs of large multisite projects include site sheets and a register when there are many links or a route needs review.
+
+La préparation contrôle les ports utilisés plusieurs fois, les noms de fichiers incompatibles, les passerelles IPv4 et des incohérences VLAN/DHCP. Les générateurs Cisco, Huawei VRP, H3C Comware et Junos ont des contrôles supplémentaires sur les profils pris en charge. La qualification des commandes sur le matériel et la version réels reste nécessaire.
+
+Preparation checks duplicate port use, incompatible filenames, IPv4 gateways and VLAN/DHCP inconsistencies. Cisco, Huawei VRP, H3C Comware and Junos generators have additional checks for supported profiles. Commands still require qualification on the actual hardware and version.

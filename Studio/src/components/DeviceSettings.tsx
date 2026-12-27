@@ -488,7 +488,7 @@ export function DeviceSettings({
                   label="Adresse automatique (DHCP)"
                   value={!!port.dhcp}
                   change={(dhcp) =>
-                    updatePort({ dhcp, address: dhcp ? "" : port.address })
+                    updatePort({ dhcp, address: dhcp ? "" : port.address, gateway: dhcp ? "" : port.gateway })
                   }
                 />
               )}

@@ -386,6 +386,8 @@ export function diagnose(topology: Topology): Diagnostic[] {
   }
   const addresses = new Map<string, string>();
   const names = new Set<string>();
+  const nodesById = new Map(topology.nodes.map(node => [node.id, node]));
+  if (nodesById.size !== topology.nodes.length) error("Identifiants d’équipement en double.");
   for (const node of topology.nodes) {
     const d = node.data,
       name = d.hostname || node.id;
@@ -406,15 +408,21 @@ export function diagnose(topology: Topology): Diagnostic[] {
         error(`${name} ${port} : ${(e as Error).message}`);
       }
     };
+    const portNames = new Set<string>();
     for (const p of d.ports) {
+      if (portNames.has(p.name)) error(`${name} : interface ${p.name} en double.`);
+      portNames.add(p.name);
       recordAddress(p.address, p.prefix, p.name);
       for (const sub of p.subinterfaces ?? [])
         recordAddress(sub.address, sub.prefix, `${p.name}.${sub.vlan}`);
       if (p.gateway)
         try {
-          ipv4ToNumber(p.gateway);
-          if (p.address && !contains(p, p.gateway))
-            error(`${name} : passerelle hors du sous-réseau.`);
+          const gateway = ipv4ToNumber(p.gateway);
+          if (p.address) {
+            validateHost(p.gateway, p.prefix);
+            if (gateway === ipv4ToNumber(p.address)) error(`${name} ${p.name} : la passerelle ne peut pas être sa propre adresse.`);
+            else if (!contains(p, p.gateway)) error(`${name} ${p.name} : passerelle hors du sous-réseau.`);
+          }
         } catch (e) {
           error((e as Error).message);
         }
@@ -428,11 +436,11 @@ export function diagnose(topology: Topology): Diagnostic[] {
             `${name} : IPv4 de gestion ${address} déjà utilisée par ${addresses.get(address)}.`,
           );
         else addresses.set(address, `${name} gestion`);
-        if (
-          d.management.gateway &&
-          !contains(d.management, d.management.gateway)
-        )
-          error(`${name} : passerelle de gestion hors du sous-réseau.`);
+        if (d.management.gateway) {
+          validateHost(d.management.gateway, d.management.prefix);
+          if (ipv4ToNumber(d.management.gateway) === ipv4ToNumber(d.management.address)) error(`${name} : la passerelle de gestion ne peut pas être sa propre adresse.`);
+          else if (!contains(d.management, d.management.gateway)) error(`${name} : passerelle de gestion hors du sous-réseau.`);
+        }
       } catch (e) {
         error(`${name} : ${(e as Error).message}`);
       }
@@ -450,9 +458,18 @@ export function diagnose(topology: Topology): Diagnostic[] {
       error(`${name} : ${(e as Error).message}`);
     }
   }
+  const usedPorts = new Set<string>(), edgeIds = new Set<string>();
   for (const edge of topology.edges) {
-    const a = topology.nodes.find((n) => n.id === edge.source),
-      b = topology.nodes.find((n) => n.id === edge.target),
+    if (edgeIds.has(edge.id)) error(`Lien ${edge.id} : identifiant en double.`);
+    edgeIds.add(edge.id);
+    if (edge.source === edge.target) error(`Lien ${edge.id} : les deux extrémités appartiennent au même équipement.`);
+    for (const [id, handle] of [[edge.source, edge.sourceHandle], [edge.target, edge.targetHandle]] as const) {
+      const key = JSON.stringify([id, handle]);
+      if (usedPorts.has(key)) error(`${nodesById.get(id)?.data.hostname ?? id} ${handle} : plusieurs câbles sur le même port.`);
+      usedPorts.add(key);
+    }
+    const a = nodesById.get(edge.source),
+      b = nodesById.get(edge.target),
       p = a?.data.ports.find((p) => p.name === edge.sourceHandle),
       q = b?.data.ports.find((p) => p.name === edge.targetHandle);
     if (!a || !b || !p || !q) {

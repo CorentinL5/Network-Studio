@@ -170,3 +170,42 @@
 
 /* Keep free-socket positions stable when the overview omits interactive handles. */
 .detail-overview .device-node.port-card .port-number { display:block; height:14px; }
+
+/* Rack faces use the same inset and edge treatment across device types. */
+.device-node.port-card .device-chassis:is(.switch,.router,.firewall,.server,.nas) {
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 #ffffff24, 0 2px 3px #10141830;
+}
+.device-node.port-card .device-chassis.switch { background: #39434a; border-color: #687780; }
+.device-node.port-card .device-chassis.router { background: #293d47; border-color: #59717e; }
+.device-node.port-card .device-chassis.firewall { background: #bbc3c5; border-color: #89979b; }
+.device-node.port-card .device-chassis:is(.server,.nas) { background: #343c45; border-color: #687580; }
+.device-node.port-card .device-chassis .chassis-face {
+  border-bottom: 1px solid #131c245c;
+}
+.device-node.port-card .chassis-face .face-brand,
+.device-node.port-card .chassis-face .face-port-count {
+  top: 3px;
+  font: 600 8px/1 Consolas, monospace;
+}
+.device-node.port-card .chassis-face .face-brand { left: 5px; }
+.device-node.port-card .chassis-face .face-port-count { right: 5px; }
+.device-node.port-card .device-chassis.dense-panel {
+  grid-template-columns: 46px minmax(0, 1fr);
+}
+.chassis-side-panel { background: #18232b38; }
+.chassis-side-panel .side-vents {
+  background: repeating-linear-gradient(90deg, #18232b 0 2px, transparent 2px 5px);
+}
+.device-node.port-card .port-slot .port-socket {
+  border-radius: 1px;
+  background: #151c21;
+  box-shadow: inset 0 1px 2px #0008;
+}
+.device-node.port-card .port-slot .port-socket.wired {
+  box-shadow: inset 0 -2px #84bbfa;
+}
+.device-node.port-card .port-slot .port-number {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

@@ -1040,28 +1040,37 @@ function Workspace({
   const visibleVendors = Object.values(vendors).filter(v => vendorFilter === "all" || v.id === vendorFilter);
   const endpoints = nodes.filter(n => !["switch", "ap"].includes(n.data.kind));
   const compactPorts=zoom<.4;
-  const nodePresentation = useMemo(() => {
+  const nodeDetails = useMemo(() => {
     const large=history.present.nodes.length>150;
+    const multisite=sitesOf(history.present).length>1;
     return new Map(history.present.nodes.map(node => {
       const size=deviceFaceLayout(node.data);
-      const outside=large&&camera&&(
-        (node.position.x+size.width)*camera.zoom+camera.x < -100 ||
-        node.position.x*camera.zoom+camera.x > camera.width+100 ||
-        (node.position.y+size.height)*camera.zoom+camera.y < -100 ||
-        node.position.y*camera.zoom+camera.y > camera.height+100);
-      return [node.id, {
+      const detailed = {
         ...node.data,
-        compactPorts:compactPorts||Boolean(outside),
-        compactHandles:large&&(compactPorts||Boolean(outside)),
+        compactPorts:false,
+        compactHandles:false,
         logicalPort:graphIndex.logicalPorts.get(node.id),
         onEditPort: (port: string) => selectDevice(node.id, port),
         occupiedPorts: graphIndex.occupied.get(node.id) ?? [],
         portPresentation: graphIndex.portMedia.get(node.id),
         focusedPort: focusedCable?.source === node.id ? focusedCable.sourceHandle : focusedCable?.target === node.id ? focusedCable.targetHandle : undefined,
-        ...(sitesOf(history.present).length > 1 ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
-      }];
+        ...(multisite ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
+      };
+      return [node.id, {size,detailed,compact:{...detailed,compactPorts:true,compactHandles:large}}];
     }));
-  }, [history.present, graphIndex, selectDevice, focusedCable, compactPorts,camera]);
+  }, [history.present, graphIndex, selectDevice, focusedCable]);
+  const nodePresentation=useMemo(()=>{
+    const large=history.present.nodes.length>150;
+    return new Map(history.present.nodes.map(node=>{
+      const details=nodeDetails.get(node.id)!;
+      const outside=large&&camera&&(
+        (node.position.x+details.size.width)*camera.zoom+camera.x < -100 ||
+        node.position.x*camera.zoom+camera.x > camera.width+100 ||
+        (node.position.y+details.size.height)*camera.zoom+camera.y < -100 ||
+        node.position.y*camera.zoom+camera.y > camera.height+100);
+      return [node.id,compactPorts||outside?details.compact:details.detailed];
+    }));
+  },[history.present,nodeDetails,compactPorts,camera]);
   const displayedNodes = useMemo(() => {
     const selectedSet = new Set(selectedIds);
     return nodes.map(node => ({ ...node, hidden: !visible(node.id), selected: selectedSet.has(node.id), data: nodePresentation.get(node.id) ?? node.data }));

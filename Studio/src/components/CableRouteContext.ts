@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import { planCableRoutes, type CableObstacle, type CableRouteRequest, type PlannedCable } from "../network/cableRoutePlanner";
+import { planCableRoutes, unresolvedCable, type CableObstacle, type CableRouteRequest, type PlannedCable } from "../network/cableRoutePlanner";
 import type { CableLabelEntry } from "../network/cableLabelLayout";
 
 export const CableObstacles = createContext<CableObstacle[]>([]);
@@ -29,6 +29,7 @@ export function createCableRouteStore() {
   const requests = new Map<string,{key:string; request:CableRouteRequest}>();
   const listeners = new Map<string,Set<()=>void>>();
   let obstacles: CableObstacle[] = [];
+  let publishedObstacles: CableObstacle[] | undefined;
   let snapshot = new Map<string, { key:string; route:PlannedCable }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let worker: Worker | undefined;
@@ -47,14 +48,17 @@ export function createCableRouteStore() {
       const keys=new Map(entries.map(({request,key})=>[request.id,key]));
       const publish=(planned:Map<string,PlannedCable>)=>{
         const previous=snapshot,next=new Map<string,{key:string;route:PlannedCable}>();
+        const geometryChanged=publishedObstacles!==input.obstacles;
         const samePoints=(a:PlannedCable["points"],b:PlannedCable["points"])=>a.length===b.length&&a.every((point,i)=>point.x===b[i].x&&point.y===b[i].y);
         for(const [id,route] of planned){
           const key=keys.get(id)!,old=previous.get(id);
-          next.set(id,old?.key===key&&samePoints(old.route.points,route.points)&&samePoints(old.route.gaps,route.gaps)?old:{key,route});
+          next.set(id,old?.key===key&&old.route.conflict===route.conflict&&samePoints(old.route.points,route.points)&&samePoints(old.route.gaps,route.gaps)?old:{key,route});
         }
         snapshot=next;
-        for(const id of new Set([...previous.keys(),...next.keys()]))if(previous.get(id)!==next.get(id))listeners.get(id)?.forEach(listener=>listener());
+        publishedObstacles=input.obstacles;
+        for(const id of new Set([...previous.keys(),...next.keys()]))if(geometryChanged||previous.get(id)!==next.get(id))listeners.get(id)?.forEach(listener=>listener());
       };
+      const recover=()=>publish(entries.length<=60?planCableRoutes(input.requests,input.obstacles):new Map(input.requests.map(request=>[request.id,unresolvedCable(request)])));
       // Routing a dense plan must not block pan, zoom or editing.
       try {
         const job=new Worker(new URL("../network/cableRouteWorker.ts",import.meta.url),{type:"module"});
@@ -66,11 +70,11 @@ export function createCableRouteStore() {
         job.onerror=()=>{
           if (worker!==job) return;
           job.terminate(); worker=undefined;
-          if (entries.length<=60) publish(planCableRoutes(input.requests,input.obstacles));
+          recover();
         };
         job.postMessage(input);
       } catch {
-        if (entries.length<=60) publish(planCableRoutes(input.requests,input.obstacles));
+        recover();
       }
     },70);
   }
@@ -83,8 +87,8 @@ export function createCableRouteStore() {
     },
     remove(id:string) { if (requests.delete(id)) schedule(); },
     subscribe(id:string,listener:()=>void) { const group=listeners.get(id)??new Set<()=>void>();group.add(listener);listeners.set(id,group);return ()=>{group.delete(listener);if(!group.size)listeners.delete(id);}; },
-    get: (id:string)=>snapshot.get(id),
-    dispose() { cancel(); requests.clear(); snapshot.clear(); },
+    get: (id:string,geometry:CableObstacle[])=>publishedObstacles===geometry?snapshot.get(id):undefined,
+    dispose() { cancel(); requests.clear(); snapshot.clear(); publishedObstacles=undefined; },
   };
 }
 export const CableRoutes = createContext<ReturnType<typeof createCableRouteStore> | null>(null);

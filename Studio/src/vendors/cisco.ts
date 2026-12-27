@@ -100,6 +100,8 @@ function createDevice(
 }
 function switchLines(p: Port, vlanIds: Set<number>) {
   if (p.mode === "access") {
+    if (p.nativeVlan !== undefined)
+      throw new Error(`${p.name} : VLAN natif réservé aux trunks.`);
     if (!vlanIds.has(p.vlan))
       throw new Error(`${p.name} : créez d’abord le VLAN ${p.vlan}.`);
     return [
@@ -506,6 +508,8 @@ function generate(device: Device) {
     lines.push(p.enabled ? " no shutdown" : " shutdown", " exit");
     const tags = new Set<number>();
     for (const sub of p.subinterfaces ?? []) {
+      if (sub.enabled && !p.enabled)
+        throw new Error(`${p.name} : activez l’interface parente avant sa sous-interface.`);
       if (!validVlan(sub.vlan) || tags.has(sub.vlan))
         throw new Error("VLAN de sous-interface invalide ou dupliqué.");
       tags.add(sub.vlan);
@@ -563,9 +567,9 @@ function generate(device: Device) {
       !device.ports.some(
         (p) =>
           p.enabled &&
-          ((p.address === pool.gateway && contains(pool, p.address)) ||
+          ((p.address === pool.gateway && p.prefix === pool.prefix && contains(pool, p.address)) ||
             p.subinterfaces?.some(
-              (s) => s.enabled && s.address === pool.gateway,
+              (s) => s.enabled && s.address === pool.gateway && s.prefix === pool.prefix,
             )),
       )
     )

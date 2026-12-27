@@ -14,6 +14,9 @@ import { verificationCommands } from "./verification.ts";
 import { siteFor, sitesOf, auditTopology } from "./audit.ts";
 
 const configurationFilename = /^[a-zA-Z][a-zA-Z0-9_-]*\.[a-zA-Z0-9]+$/;
+function portableFilename(value: string) {
+  return configurationFilename.test(value) && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(value);
+}
 
 function clientConfig(device: Device): Configuration {
   if (!/^[a-zA-Z][a-zA-Z0-9-]{0,62}$/.test(device.hostname))
@@ -134,13 +137,20 @@ export function prepareDeployment(topology: Topology) {
       stage: graph.stages.get(id),
     };
   });
-  const filenames = new Set(["deploiement.md", "verification.md", "inventaire.md", "topologie.json", "dossier.pdf", "manifeste.json", "recette.csv", "cablage.csv", "qualification.md", "intervention.md", "dependances.csv", "matrice-flux.csv", "inventaire-ipv6.csv", "nomenclature.csv", "schema-l1.pdf", "schema-l1.svg", "schema-l2.svg", "schema-l3.svg"]);
+  const filenames = new Set(["deploiement.md", "verification.md", "inventaire.md", "topologie.json", "dossier.pdf", "manifeste.json", "recette.csv", "cablage.csv", "qualification.md", "intervention.md", "dependances.csv", "matrice-flux.csv", "inventaire-ipv6.csv", "nomenclature.csv", "schema-l1.pdf", "schema-l1.svg", "schema-l2.svg", "schema-l3.svg", "qualification.csv", "recette-flux.csv", "recette-materiel.json", "dependances-services.csv", "informations-client.json"]);
+  const candidateNames = new Set<string>();
   for (const { configuration } of devices) {
     if (!configuration) continue;
     const filename = configuration.filename.toLowerCase();
-    if (!configurationFilename.test(configuration.filename) || filenames.has(filename))
+    if (!portableFilename(configuration.filename) || filenames.has(filename))
       findings.push({ severity: "error", message: `Nom de fichier invalide ou en double : ${configuration.filename}` });
     filenames.add(filename);
+    for (const attachment of configuration.attachments ?? []) {
+      const candidate = attachment.filename.toLowerCase();
+      if (!portableFilename(attachment.filename) || candidateNames.has(candidate))
+        findings.push({ severity: "error", message: `Nom de fichier candidat invalide ou en double : ${attachment.filename}` });
+      candidateNames.add(candidate);
+    }
   }
   const byId = new Map(devices.map((device) => [device.id, device]));
   return {
@@ -176,7 +186,7 @@ export function createConfigurationFiles(
   const files: Record<string, Uint8Array> = Object.create(null);
   for (const config of configs) {
     if (
-      !configurationFilename.test(config.filename) ||
+      !portableFilename(config.filename) ||
       files[config.filename] ||
       [
         "DEPLOIEMENT.md",
@@ -190,7 +200,7 @@ export function createConfigurationFiles(
     const attachments = expectedByName.get(config.filename)?.attachments ?? [];
     for (const attachment of attachments) {
       const path = `candidates/${attachment.filename}`;
-      if (!configurationFilename.test(attachment.filename) || files[path])
+      if (!portableFilename(attachment.filename) || files[path])
         throw new Error("Nom de fichier candidat invalide.");
       files[path] = strToU8(attachment.text);
     }

@@ -23,7 +23,13 @@ function makePort(name: string, mode: Port["mode"]): Port {
 }
 
 function validateDevice(device: Device, vendor: string, kind: DeviceKind) {
-  ensureAdvancedSupport(device);
+  // VRP and Comware handle an explicit trunk PVID in the switch renderer.
+  const supportCheck = ["huawei", "h3c"].includes(vendor)
+    ? { ...device, ports: device.ports.map(({ nativeVlan: _native, ...port }) => port) }
+    : device;
+  if (vendor === "juniper" && device.ports.some(port => port.nativeVlan !== undefined))
+    throw new Error("VLAN natif explicite non pris en charge par ce profil Junos.");
+  ensureAdvancedSupport(supportCheck);
   if (device.vendor !== vendor || device.kind !== kind)
     throw new Error("Profil d’équipement incompatible.");
   if (device.firmware && ((vendor === "aruba" && !/^10\.13(?:\.\d+)*$/.test(device.firmware)) || (vendor === "alcatel" && !/^8(?:\.\d+)*$/.test(device.firmware))))
@@ -114,6 +120,9 @@ function switchAdapter(
         if (port.mode === "access" && !ids.has(port.vlan))
           throw new Error(`${port.name} : VLAN ${port.vlan} absent.`);
         if (port.mode === "trunk") trunkVlans(port, ids);
+        if (port.nativeVlan !== undefined &&
+            (port.mode !== "trunk" || !trunkVlans(port, ids).includes(port.nativeVlan)))
+          throw new Error(`${port.name} : le VLAN natif doit être autorisé sur un trunk.`);
         if (port.mode !== "access" && port.mode !== "trunk")
           throw new Error(`${port.name} : mode de port invalide.`);
       }
@@ -151,6 +160,7 @@ function vrpComwareSwitch(id: "huawei" | "h3c", name: string, slot: string) {
         } else {
           const members = trunkVlans(port, ids);
           const command = id === "h3c" ? "port trunk permit vlan" : "port trunk allow-pass vlan";
+          if (port.nativeVlan !== undefined) lines.push(` port trunk pvid vlan ${port.nativeVlan}`);
           for (const vlan of members.filter((vlan) => vlan !== 1))
             lines.push(` ${command} ${vlan}`);
           if (!members.includes(1)) lines.push(` undo ${command} 1`);
@@ -201,6 +211,8 @@ export const juniperAdapter = switchAdapter(
       lines.push(`set vlans ${vlan.name} vlan-id ${vlan.id}`);
     for (const port of device.ports) {
       const base = `set interfaces ${port.name} unit 0 family ethernet-switching`;
+      if (port.nativeVlan !== undefined)
+        throw new Error(`${port.name} : VLAN natif explicite non pris en charge par ce profil Junos.`);
       const members =
         port.mode === "access" ? [port.vlan] : trunkVlans(port, ids);
       lines.push(`${base} interface-mode ${port.mode}`);

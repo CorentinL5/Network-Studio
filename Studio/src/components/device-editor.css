@@ -255,7 +255,7 @@
   color: var(--ink);
   font: 13px/1.55 Consolas, "Cascadia Mono", monospace;
 }
-.device-editor .danger.full { align-self: flex-start; margin-top: var(--space-3, 12px); }
+.device-editor .danger.full { align-self: flex-start; width: auto; margin-top: var(--space-3, 12px); padding-inline: 12px; }
 .device-editor .bulk-port-editor { display: grid; gap: var(--space-3, 12px); }
 .device-editor .bulk-port-editor p { margin: 0; font-size: 14px; }
 .device-editor .bulk-port-editor ul {
@@ -321,8 +321,8 @@
   .device-editor .editor-sidebar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-3, 12px);
-    padding: var(--space-3, 12px) var(--space-4, 16px);
+    gap: 8px;
+    padding: 8px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -333,14 +333,15 @@
   .device-editor .editor-sections button { display: none; }
   .device-editor .editor-nav-title { padding: 0 0 var(--space-1, 4px); }
   .device-editor .editor-actions {
+    order: 4;
     flex-direction: row;
     flex-wrap: wrap;
     gap: var(--space-1, 4px);
-    padding-top: var(--space-2, 8px);
+    padding-top: 4px;
     border-top: 1px solid var(--line);
   }
-  .device-editor .editor-actions .editor-nav-title { width: 100%; }
-  .device-editor .editor-actions button { width: auto; min-height: 40px; }
+  .device-editor .editor-actions .editor-nav-title { display: none; }
+  .device-editor .editor-actions button { width: auto; min-height: 40px; flex: 1 1 auto; justify-content: center; padding-inline: 5px; }
   .device-editor .editor-toolbar,
   .device-editor .editor-quick-nav { padding: 0; border: 0; }
   .device-editor .editor-main { padding: var(--space-4, 16px); gap: var(--space-4, 16px); }
@@ -349,7 +350,7 @@
   .device-editor input[type="checkbox"] { min-height: 16px; }
   .device-save-bar { padding: var(--space-2, 8px) var(--space-4, 16px) max(var(--space-2, 8px), env(safe-area-inset-bottom)); }
   .device-save-bar span { flex-basis: 100%; }
-  .device-save-bar button { min-height: 40px; }
+  .device-save-bar button { min-height: 40px; flex: 1 1 auto; }
 }
 
 @media (min-width: 701px) {

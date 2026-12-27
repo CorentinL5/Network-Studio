@@ -1,4 +1,4 @@
-import { routePortCable, cableCorridorCandidates, manualPortCable, type Bounds, type Point, type SocketDirection } from "./portCableRoute.ts";
+import { routePortCable, cableCorridorCandidates, manualPortCable, manualRouteConflict, type Bounds, type Point, type SocketDirection } from "./portCableRoute.ts";
 import type { CableSegment } from "./cableLabelLayout.ts";
 
 export type CableObstacle = Bounds & { id: string; siteId?: string };
@@ -21,6 +21,13 @@ export interface CableRouteRequest {
 export interface PlannedCable {
   points: Point[];
   gaps: Point[];
+  conflict?: boolean;
+}
+
+/** Preserve every connection even when no valid corridor exists. Mark it for correction. */
+export function unresolvedCable(request: CableRouteRequest): PlannedCable {
+  const {start,end,a,b,sourceSide,targetSide,manual}=request;
+  return {points:manualPortCable(start,end,a,b,sourceSide,targetSide,manual??[]),gaps:[],conflict:true};
 }
 
 const segments = (points: Point[]): CableSegment[] => points.slice(1).map((point, index) => [points[index], point]);
@@ -128,9 +135,11 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
   const alternatives = new Map<string,{points:Point[]; parts:CableSegment[]; base:number}[]>();
   const assignments = new Map<string,ReservedSegment[]>();
   function assign(id:string) {
+    const candidates=alternatives.get(id)??[];
+    if(!candidates.length)return;
     for(const item of assignments.get(id)??[]) reserved.remove(item);
     let best: Point[] | undefined, bestScore = Infinity;
-    for (const candidate of alternatives.get(id)??[]) {
+    for (const candidate of candidates) {
       let score=candidate.base;
       for (const segment of candidate.parts) {
         for (const occupied of reserved.nearby(segment)) {
@@ -145,8 +154,8 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     if (!best) return;
     reserve(id,best);
   }
-  function reserve(id:string,points:Point[]) {
-    routes.set(id,{points,gaps:[]});
+  function reserve(id:string,points:Point[],conflict=false) {
+    routes.set(id,{points,gaps:[],...(conflict?{conflict:true}:{})});
     const assigned=segments(points).map(segment=>({id,segment}));
     assignments.set(id,assigned);
     assigned.forEach(item=>reserved.add(item));
@@ -183,16 +192,16 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
       return {points,parts,base};
     }).filter(candidate=>candidate.parts.reduce((sum,segment)=>sum+length(segment),0)<=maxLength));
     assign(id);
+    if(!routes.has(id))reserve(id,unresolvedCable(request).points,true);
   }
   // Improve early decisions once all other paths are known. Reversing the
   // order gives crowded local links a chance to move before the long trunks.
   for(const request of [...ordered].reverse()) assign(request.id);
-  // Free overlapping corridors without increasing the number of crossings.
-  // This pass only revisits cables that actually share a stretch of line.
+  // Improve congested routes without introducing new crossings or overlaps.
   for(const request of ordered) {
     if(request.manual?.length)continue;
     const current=routes.get(request.id);
-    if(!current)continue;
+    if(!current||current.conflict)continue;
     const before=congestion(request.id,segments(current.points));
     if(before.overlap<12&&before.crossings===0)continue;
     let best:{points:Point[];base:number;overlap:number;crossings:number}|undefined;
@@ -209,9 +218,11 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
   // A crossing gap belongs to just one trunk. Branch buses remain continuous.
   const painted=cableOccupancy();
   requests.forEach(r=>r.branches.forEach(segment=>painted.add({id:r.id,segment})));
-  for(const {id} of ordered) {
+  for(const request of ordered) {
+    const {id}=request;
     const route=routes.get(id);
     if(!route) continue;
+    if(request.manual?.length&&manualRouteConflict(route.points,request.a,request.b,obstacles.filter(box=>box.id!==request.source&&box.id!==request.target)))route.conflict=true;
     for(const segment of segments(route.points)) {
       for(const occupied of painted.nearby(segment)) {
         if(occupied.id===id) continue;

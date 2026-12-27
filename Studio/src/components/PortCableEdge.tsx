@@ -88,7 +88,7 @@ export function PortCableEdge(props: EdgeProps) {
   },[planner,request,key,obstacles]);
   useEffect(()=>()=>planner?.remove(id),[planner,id]);
   const subscribe=useCallback((listener:()=>void)=>planner?planner.subscribe(id,listener):noSubscribe(),[planner,id]);
-  const planned = useSyncExternalStore(subscribe,()=>planner?.get(id));
+  const planned = useSyncExternalStore(subscribe,()=>planner?.get(id,obstacles));
   const currentPlan = planned?.key===key ? planned?.route : undefined;
   const route = useMemo(() => {
     if(aBounds&&bBounds&&segmentDrag){const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,segmentWaypoints(segmentDrag.original,segmentDrag.index,segmentDrag.point),obstacles.filter(box=>box.id!==source&&box.id!==target));return {...roundedPortCable(points),points};}
@@ -103,7 +103,9 @@ export function PortCableEdge(props: EdgeProps) {
     const fallback = getSmoothStepPath({ sourceX: start.point.x, sourceY: start.point.y, targetX: end.point.x, targetY: end.point.y, sourcePosition, targetPosition, offset: Math.min(24, offset), borderRadius: 6 });
     return { path: fallback[0], labelX: fallback[1], labelY: fallback[2], points: [] as Point[] };
   }, [currentPlan, manual, dragged, segmentDrag, aBounds, bBounds, start, end, sourceSide, targetSide, bundled, offset, obstacles, source, target, sourcePosition, targetPosition,planner]);
-  const conflict=Boolean((manual?.length||segmentDrag||dragged)&&aBounds&&bBounds&&manualRouteConflict(route.points,aBounds,bBounds,obstacles.filter(box=>box.id!==source&&box.id!==target)));
+  const conflict=Boolean(dragged||segmentDrag||(!currentPlan&&manual?.length)
+    ? aBounds&&bBounds&&manualRouteConflict(route.points,aBounds,bBounds,obstacles.filter(box=>box.id!==source&&box.id!==target))
+    : currentPlan?.conflict);
   const text = !editing && typeof label === "string" ? label : "";
   const fontSize = typeof labelStyle?.fontSize === "number" ? labelStyle.fontSize : 12;
   const priority = data?.focused ? 4 : bundled ? 3 : data?.logical ? 2 : 1;
@@ -126,17 +128,17 @@ export function PortCableEdge(props: EdgeProps) {
       preferred: { x: route.labelX, y: route.labelY }, route: routeSegments,
       segments: dimmed ? [] : [...routeSegments, ...start.segments, ...end.segments],
       pickSegments:[...routeSegments.map(segment=>({segment,trunk:true})),...start.picks,...end.picks],gaps,logical:Boolean(data?.logical),
-      pending:Boolean(planner&&obstacles.length>150&&!currentPlan),printText:typeof data?.printText==="string"?data.printText:undefined,printColor:typeof data?.printColor==="string"?data.printColor:undefined });
+      pending:Boolean(planner&&!currentPlan),conflict,printText:typeof data?.printText==="string"?data.printText:undefined,printColor:typeof data?.printColor==="string"?data.printColor:undefined });
     return () => registry.remove(id);
-  }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed, gaps,data?.logical,data?.printText,data?.printColor,planner,obstacles.length,currentPlan]);
+  }, [registry, id, text, members, priority, fontSize, stroke, route, start, end, dimmed, gaps,data?.logical,data?.printText,data?.printColor,planner,currentPlan,conflict]);
   const bounds = gaps.length ? { x:Math.min(...route.points.map(p=>p.x))-20, y:Math.min(...route.points.map(p=>p.y))-20, width:Math.max(...route.points.map(p=>p.x))-Math.min(...route.points.map(p=>p.x))+40, height:Math.max(...route.points.map(p=>p.y))-Math.min(...route.points.map(p=>p.y))+40 } : undefined;
   return <>
-    {conflict&&<title>{language==="fr"?"Trajet manuel traversant un équipement":"Manual route crosses a device"}</title>}
+    {conflict&&<title>{language==="fr"?"Trajet à corriger : aucun passage libre confirmé":"Route needs review: no clear path confirmed"}</title>}
     {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4.5} fill="black"/>)}</mask></defs>}
     {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={Number(style?.opacity ?? 1)} pointerEvents="none" className="cable-branch"/>}
     <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={{...style,...(bounds?{mask:`url(#${maskId})`}:{}),...(conflict?{stroke:"#d57a59",strokeDasharray:"5 4"}:{})}} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
     {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={hitWidth} className="cable-pick-path" pointerEvents="stroke"
-      role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}`}
+      role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}${conflict?(language==="fr"?" · Trajet à corriger":" · Route needs review"):""}`}
       onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}
       onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();pick(members.map(member=>member.id),data?.logical?id:undefined,event.shiftKey);}}}/>}
     {pick && bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke="transparent" strokeWidth={hitWidth*0.67} className="cable-pick-path" pointerEvents="stroke" onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}/>}

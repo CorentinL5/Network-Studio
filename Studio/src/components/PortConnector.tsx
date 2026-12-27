@@ -10,14 +10,15 @@ export function PortConnector({ medium }: { medium: Medium | "sfp" }) {
         </g>
       ) : medium === "fiber" || medium === "dac" || medium === "sfp" ? (
         <g>
-          <rect x="1.5" y="3" width="21" height="14" rx="1" fill="#8796a2" stroke="#afbfce"/>
-          <rect x="4" y="6" width="16" height="8" rx="1" fill="#131c26"/>
+          <path d="M2 3h20v14H2z" fill="#75838c" stroke="#a9b5bd" strokeWidth="1"/>
+          <path d="M4 5h16v10H4z" fill="#131c26" stroke="#485761" strokeWidth=".7"/>
           {medium === "fiber" ? (
             <g fill="#d5e6f4" stroke="#708599">
               <circle cx="8" cy="10" r="2.3"/>
               <circle cx="16" cy="10" r="2.3"/>
             </g>
           ) : medium === "dac" ? <path d="M7 10h10" stroke="#b4c9e3" strokeWidth="3"/> : <path d="M6 8h12v4H6z" fill="#26323d" stroke="#798996"/>}
+          <path d="M3 16h18" stroke="#47565f" strokeWidth=".7"/>
         </g>
       ) : (
         <g>

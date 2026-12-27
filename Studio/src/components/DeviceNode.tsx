@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import { useLanguage } from "../i18n/Language";
 import { vendors } from "../vendors";
@@ -14,7 +14,7 @@ const kindNames = {
 };
 const vlanColor = (id: number) => `hsl(${(id * 137.508) % 360} 58% 45%)`;
 
-export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
+export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
   const { t, language } = useLanguage();
   const updateNodeInternals = useUpdateNodeInternals();
   const compactPorts=Boolean(data.compactPorts);
@@ -69,7 +69,7 @@ export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
       </div>
     </div>
   );
-}
+});
 
 function ChassisFace({ kind, brand, enabled, portCount, compact }: {
   kind: NetworkNode["data"]["kind"];
@@ -116,32 +116,32 @@ function ChassisFace({ kind, brand, enabled, portCount, compact }: {
   }
   return (
     <div className={`chassis-face chassis-face-${kind}`} aria-hidden="true">
-      <svg viewBox="0 0 180 38" className="face-art" preserveAspectRatio="none">
+      <svg viewBox="0 0 180 30" className="face-art" preserveAspectRatio="none">
         {kind === "server" || kind === "nas" ? (
           <g fill="#17212b" stroke="#677481">
             {[0, 1, 2, 3].map(i => <g key={i}>
-              <rect x={32 + i * 27} y="7" width="23" height="24" rx="1" />
-              <path d={`M${36 + i * 27} 12h15m-15 4h15m-15 4h15`} stroke="#586674" />
-              <circle cx={50 + i * 27} cy="26" r="1.4" fill="#6d7f8e" stroke="none" />
+              <rect x={43 + i * 25} y="5" width="21" height="20" rx="1" />
+              <path d={`M${47 + i * 25} 10h13m-13 4h13m-13 4h13`} stroke="#586674" />
+              <circle cx={60 + i * 25} cy="22" r="1.2" fill="#6d7f8e" stroke="none" />
             </g>)}
           </g>
         ) : kind === "firewall" ? (
-          <g fill="#727c83">
-            {Array.from({ length: 30 }, (_, i) => <circle key={i} cx={100 + (i % 10) * 6} cy={12 + Math.floor(i / 10) * 6} r="1.6"/>)}
+          <g fill="#727c83" opacity=".8">
+            {Array.from({ length: 24 }, (_, i) => <circle key={i} cx={52 + (i % 12) * 6} cy={10 + Math.floor(i / 12) * 7} r="1.45"/>)}
           </g>
         ) : kind === "router" ? (
           <g stroke="#72808c" strokeWidth="1.3">
-            {Array.from({ length: 8 }, (_, i) => <path key={i} d={`M${86 + i * 8} 11l-4 15`} />)}
+            {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M${53 + i * 8} 7l-4 15`} />)}
           </g>
         ) : (
-          <g stroke="#657380" strokeWidth="1">
-            {Array.from({ length: 13 }, (_, i) => <path key={i} d={`M${82 + i * 6} 12v12`} />)}
+          <g stroke="#657380" strokeWidth="1.2">
+            {Array.from({ length: 14 }, (_, i) => <path key={i} d={`M${50 + i * 5} 8v14`} />)}
           </g>
         )}
-        <circle cx="18" cy="26" r="2" fill={status} />
+        <circle cx="10" cy="22" r="2" fill={status} />
         {kind === "router" || kind === "firewall" ? <g>
-          <rect x="27" y="22" width="11" height="6" fill="#111922" stroke="#72808c" />
-          <path d="M29 24h7" stroke="#9aa5ae" />
+          <rect x="20" y="18" width="13" height="7" rx=".7" fill="#111922" stroke="#72808c" />
+          <path d="M23 20h7" stroke="#9aa5ae" />
         </g> : null}
       </svg>
       <span className="face-brand">{brand}</span>
