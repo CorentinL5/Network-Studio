@@ -394,3 +394,9 @@ Draw.io PNG exports containing an embedded XML model are parsed locally before O
 Le zoom et la sélection conservent les trajets, faisceaux et points d'ancrage des libellés existants. Une branche sélectionnée est mise en évidence dans son faisceau. L'ouverture du mode de modification conserve également le trajet. Seule une modification de la géométrie ou une action de routage explicite recalcule les liaisons.
 
 Zoom and selection preserve existing routes, bundles and label anchors. A selected branch is highlighted within its bundle. Entering route editing also preserves geometry. Actual geometry changes or explicit routing edits trigger recalculation.
+
+### Navigation de l’éditeur / Editor navigation (0.8.23)
+
+Le panneau latéral se réduit en barre de navigation permanente sur ordinateur. Le catalogue et la topologie restent accessibles dans toutes les vues, sur ordinateur et téléphone. La recherche retrouve les équipements par nom, modèle, IP ou site. La sélection ouvre le site et centre le plan sur l’équipement. La réduction et la réouverture du panneau préservent les câbles et le zoom.
+
+The desktop sidebar collapses into a persistent navigation rail. Catalogue and topology remain accessible in every view, on desktop and mobile. Search finds devices by name, model, IP or site. Selection opens the site and centers the drawing on the device. Collapsing and reopening the sidebar preserves cables and zoom.

@@ -273,8 +273,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .deferred-panel { background: var(--surface); color: var(--ink); border-color: var(--line); }
 
 @media (min-width: 701px) {
-  .workspace.workspace-popup.desktop-workspace { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .workspace.workspace-popup.desktop-workspace.catalog-open { grid-template-columns: 242px minmax(0, 1fr); }
+  .workspace.workspace-popup.desktop-workspace { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .workspace.workspace-popup.desktop-workspace.catalog-open { grid-template-columns: 260px minmax(0, 1fr); }
   .workspace-popup .canvas-header { min-height: 42px; padding: 3px var(--space-3); flex-wrap: nowrap; }
   .workspace-popup .canvas-header .project-heading { flex: 1; min-width: 0; }
   .workspace-popup .canvas-header .project-heading input { font-size: var(--text-heading); }
@@ -350,9 +350,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* Docked editor navigation, grid and document status. */
 .dock-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; background: var(--rail); border-bottom: 1px solid var(--line); min-height: 42px; }
 .dock-tabs { display: flex; flex: 1; align-self: stretch; min-width: 0; }
-.dock-tabs button { flex: 1; min-width: 0; padding: 0 5px; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--subtle); font-weight: 500; font-size: 12px; }
+.dock-tabs button { display:flex; align-items:center; justify-content:center; gap:5px; flex: 1; min-width: 0; padding: 0 5px; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--subtle); font-weight: 550; font-size: 12px; }
+.dock-tabs button svg { flex: none; }
+.dock-tabs button:hover { color:var(--ink); background:var(--panel); }
 .dock-tabs button[aria-pressed=true] { border-bottom-color: var(--accent); color: var(--ink); background: var(--surface); }
 .dock-header > .icon-button { min-width: 28px; min-height: 30px; }
+.dock-header > .dock-collapse { margin: 0 4px; min-width:30px; }
+.editor-dock-rail { display:flex; flex-direction:column; align-items:center; gap:5px; padding:5px 3px; background:var(--rail); border-right:1px solid var(--line); min-width:0; }
+.editor-dock-rail button { display:grid; place-items:center; width:38px; height:38px; border:1px solid transparent; border-radius:3px; background:transparent; color:var(--subtle); padding:0; cursor:pointer; }
+.editor-dock-rail button:hover,.editor-dock-rail button:focus-visible { background:var(--surface); color:var(--accent); border-color:var(--line); }
+.dock-rail-divider { height:1px; width:30px; background:var(--line); margin:1px 0; }
 .desktop-catalog { padding: 0; overflow-y: auto; scrollbar-width: thin; }
 .desktop-catalog .catalog-filter { padding: 10px 10px; gap: 8px; border-bottom: 1px solid var(--line); }
 .desktop-catalog .catalog-filter label { gap: 4px; font-weight: 500; }
@@ -365,14 +372,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .desktop-catalog .catalog-item > svg { width: 13px; opacity: .7; }
 .desktop-catalog .catalog-help { margin: 0; padding: 10px; font-size: 11px; border-top: 1px solid var(--line); }
 .topology-outline section { border-bottom: 1px solid var(--line); padding-bottom: 3px; }
-.topology-outline h3 { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; padding: 8px 10px; background: var(--rail); color: var(--subtle); }
-.topology-outline h3 small { font: 11px Consolas, monospace; }
+.outline-search { display:flex; align-items:center; gap:8px; padding:10px; border-bottom:1px solid var(--line); color:var(--subtle); background:var(--surface); }
+.outline-search svg { flex:0 0 auto; }
+.outline-search input { width:100%; min-width:0; font-size:12px; padding:6px 8px; }
+.outline-site { display:flex; width:100%; align-items:center; gap:7px; text-align:left; font-size:12px; font-weight:600; padding:8px 10px; min-height:34px; background:var(--rail); color:var(--ink); border:0; border-bottom:1px solid var(--line); }
+.outline-site span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.outline-site small { font: 11px Consolas, monospace; color:var(--subtle); }
+.outline-site svg { flex:none; color:var(--subtle); }
+.outline-site[aria-expanded=false] svg { transform:rotate(-90deg); }
+.outline-site:hover { background:var(--panel); }
+.outline-empty { color:var(--subtle); font-size:12px; margin:12px; }
 .outline-device { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 10px; border: 0; border-left: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ink); }
 .outline-device:hover, .outline-device[aria-pressed=true] { background: var(--accent-soft); border-left-color: var(--accent); }
 .outline-device > svg { flex: none; color: var(--subtle); }
 .outline-device > span { display: grid; min-width: 0; gap: 1px; }
 .outline-device strong { font: 600 12px Consolas, monospace; }
 .outline-device small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--subtle); }
+.outline-device strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.outline-device { min-height:38px; padding-left:20px; }
 .status-end { margin-left: auto; display: flex; gap: 10px; align-items: center; flex: none; }
 .zoom-readout { padding-right: 10px; border-right: 1px solid var(--line); color: var(--subtle); font: 11px Consolas, monospace; white-space: nowrap; }
 .react-flow__edge-text { font-family: "Segoe UI", Arial, sans-serif; font-weight: 500; }
@@ -648,6 +665,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .desktop-catalog .dock-header { min-height: 44px; }
 }
 @media (max-width: 700px) {
+  .mobile-catalog .dock-header { position:static; margin:-4px 0 8px; min-height:46px; border:1px solid var(--line); }
+  .mobile-catalog .dock-tabs button { min-height:44px; font-size:13px; }
+  .mobile-catalog .outline-device { min-height:48px; padding-block:8px; }
+  .mobile-catalog .outline-site { min-height:44px; }
   .workspace-popup .canvas-header { padding: 4px 10px; }
   .workspace-popup .project-heading input:not([type]) { font-size: 16px; }
   .workspace-popup .drawing-toolbar { padding: 3px 6px; gap: 2px; }

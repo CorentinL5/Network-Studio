@@ -33,7 +33,7 @@ import {
   Search,
   ShieldCheck,
   HardDrive,
-  FolderOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2,
+  FolderOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2, PanelLeftClose, PanelLeftOpen, ListTree, Layers3,
 } from "lucide-react";
 import {
   prepareDeployment,
@@ -605,6 +605,9 @@ function Workspace({
   const [workspacePanel, setWorkspacePanel] = useState<"catalog" | "connect" | null>(null);
   const [catalogExpanded, setCatalogExpanded] = useState(() => !mobile && matchMedia("(min-width: 1061px)").matches);
   const [dockView, setDockView] = useState<"catalog" | "outline">("catalog");
+  const [outlineSearch,setOutlineSearch]=useState("");
+  const [collapsedOutlineSites,setCollapsedOutlineSites]=useState<string[]>([]);
+  const dockTabRef=useRef<HTMLButtonElement>(null),railRef=useRef<HTMLButtonElement>(null);
   const [stageOpen, setStageOpen] = useState<Stage | null>(null);
   const [topology, setTopology] = useState(project.topology),
     ref = useRef(project.topology),
@@ -688,12 +691,33 @@ function Workspace({
     [simulation, setSimulation] = useState<SimulationResult | null>(null);
   const instance = useRef<ReactFlowInstance<NetworkNode, Edge> | null>(null);
   const flowViewport = useRef<HTMLDivElement>(null);
+  const pendingOutlineFocus=useRef<string|null>(null);
+  const centerOutlineDevice=useCallback(()=>{
+    const id=pendingOutlineFocus.current,flow=instance.current,element=flowViewport.current;
+    if(!id||!flow?.viewportInitialized||!element)return;
+    const node=ref.current.nodes.find(item=>item.id===id);
+    if(!node)return;
+    const internal=flow.getInternalNode(id),face=deviceFaceLayout(node.data);
+    const position=internal?.internals.positionAbsolute??node.position;
+    const width=internal?.measured.width??face.width,height=internal?.measured.height??face.height;
+    const targetZoom=Math.max(.025,Math.min(1.25,(element.clientWidth-64)/width,(element.clientHeight-64)/height));
+    pendingOutlineFocus.current=null;
+    void flow.setCenter(position.x+width/2,position.y+height/2,{zoom:targetZoom});
+  },[]);
   const dockedCatalog = !mobile && catalogExpanded;
   const stageMenuAnchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const fit = window.setTimeout(() => void instance.current?.fitView(fitOptions), 100);
-    return () => window.clearTimeout(fit);
-  }, [mobile, dockedCatalog]);
+    const element=flowViewport.current;
+    if(!element||canvasView!=="physical")return;
+    const observer=new ResizeObserver(()=>{
+      const viewport=instance.current?.getViewport();
+      if(!viewport)return;
+      const width=element.clientWidth,height=element.clientHeight;
+      setCamera(previous=>previous&&previous.width===width&&previous.height===height&&previous.x===viewport.x&&previous.y===viewport.y&&previous.zoom===viewport.zoom?previous:{...viewport,width,height});
+    });
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  }, [canvasView,mobile,dockedCatalog]);
   const { nodes, edges } = topology;
   const sites = sitesOf(topology);
   const visibleSite = canvasView !== "sites" && sites.some((site) => site.id === siteFilter)
@@ -1205,30 +1229,60 @@ function Workspace({
       frame.x < other.x + other.width && frame.x + frame.width > other.x &&
       frame.y < other.y + other.height && frame.y + frame.height > other.y));
   }, [history.present, nodes, graphIndex, visibleSite]);
+  function openDock(view:"catalog"|"outline") {
+    setDockView(view);
+    if(mobile)setWorkspacePanel("catalog");
+    else {
+      setCatalogExpanded(true);
+      if(!dockedCatalog)requestAnimationFrame(()=>dockTabRef.current?.focus());
+    }
+  }
+  function collapseDock(){
+    setCatalogExpanded(false);
+    requestAnimationFrame(()=>railRef.current?.focus());
+  }
+  const outlineGroups=useMemo(()=>{
+    if(dockView!=="outline")return [];
+    const query=outlineSearch.trim().toLocaleLowerCase();
+    const groups=new Map<string,NetworkNode[]>();
+    for(const node of history.present.nodes){
+      const site=graphIndex.siteById.get(node.id);
+      if(!site)continue;
+      if(query&&!`${node.data.hostname} ${node.data.model??node.data.vendor} ${site.name} ${node.data.management?.address??""} ${node.data.ports.map(port=>port.address).join(" ")}`.toLocaleLowerCase().includes(query))continue;
+      const members=groups.get(site.id)??[];members.push(node);groups.set(site.id,members);
+    }
+    return sitesOf(history.present).flatMap(site=>{const members=groups.get(site.id)??[];return members.length?[{site,members}]:[];});
+  },[history.present,graphIndex,dockView,outlineSearch]);
   const catalog = (
-    <aside className={mobile ? "mobile-catalog" : "catalog desktop-catalog"}>
-      {!mobile && <div className="dock-header">
+    <aside id="studio-navigation" aria-label={language==="fr"?"Panneau de navigation":"Navigation panel"} className={mobile ? "mobile-catalog" : "catalog desktop-catalog"}>
+      <div className="dock-header">
         <div className="dock-tabs" role="group" aria-label={language === "fr" ? "Panneau de navigation" : "Navigation panel"}>
-          <button type="button" aria-pressed={dockView === "catalog"} onClick={() => setDockView("catalog")}>{language === "fr" ? "Catalogue" : "Catalog"}</button>
-          <button type="button" aria-pressed={dockView === "outline"} onClick={() => setDockView("outline")}>{language === "fr" ? "Topologie" : "Topology"}</button>
+          <button ref={dockView==="catalog"?dockTabRef:undefined} type="button" aria-pressed={dockView === "catalog"} onClick={() => setDockView("catalog")}><Layers3 size={15}/>{language === "fr" ? "Catalogue" : "Catalog"}</button>
+          <button ref={dockView==="outline"?dockTabRef:undefined} type="button" aria-pressed={dockView === "outline"} onClick={() => setDockView("outline")}><ListTree size={15}/>{language === "fr" ? "Topologie" : "Topology"}</button>
         </div>
-        <button className="icon-button" aria-label={t("Fermer le catalogue")} title={t("Fermer le catalogue")} onClick={() => setCatalogExpanded(false)}><X size={15}/></button>
-      </div>}
-      {!mobile && dockView === "outline" ? <div className="topology-outline">{sites.map(site => {
-        const members = nodes.filter(node => graphIndex.siteById.get(node.id)?.id === site.id);
-        return <section key={site.id}><h3><span>{site.name}</span><small>{members.length}</small></h3>
+        {!mobile&&<button className="icon-button dock-collapse" aria-label={language==="fr"?"Réduire le panneau latéral":"Collapse sidebar"} title={language==="fr"?"Réduire le panneau latéral":"Collapse sidebar"} onClick={collapseDock}><PanelLeftClose size={17}/></button>}
+      </div>
+      {dockView === "outline" ? <div className="topology-outline">
+        <div className="outline-search"><Search size={15}/><input aria-label={language==="fr"?"Rechercher dans la topologie":"Search topology"} placeholder={language==="fr"?"Nom, IP ou site":"Name, IP or site"} value={outlineSearch} onChange={event=>{setOutlineSearch(event.target.value);setCollapsedOutlineSites([]);}}/></div>
+        {outlineGroups.map(({site,members}) => {
+        const collapsed=collapsedOutlineSites.includes(site.id);
+        return <section key={site.id}><button className="outline-site" type="button" aria-expanded={!collapsed} onClick={()=>setCollapsedOutlineSites(previous=>previous.includes(site.id)?previous.filter(id=>id!==site.id):[...previous,site.id])}><ChevronDown size={14}/><span>{site.name}</span><small>{members.length}</small></button>
+          {!collapsed&&<div className="outline-members">
           {members.map(node => {
             const Icon = kinds[node.data.kind].icon;
             return <button key={node.id} className="outline-device" aria-pressed={selectedIds.includes(node.id)} onClick={() => {
-              if (!visible(node.id)) setSiteFilter(site.id);
+              if (!visible(node.id)||canvasView==="sites") setSiteFilter(site.id);
+              pendingOutlineFocus.current=node.id;
+              if(canvasView!=="physical"){instance.current=null;setCanvasView("physical");}
+              if(mobile)setWorkspacePanel(null);
               setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false); setSelectedId(node.id); setSelection([node.id]); setInitialPort(undefined);
-              window.setTimeout(() => void instance.current?.fitView({ ...fitOptions, nodes: [{ id: node.id }] }), 80);
+              requestAnimationFrame(centerOutlineDevice);
             }} onDoubleClick={() => selectDevice(node.id)}>
               <Icon size={16}/><span><strong>{node.data.hostname}</strong><small>{node.data.model ?? t(kinds[node.data.kind].name)}</small></span>
             </button>;
-          })}
+          })}</div>}
         </section>;
-      })}</div> : <>
+      })}{!outlineGroups.length&&<p className="outline-empty">{language==="fr"?"Aucun équipement trouvé.":"No devices found."}</p>}</div> : <>
       <div className="catalog-filter">
         <label>
           {t("Constructeur")}
@@ -1389,10 +1443,9 @@ function Workspace({
     setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false);
     if (isProjectAction(id)) {
       onProjectAction(id);
-    } else if (id === "catalog" && !mobile) {
-      setCatalogExpanded(true);
-      setDockView("catalog");
-    } else if (id === "catalog" || id === "connect") {
+    } else if (id === "catalog") {
+      openDock("catalog");
+    } else if (id === "connect") {
       setWorkspacePanel(id);
     } else if (id === "prepare") {
       reviewDeployment();
@@ -1427,7 +1480,12 @@ function Workspace({
   return (
     <>
       <div className={`workspace workspace-popup ${mobile ? "" : "desktop-workspace"} ${dockedCatalog ? "catalog-open" : ""}`}>
-        {dockedCatalog && catalog}
+        {dockedCatalog ? catalog : !mobile&&<aside id="studio-navigation" className="editor-dock-rail" aria-label={language==="fr"?"Panneau de navigation réduit":"Collapsed navigation panel"}>
+          <button ref={railRef} type="button" aria-controls="studio-navigation" aria-expanded={false} aria-label={language==="fr"?"Rouvrir le panneau latéral":"Expand sidebar"} title={language==="fr"?"Rouvrir le panneau latéral":"Expand sidebar"} onClick={()=>openDock(dockView)}><PanelLeftOpen size={19}/></button>
+          <span className="dock-rail-divider" aria-hidden="true"/>
+          <button type="button" aria-label={language==="fr"?"Ouvrir Catalogue":"Open catalog"} title={language==="fr"?"Catalogue":"Catalog"} onClick={()=>openDock("catalog")}><Layers3 size={19}/></button>
+          <button type="button" aria-label={language==="fr"?"Ouvrir Topologie":"Open topology"} title={language==="fr"?"Topologie":"Topology"} onClick={()=>openDock("outline")}><ListTree size={19}/></button>
+        </aside>}
 
         <main className="canvas" onKeyDown={event => {
           if (event.defaultPrevented || document.querySelector("dialog[open]") || (event.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]")) return;
@@ -1455,11 +1513,8 @@ function Workspace({
             <select className="canvas-view-select" aria-label={language==="fr"?"Vue du plan":"Canvas view"} value={canvasView} onChange={event=>{setCanvasView(event.target.value as typeof canvasView);setEditingCableRoute(false);setFocusedCableId(null);setFocusedLogicalId(null);setSelection([]);setSelectedId(null);}}>
               <option value="physical">{language==="fr"?"Physique":"Physical"}</option><option value="logical">{language==="fr"?"Logique":"Logical"}</option><option value="sites">{language==="fr"?"Multisite":"Multisite"}</option>
             </select>
-            {canvasView==="physical" && <><button className="drawing-add" aria-label={language==="fr"?"Équipement":"Device"} title={language==="fr"?"Ajouter un équipement":"Add device"} aria-expanded={mobile ? workspacePanel === "catalog" : dockedCatalog && dockView === "catalog"} onClick={() => {
-              if (mobile && workspacePanel === "catalog") setWorkspacePanel(null);
-              else if (!mobile && dockedCatalog && dockView === "catalog") setCatalogExpanded(false);
-              else openTool("catalog");
-            }}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
+            {mobile&&canvasView!=="physical"&&<button aria-label={language==="fr"?"Ouvrir le panneau de navigation":"Open navigation panel"} title={language==="fr"?"Topologie":"Topology"} onClick={()=>openDock("outline")}><ListTree size={18}/></button>}
+            {canvasView==="physical" && <><button className="drawing-add" aria-label={language==="fr"?"Équipement":"Device"} title={language==="fr"?"Ajouter un équipement":"Add device"} aria-expanded={mobile ? workspacePanel === "catalog" : dockedCatalog && dockView === "catalog"} onClick={()=>openDock("catalog")}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
             <button aria-label={language==="fr"?"Relier":"Connect"} title={language==="fr"?"Relier deux équipements":"Connect devices"} onClick={() => openTool("connect")} disabled={visibleDeviceCount < 2}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
             <span className="toolbar-divider" aria-hidden="true"/>
             <button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={17}/></button>
@@ -1517,9 +1572,10 @@ function Workspace({
               deleteKeyCode={null}
               onInit={(flow) => {
                 instance.current = flow;
+                requestAnimationFrame(centerOutlineDevice);
               }}
               defaultEdgeOptions={{ type: "smoothstep" }}
-              fitView
+              fitView={!(dockView==="outline"&&selectedId)}
               fitViewOptions={fitOptions}
               minZoom={0.025}
               maxZoom={2}
@@ -1580,7 +1636,7 @@ function Workspace({
         </main>
       </div>
       {mobile && workspacePanel === "catalog" && (
-        <Modal title={t("Ajouter un équipement")} close={() => setWorkspacePanel(null)}>{catalog}</Modal>
+        <Modal title={language==="fr"?"Panneau de navigation":"Navigation panel"} close={() => setWorkspacePanel(null)}>{catalog}</Modal>
       )}
       {mobile && stageOpen && (
         <Modal title={stages[stageOpen][language]} close={() => setStageOpen(null)}>
