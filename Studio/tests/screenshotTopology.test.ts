@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { recognizeScreenshot, buildScreenshotTopology, type OcrLine } from "../src/network/screenshotTopology.ts";
+import { drawioCellsToDraft, embeddedDrawioXml, type DrawioCell } from "../src/network/drawioScreenshot.ts";
 
 function image() {
   const width = 300, height = 180;
@@ -79,4 +80,42 @@ test("connectors can begin at symbol boundaries and tolerate label offsets", () 
   horizontal(img, 50, 155, 255);
   const draft = recognizeScreenshot([line("R1", 10, 52), line("SW1", 135, 54), line("PC1", 275, 48)], img);
   assert.equal(draft.links.length, 2);
+});
+
+test("recognizes French typed labels and ignores a separate right-hand legend",()=>{
+  const img={width:1000,height:800,data:new Uint8ClampedArray(1000*800*4).fill(255)};
+  const lines:OcrLine[]=[
+    {text:"Routeur : G2-RTR-",x0:200,y0:100,x1:320,y1:114,confidence:90},
+    {text:"AG010-00-P-001",x0:205,y0:117,x1:320,y1:131,confidence:80},
+    {text:"Routeur",x0:200,y0:100,x1:240,y1:114,confidence:95},
+    {text:"Pare-feu : G2-FRW-AG010-00-P-001",x0:220,y0:300,x1:420,y1:315,confidence:95},
+    {text:"Commutateur L2 :",x0:210,y0:500,x1:320,y1:515,confidence:90},
+    {text:"G2-SWT-",x0:323,y0:500,x1:385,y1:515,confidence:80},
+    {text:"AG011-00-P-201",x0:215,y0:517,x1:350,y1:531,confidence:85},
+    line("Légende",920,25),line("Routeur",920,200),line("Pare-feu",920,400),
+  ];
+  assert.deepEqual(recognizeScreenshot(lines,img).devices.map(device=>device.name),["G2-RTR-AG010-00-P-001","G2-FRW-AG010-00-P-001","G2-SWT-AG011-00-P-201"]);
+});
+
+test("native draw.io frames, labels and explicit transit connectors are merged",()=>{
+  const vertex=(id:string,text:string,style:string,x:number,y:number,width:number,height:number):DrawioCell=>({id,parent:"1",text,style,rect:{x,y,width,height}});
+  const edge=(id:string,source:string,target:string):DrawioCell=>({id,parent:"1",text:"",style:"",source,target});
+  const cells=[vertex("router","","",0,0,200,100),vertex("router-label","Routeur : G2-RTR-AG010","",80,100,120,20),vertex("router-icon","","shape=mxgraph.cisco.routers.router",170,40,60,55),
+    vertex("firewall","","",0,220,200,100),vertex("firewall-label","Pare-feu : G2-FRW-AG010- 00-P-001","",80,320,120,20),vertex("firewall-icon","","shape=mxgraph.cisco.security.firewall",175,245,40,60),
+    vertex("transit","172.29.55.0/30","",80,160,40,20),vertex("legend","Légende","",900,0,100,30),vertex("legend-icon","","shape=mxgraph.cisco.routers.router",880,70,40,40),edge("a","router","transit"),edge("b","transit","firewall")];
+  const draft=drawioCellsToDraft(cells,1000,350);
+  assert.deepEqual(draft.devices.map(device=>device.kind),["router","firewall"]);
+  assert.equal(draft.devices[1].name,"G2-FRW-AG010-00-P-001");
+  assert.equal(draft.links.length,1);
+  assert.equal(buildScreenshotTopology(draft).edges.length,1);
+});
+
+test("extracts bounded mxfile text from PNG metadata",()=>{
+  const xml='<mxfile><diagram><mxGraphModel/></diagram></mxfile>';
+  const payload=new TextEncoder().encode("mxfile\0"+encodeURIComponent(xml));
+  const bytes=new Uint8Array(8+12+payload.length);
+  bytes.set([137,80,78,71,13,10,26,10]);new DataView(bytes.buffer).setUint32(8,payload.length);
+  bytes.set(new TextEncoder().encode("tEXt"),12);bytes.set(payload,16);
+  assert.equal(embeddedDrawioXml(bytes.buffer),xml);
+  assert.equal(embeddedDrawioXml(bytes.slice(0,-1).buffer),undefined);
 });

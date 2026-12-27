@@ -22,6 +22,7 @@ export interface ScreenshotDraft {
   links: ScreenshotLink[];
   width: number;
   height: number;
+  source?: "drawio";
 }
 export interface ScreenshotPixels {
   width: number;
@@ -52,6 +53,50 @@ function identify(text: string): typeof rules[number] | undefined {
   };
   const kind = generic[text.toLowerCase()];
   return kind ? rules.find(rule => rule.kind === kind) : undefined;
+}
+
+const deviceLabel = /^(routeur|router|commutateur(?:\s+(?:l[23]|de\s+couche\s+[23]))?|switch(?:\s+l[23])?|pare[\s-]*feu|firewall|fortigate|poste client|ordinateur|borne wi[\s-]*fi|serveur|server|nas)\s*(?::\s*(.*))?$/i;
+const qualifiedName = /^(?:[a-z0-9]+[-_])+(rtr|swt|frw|fw|sw|rt|ap|srv|pc)(?:[-_][a-z0-9_-]*)?$/i;
+const labelKind:Record<string,DeviceKind>={routeur:"router",router:"router",commutateur:"switch",switch:"switch",parefeu:"firewall",firewall:"firewall",fortigate:"firewall",posteclient:"pc",ordinateur:"pc",bornewifi:"ap",serveur:"server",server:"server",nas:"nas"};
+const qualifiedKind:Record<string,DeviceKind>={rtr:"router",rt:"router",swt:"switch",sw:"switch",frw:"firewall",fw:"firewall",ap:"ap",srv:"server",pc:"pc"};
+const genericNames:Record<DeviceKind,string>={router:"Router",switch:"Switch",firewall:"Firewall",pc:"PC",ap:"AP",server:"Server",nas:"NAS"};
+function hostnameToken(text:string) {
+  return /^[a-z0-9][a-z0-9_-]{1,39}$/i.test(text)&&/[a-z]/i.test(text)&&/\d/.test(text);
+}
+function deviceCandidate(line:OcrLine,lines:OcrLine[]) {
+  const text=line.text.trim();
+  const label=deviceLabel.exec(text);
+  const qualified=qualifiedName.exec(text);
+  if(label){
+    const role=label[1].toLowerCase().replace(/\s+l[23]$|\s+de\s+couche\s+[23]$/i,"").replace(/[\s-]/g,"");
+    const kind=labelKind[role];
+    const rule=rules.find(item=>item.kind===kind);
+    if(!rule)return undefined;
+    let name=label[2]?.trim().replace(/-\s+/g,"-").replace(/\s+-/g,"-")??"";
+    const height=line.y1-line.y0;
+    if(text.includes(":")&&!name){
+      const neighbor=lines.find(other=>other!==line&&other.x0>=line.x1-3&&other.x0<=line.x1+height*4&&Math.abs(other.y0-line.y0)<=height&&hostnameToken(other.text.trim()));
+      name=neighbor?.text.trim()??"";
+    }
+    if(name.endsWith("-")){
+      const continuation=lines.find(other=>other!==line&&other.y0>=line.y1-2&&other.y0<=line.y1+height*2.5&&other.x0>=line.x0-height*2&&other.x0<=line.x1+height*3&&hostnameToken(other.text.trim())&&!qualifiedName.test(other.text.trim()));
+      if(continuation)name+=continuation.text.trim();
+    }
+    return {rule,name:hostnameToken(name)?name:genericNames[kind],priority:text.includes(":")?3:1};
+  }
+  if(qualified){
+    const rule=rules.find(item=>item.kind===qualifiedKind[qualified[1].toLowerCase()]);
+    if(rule)return {rule,name:text,priority:2};
+  }
+  const token=identify(text)?text:text.split(/[\s|,;]+/).find(t=>/[0-9]/.test(t)&&identify(t));
+  const rule=token?identify(token):undefined;
+  return rule&&token?{rule,name:token,priority:2}:undefined;
+}
+
+export function identifyDiagramDevice(text:string) {
+  if(!deviceLabel.test(text)&&!qualifiedName.test(text)&&!identify(text))return;
+  const candidate=deviceCandidate({text,x0:0,y0:0,x1:1,y1:1,confidence:100},[]);
+  return candidate?{name:candidate.name,kind:candidate.rule.kind,vendor:candidate.rule.vendor}:undefined;
 }
 
 function validLine(line: OcrLine, width: number, height: number): boolean {
@@ -121,17 +166,18 @@ export function recognizeScreenshot(lines: OcrLine[], image: ScreenshotPixels): 
   if (!width || !height || image.data.length < width * height * 4) return draft;
   const candidates = lines.filter(line => validLine(line, width, height))
     .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  // A separately headed legend on the right contains examples of symbols,
+  // not equipment in the topology. Limit suppression to the legend column.
+  const legend=candidates.find(line=>/^(?:légende|legende|legend)$/i.test(line.text.trim())&&line.x0>width*.65&&line.y0<height*.35);
+  const diagramLines=legend?candidates.filter(line=>line.x0<legend.x0-width*.07||line.y0<legend.y0):candidates;
   const names = new Map<string, { x: number; y: number }[]>();
-  for (const line of candidates) {
-    // Match whole tokens only. Model numbers and IP addresses are not hostnames.
-    const tokens = line.text.trim().split(/[\s|,;]+/);
-    const token = identify(line.text.trim()) ? line.text.trim() :
-      tokens.find(t => /[0-9]/.test(t) && identify(t));
-    if (!token) continue;
-    const rule = identify(token)!;
-    const name = token.slice(0, 40);
+  const matched=diagramLines.flatMap(line=>{const candidate=deviceCandidate(line,diagramLines);return candidate?[{line,...candidate}]:[];});
+  // Prefer complete typed labels to their repeated OCR word fragments.
+  for (const {line,rule,name:rawName,priority} of matched.sort((a,b)=>b.priority-a.priority||a.line.y0-b.line.y0||a.line.x0-b.line.x0)) {
+    const name = rawName.slice(0, 40);
     const x = (line.x0 + line.x1) / 2;
     const y = (line.y0 + line.y1) / 2;
+    if(priority<3&&matched.some(other=>other.priority===3&&other.rule.kind===rule.kind&&Math.abs(y-(other.line.y0+other.line.y1)/2)<Math.max(28,line.y1-line.y0)*1.5&&x>=other.line.x0-25&&x<=other.line.x1+Math.max(50,(other.line.y1-other.line.y0)*5)))continue;
     const key = name.toLowerCase();
     const previous = names.get(key) ?? [];
     if (previous.some(p => Math.hypot(p.x - x, p.y - y) < 40)) continue;
@@ -144,6 +190,7 @@ export function recognizeScreenshot(lines: OcrLine[], image: ScreenshotPixels): 
       vendor, x, y, confidence: scoreConfidence(line.confidence) });
     if (draft.devices.length >= 100) break;
   }
+  draft.devices.sort((a,b)=>a.y-b.y||a.x-b.x);
   // Only test aligned, visibly connected labels. Orthogonal paths are accepted
   // only when both segments contain a continuous stroke.
   for (let i = 0; i < draft.devices.length; i++) {

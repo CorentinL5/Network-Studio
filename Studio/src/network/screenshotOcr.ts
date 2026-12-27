@@ -1,5 +1,6 @@
 import { recognizeScreenshot, type ScreenshotDraft } from "./screenshotTopology";
 import type { Worker } from "tesseract.js";
+import { embeddedDrawioXml, readDrawioScreenshot } from "./drawioScreenshot";
 
 export async function readScreenshot(file: File, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<{ draft: ScreenshotDraft; previewUrl: string }> {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) throw new Error('PNG / JPEG / WebP ≤ 12 MB');
@@ -8,7 +9,9 @@ export async function readScreenshot(file: File, onProgress: (percent: number) =
   const canvas = document.createElement('canvas');
   try {
     if (bitmap.width * bitmap.height > 32_000_000) throw new Error('Image ≤ 32 megapixels');
-    const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
+    // Technical drawings often use small labels. Preserve their original
+    // resolution up to a bounded pixel budget, including on mobile.
+    const scale = Math.min(1, 3400 / Math.max(bitmap.width, bitmap.height), Math.sqrt(8_000_000 / (bitmap.width * bitmap.height)));
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext('2d', { willReadFrequently: true });
@@ -19,6 +22,14 @@ export async function readScreenshot(file: File, onProgress: (percent: number) =
   } finally { bitmap.close(); }
   signal?.throwIfAborted();
   onProgress(5);
+  if(file.type==="image/png"){
+    const xml=embeddedDrawioXml(await file.arrayBuffer());
+    signal?.throwIfAborted();
+    if(xml){
+      const draft=readDrawioScreenshot(xml,canvas.width,canvas.height);
+      if(draft){onProgress(100);return {draft,previewUrl:URL.createObjectURL(file)};}
+    }
+  }
   const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
   const { createWorker, OEM, PSM } = await import('tesseract.js');
   const base = new URL('ocr/', new URL(import.meta.env.BASE_URL, document.baseURI));

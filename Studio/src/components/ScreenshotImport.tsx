@@ -155,6 +155,8 @@ export function ScreenshotImport({ create }: { create: (project: Project) => voi
         </svg>
       </div>
       <p className="shot-note">{tr("Vérifiez les noms, types et liaisons. Les constructeurs, modèles et ports proposés sont à confirmer. Aucune adresse IP n’est déduite.", "Review detected names, types and links. Confirm the suggested vendors, models and ports. No IP addresses are inferred.")}</p>
+      {draft.source==="drawio"&&<p className="shot-note" role="status">{tr("Schéma draw.io intégré détecté. Les objets et connexions sont lus depuis le fichier source.","Embedded draw.io diagram detected. Objects and connections are read from the source file.")}</p>}
+      {!draft.devices.length&&<p className="shot-note" role="status">{tr("Aucun équipement reconnu. Essayez l’export PNG d’origine de draw.io avec les données du diagramme incluses, ou ajoutez les équipements ci-dessous.","No devices recognized. Try the original draw.io PNG export with embedded diagram data, or add devices below.")}</p>}
       <div className="shot-heading"><h3>{tr("Équipements", "Devices")} ({draft.devices.length})</h3>
         <button type="button" onClick={addDevice}><Plus size={16} /> {tr("Ajouter", "Add")}</button></div>
       <div className="shot-devices">{draft.devices.map((d, i) => <div className="shot-device" key={d.id}>
