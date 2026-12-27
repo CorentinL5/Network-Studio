@@ -311,3 +311,9 @@ The **Catalog / Topology** dock provides access to devices and their selection o
 Glissez un câble depuis la prise RJ45, SFP ou radio sur le plan. Cliquez sur le numéro du port pour modifier ses paramètres. Les switchs de 48 ports présentent deux rangées de 24 prises, avec les ports montants dans une zone distincte si disponibles. La disposition s’adapte à leur largeur. Pour réorganiser un ancien projet, utilisez **Concevoir → Infrastructure → Organiser la topologie**.
 
 Drag a link from the RJ45, SFP or radio socket. Click the port number to open its settings. A 48-port switch uses two rows of 24 sockets, with uplinks in a separate bank when available. Layout accounts for the wider face. To rearrange an older project, use **Design → Infrastructure → Organize topology**.
+
+### Vue des liaisons et multisite / Link and multisite view (0.8.9)
+
+Les liaisons parallèles de même support entre les mêmes rangées de ports sont représentées par un faisceau avec un trait principal et le raccordement des prises. Le nombre de liaisons et le VLAN sont affichés une seule fois par groupe selon le zoom. Cliquez sur un faisceau ou sur le compteur de liaisons pour consulter les interfaces réelles et mettre un câble en évidence. Le regroupement est uniquement visuel. L’organisation automatique sépare les sites et les composants indépendants. Le routage orthogonal recherche un passage autour des équipements; un plan avec des objets superposés peut demander un repositionnement.
+
+Parallel links of the same medium between the same device socket rows are drawn as a bundle. Link counts and VLAN labels are displayed once per group, depending on zoom. Click a bundle or the link counter to inspect actual interfaces and highlight one cable. The grouping affects presentation only. Automatic layout separates sites and independent components. Orthogonal routing searches for a path around equipment; overlapping objects may require repositioning.

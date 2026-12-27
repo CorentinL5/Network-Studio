@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canConnectPorts, alignCanvasSelection, distributeCanvasSelection, duplicateCanvasSelection, removeCanvasSelection, snapCanvasPosition, placeNewCanvasNode } from "../src/network/canvasOperations.ts";
+import { deviceFaceLayout } from "../src/network/portFaceLayout.ts";
 import { emptyPhysical } from "../src/network/physical.ts";
 import type { Topology } from "../src/network/projects.ts";
 import { vendors } from "../src/vendors/index.ts";
@@ -101,6 +102,7 @@ test("catalog placement avoids existing measured equipment and preserves the gri
   assert.equal(placed.x % 20, 0);
   assert.equal(placed.y % 20, 0);
   assert.ok(placed.x >= 266 || placed.x <= -216 || placed.y >= 236 || placed.y <= -184);
-  const free = placeNewCanvasNode([], newNode, { x: 100, y: 84 });
+  const face = deviceFaceLayout(newNode.data);
+  const free = placeNewCanvasNode([], newNode, { x: (face.width + 10) / 2, y: face.height / 2 });
   assert.deepEqual(free, { x: 0, y: 0 });
 });

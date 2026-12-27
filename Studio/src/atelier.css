@@ -384,3 +384,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .mobile-workspace-nav.workflow-nav button { border-radius: 0; }
   .mobile-workspace-nav.workflow-nav button.rail-active { box-shadow: inset 0 2px var(--accent); }
 }
+.metrics-link { display: inline-flex; gap: 3px; align-items: baseline; padding: 0 2px; min-height: 0; border: 0; background: transparent; color: var(--subtle); font: inherit; border-radius: 2px; }
+.metrics-link:not(:disabled):hover { background: var(--accent-soft); color: var(--ink); text-decoration: underline; }
+.cable-bundle .react-flow__edge-path { stroke-linecap: round; stroke-linejoin: round; }
+.cable-bundle .react-flow__edge-textbg { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+.cable-bundle .react-flow__edge-text { font-weight: 650; }
+.cable-focused .react-flow__edge-text { font-weight: 650; }

@@ -37,7 +37,7 @@ export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
           enabled={data.ports.some(port => port.enabled)} portCount={data.ports.length} compact={sidePanel} />
         <div className="ports port-card-rows">
         {rows.map((row, rowIndex) => (
-          <div className={`port-card-row ${rows.length > 1 && rowIndex < rows.length / 2 ? "port-row-top" : ""}`} key={rowIndex} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+          <div className={`port-card-row ${rows.length > 1 && rowIndex < rows.length / 2 ? "port-row-top" : ""}`} key={rowIndex} style={{ gridTemplateColumns: `repeat(${columns}, minmax(24px, 1fr))` }}>
             {row.map(({ port: p, number, column, uplink, bankStart }) => {
               const medium = (data.portPresentation as Map<string, Medium> | undefined)?.get(p.name);
               const sfpCage = uplink;
@@ -50,7 +50,7 @@ export function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
                     onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}>{number}</button>
                   <Handle type="source" id={p.name} position={rows.length > 1 && rowIndex < rows.length / 2 ? Position.Top : Position.Bottom}
                     title={description} aria-label={`${language === "fr" ? "Relier" : "Connect"} ${description}`}
-                    className={`port-socket ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`}
+                    className={`port-socket ${data.focusedPort === p.name ? "focused" : ""} ${p.enabled ? "enabled" : "disabled"} ${Array.isArray(data.occupiedPorts) && data.occupiedPorts.includes(p.name) ? "wired" : ""}`}
                     style={{ borderColor: !p.enabled ? "#89949e" : p.mode === "access" ? vlanColor(p.vlan) : p.mode === "trunk" ? "#8056b3" : "#229568" }}>
                     <PortConnector medium={medium ?? (sfpCage ? "sfp" : "copper")}/>
                   </Handle>

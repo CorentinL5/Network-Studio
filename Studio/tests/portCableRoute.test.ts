@@ -25,3 +25,34 @@ test("stacked equipment routes facing sockets through the gap and same-facing so
   assert.ok(same[2].x < a.x || same[2].x > b.x + b.width);
   assert.equal(routePortCable(source, target, a, a, "bottom", "top"), undefined);
 });
+
+test("cables detour around unrelated chassis without entering either endpoint", () => {
+  const a = { x: 0, y: 0, width: 160, height: 80 };
+  const b = { x: 480, y: 0, width: 160, height: 80 };
+  const obstacle = { x: 240, y: -70, width: 140, height: 180 };
+  const points = routePortCable({ x: 80, y: 10 }, { x: 560, y: 10 }, a, b, "top", "top", 28, [a, b, obstacle]);
+  assert.ok(points);
+  assert.deepEqual(points, routePortCable({ x: 80, y: 10 }, { x: 560, y: 10 }, a, b, "top", "top", 28, [a, b, obstacle]));
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1], q = points[i];
+    assert.ok(p.x === q.x || p.y === q.y);
+    const hit = p.x === q.x
+      ? p.x > obstacle.x && p.x < obstacle.x + obstacle.width && Math.max(p.y, q.y) > obstacle.y && Math.min(p.y, q.y) < obstacle.y + obstacle.height
+      : p.y > obstacle.y && p.y < obstacle.y + obstacle.height && Math.max(p.x, q.x) > obstacle.x && Math.min(p.x, q.x) < obstacle.x + obstacle.width;
+    assert.equal(hit, false);
+  }
+});
+
+test("many multisite routes remain deterministic and bounded", () => {
+  const boxes = Array.from({ length: 120 }, (_, i) => ({
+    x: (i % 12) * 260, y: Math.floor(i / 12) * 180, width: 160, height: 70
+  }));
+  let routed = 0;
+  for (let i = 0; i < 360; i++) {
+    const a = boxes[i % boxes.length], b = boxes[(i * 7 + 13) % boxes.length];
+    if (a === b) continue;
+    const route = routePortCable({ x: a.x + 40, y: a.y + 10 }, { x: b.x + 40, y: b.y + 10 }, a, b, "top", "top", 28, boxes);
+    if (route) routed++;
+  }
+  assert.equal(routed, 360);
+});

@@ -1,9 +1,9 @@
-type Point = { x: number; y: number };
-type Bounds = Point & { width: number; height: number };
-type SocketDirection = "top" | "bottom";
+export type Point = { x: number; y: number };
+export type Bounds = Point & { width: number; height: number };
+export type SocketDirection = "top" | "bottom";
 
 /** Route the cable outside the two connected chassis. Other canvas objects remain freely movable. */
-export function routePortCable(source: Point, target: Point, a: Bounds, b: Bounds, sourceSide: SocketDirection, targetSide: SocketDirection, offset = 28): Point[] | undefined {
+function directPortCable(source: Point, target: Point, a: Bounds, b: Bounds, sourceSide: SocketDirection, targetSide: SocketDirection, offset = 28): Point[] | undefined {
   const aRight = a.x + a.width, bRight = b.x + b.width;
   const aBottom = a.y + a.height, bBottom = b.y + b.height;
   const sourceExit = sourceSide === "top" ? Math.min(source.y, a.y) - offset : Math.max(source.y, aBottom) + offset;
@@ -35,6 +35,120 @@ export function routePortCable(source: Point, target: Point, a: Bounds, b: Bound
   const sy = sourceFacesTarget ? middleY : sourceExit;
   const ty = targetFacesSource ? middleY : targetExit;
   return [source, { x: source.x, y: sy }, { x, y: sy }, { x, y: ty }, { x: target.x, y: ty }, target];
+}
+
+function sameBounds(a: Bounds, b: Bounds) {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function expand(b: Bounds, gap: number): Bounds {
+  return { x: b.x - gap, y: b.y - gap, width: b.width + gap * 2, height: b.height + gap * 2 };
+}
+
+/** Test the open interior. A cable may run along the outside of an obstacle. */
+function crosses(p: Point, q: Point, b: Bounds) {
+  if (p.x === q.x) return p.x > b.x && p.x < b.x + b.width &&
+    Math.max(p.y, q.y) > b.y && Math.min(p.y, q.y) < b.y + b.height;
+  if (p.y === q.y) return p.y > b.y && p.y < b.y + b.height &&
+    Math.max(p.x, q.x) > b.x && Math.min(p.x, q.x) < b.x + b.width;
+  return true;
+}
+
+function clearRoute(points: Point[], a: Bounds, b: Bounds, obstacles: Bounds[]) {
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1], q = points[i];
+    if (i !== 1 && crosses(p, q, a)) return false;
+    if (i !== points.length - 1 && crosses(p, q, b)) return false;
+    if (obstacles.some(o => crosses(p, q, o))) return false;
+  }
+  return true;
+}
+
+function compact(points: Point[]) {
+  const result: Point[] = [];
+  for (const p of points) {
+    const last = result.at(-1), prev = result.at(-2);
+    if (last && last.x === p.x && last.y === p.y) continue;
+    if (prev && last && ((prev.x === last.x && last.x === p.x &&
+      (last.y - prev.y) * (p.y - last.y) >= 0) ||
+      (prev.y === last.y && last.y === p.y && (last.x - prev.x) * (p.x - last.x) >= 0))) result.pop();
+    result.push(p);
+  }
+  return result;
+}
+
+/** Route orthogonal cables. Obstacles are chassis bounds in canvas coordinates.
+ * The bounded search returns undefined if no safe path is found. */
+export function routePortCable(source: Point, target: Point, a: Bounds, b: Bounds,
+  sourceSide: SocketDirection, targetSide: SocketDirection, offset = 28, obstacles: Bounds[] = []): Point[] | undefined {
+  if (sameBounds(a, b)) return undefined;
+  const other = obstacles.filter(o => !sameBounds(o, a) && !sameBounds(o, b)).map(o => expand(o, 8));
+  const direct = directPortCable(source, target, a, b, sourceSide, targetSide, offset);
+  if (direct && clearRoute(direct, a, b, other)) return direct;
+
+  // Escape vertically from the selected socket row before searching outside chassis.
+  const exit = (p: Point, box: Bounds, side: SocketDirection, distance: number): Point => ({
+    x: p.x, y: side === "top" ? Math.min(p.y, box.y) - distance : Math.max(p.y, box.y + box.height) + distance
+  });
+  let start: Point | undefined, end: Point | undefined;
+  for (const distance of [Math.max(1, offset), 8, 1]) {
+    const s = exit(source, a, sourceSide, distance), t = exit(target, b, targetSide, distance);
+    if (!other.some(o => crosses(source, s, o) || crosses(t, target, o)) &&
+      !crosses(source, s, b) && !crosses(t, target, a)) { start = s; end = t; break; }
+  }
+  if (!start || !end) return undefined;
+  const blockers = [a, b, ...other];
+  const free = (p: Point, q: Point) => !blockers.some(o => crosses(p, q, o));
+  const candidates = [
+    [start, { x: start.x, y: end.y }, end],
+    [start, { x: end.x, y: start.y }, end],
+  ];
+  const finish = (middle: Point[]) => {
+    const points = [source, ...middle, target];
+    return clearRoute(points, a, b, other) ? compact(points) : undefined;
+  };
+  for (const candidate of candidates) {
+    if (candidate.slice(1).every((p, i) => free(candidate[i], p))) {
+      const result = finish(candidate);
+      if (result) return result;
+    }
+  }
+
+  // Limit the visibility grid to nearby obstacles. All obstacles still guard every segment.
+  const distanceToLine = (o: Bounds) => {
+    const dx = Math.max(0, Math.min(start!.x, end!.x) - (o.x + o.width), o.x - Math.max(start!.x, end!.x));
+    const dy = Math.max(0, Math.min(start!.y, end!.y) - (o.y + o.height), o.y - Math.max(start!.y, end!.y));
+    return dx + dy;
+  };
+  const nearby = [...blockers].sort((u, v) => distanceToLine(u) - distanceToLine(v)).slice(0, 14);
+  const xs = [...new Set([start.x, end.x, ...nearby.flatMap(o => [o.x - 1, o.x + o.width + 1])])].sort((u, v) => u - v);
+  const ys = [...new Set([start.y, end.y, ...nearby.flatMap(o => [o.y - 1, o.y + o.height + 1])])].sort((u, v) => u - v);
+  type Step = { x: number; y: number; cost: number; score: number; previous?: Step };
+  const sx = xs.indexOf(start.x), sy = ys.indexOf(start.y), ex = xs.indexOf(end.x), ey = ys.indexOf(end.y);
+  const queue: Step[] = [{ x: sx, y: sy, cost: 0, score: 0 }];
+  const best = new Map<string, number>();
+  const heuristic = (x: number, y: number) => Math.abs(xs[x] - end!.x) + Math.abs(ys[y] - end!.y);
+  for (let count = 0; queue.length && count < 320; count++) {
+    queue.sort((u, v) => v.score - u.score);
+    const step = queue.pop()!;
+    const key = `${step.x},${step.y}`;
+    if ((best.get(key) ?? Infinity) <= step.cost) continue;
+    best.set(key, step.cost);
+    if (step.x === ex && step.y === ey) {
+      const middle: Point[] = [];
+      for (let s: Step | undefined = step; s; s = s.previous) middle.push({ x: xs[s.x], y: ys[s.y] });
+      return finish(middle.reverse());
+    }
+    for (const [x, y] of [[step.x - 1, step.y], [step.x + 1, step.y], [step.x, step.y - 1], [step.x, step.y + 1]]) {
+      if (x < 0 || y < 0 || x >= xs.length || y >= ys.length) continue;
+      const p = { x: xs[step.x], y: ys[step.y] }, q = { x: xs[x], y: ys[y] };
+      if (!free(p, q)) continue;
+      const cost = step.cost + Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
+      if ((best.get(`${x},${y}`) ?? Infinity) <= cost) continue;
+      queue.push({ x, y, cost, score: cost + heuristic(x, y), previous: step });
+    }
+  }
+  return undefined;
 }
 
 export function roundedPortCable(points: Point[], radius = 6) {

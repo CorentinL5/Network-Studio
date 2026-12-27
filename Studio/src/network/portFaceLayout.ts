@@ -33,6 +33,6 @@ export function deviceFaceLayout(device: Device) {
     ];
   });
   const sidePanel = device.kind === "switch" && rowCount > 1;
-  const width = Math.max(190, columns * 22 + 24 + Math.floor((mainColumns - 1) / 6) * 4 + (uplinkCount ? 8 : 0) + (sidePanel ? 48 : 0));
+  const width = Math.max(190, columns * 27 + 30 + (sidePanel ? 48 : 0));
   return { rows, columns, width, sidePanel, height: Math.max(168, 92 + rowCount * 38) };
 }

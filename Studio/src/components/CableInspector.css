@@ -1,0 +1,29 @@
+.cable-inspector { display: grid; gap: 12px; color: var(--ink); }
+.cable-inspector .cable-search { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.cable-inspector input { min-width: 0; width: 100%; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius, 3px); }
+.cable-inspector .cable-count { margin: 0; color: var(--subtle); font-size: 12px; }
+.cable-inspector .cable-list { display: grid; gap: 3px; max-height: 260px; overflow: auto; }
+.cable-inspector .cable-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px; text-align: left; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius, 3px); background: var(--surface); color: var(--ink); cursor: pointer; }
+.cable-inspector .cable-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.cable-inspector .cable-row span { overflow-wrap: anywhere; }
+.cable-inspector code { font-size: 12px; }
+.cable-inspector .cable-row code { display: block; color: var(--subtle); }
+.cable-inspector .cable-row small, .cable-inspector .cable-arrow { color: var(--subtle); }
+.cable-inspector .cable-details { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 9px; }
+.cable-inspector h3, .cable-inspector p { margin: 0; }
+.cable-inspector .cable-details > p { color: var(--subtle); font-size: 13px; }
+.cable-inspector .cable-endpoints { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cable-inspector .cable-endpoint { background: var(--surface); border: 1px solid var(--line); padding: 10px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.cable-inspector dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; margin: 4px 0 0; font-size: 12px; }
+.cable-inspector dt { color: var(--subtle); }
+.cable-inspector dd { margin: 0; }
+.cable-inspector .cable-focus, .cable-inspector .cable-pages button { padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius, 3px); color: var(--ink); background: var(--surface); cursor: pointer; }
+.cable-inspector .cable-focus { justify-self: start; border-color: var(--accent); color: var(--accent); }
+.cable-inspector .cable-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cable-inspector button:focus-visible, .cable-inspector input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cable-inspector button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 520px) {
+  .cable-inspector .cable-endpoints { grid-template-columns: 1fr; }
+  .cable-inspector .cable-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .cable-inspector .cable-row small { grid-column: 1 / -1; }
+}

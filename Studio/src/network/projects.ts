@@ -1121,6 +1121,49 @@ export function duplicateProject(store: ProjectStore, id: string, newId: string,
 
 /** Place each connected component in left-to-right breadth-first columns. */
 export function layoutTopology(topology: Topology, direction: "horizontal" | "vertical" = "horizontal"): Topology {
+  const sites = topology.sites ?? [];
+  if (sites.length < 2) return layoutSingleTopology(topology, direction);
+  const siteIds = new Set(sites.map(site => site.id));
+  const groups = new Map(sites.map(site => [site.id, [] as NetworkNode[]]));
+  for (const node of topology.nodes) {
+    const site = node.data.siteId && siteIds.has(node.data.siteId) ? node.data.siteId : sites[0].id;
+    groups.get(site)!.push(node);
+  }
+  const blocks = [...groups.values()].filter(nodes => nodes.length).map(nodes => {
+    const ids = new Set(nodes.map(node => node.id));
+    const layout = layoutSingleTopology({ ...topology, nodes, edges: topology.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target)) }, direction);
+    const width = Math.max(...layout.nodes.map(node => node.position.x + deviceFaceLayout(node.data).width));
+    const height = Math.max(...layout.nodes.map(node => node.position.y + deviceFaceLayout(node.data).height));
+    return { nodes: layout.nodes, width, height };
+  });
+  const origins = packLayoutBlocks(blocks, direction === "vertical" ? 1 : 3, 200, 1.75);
+  const positions = new Map(blocks.flatMap((block, index) => block.nodes.map(node => [node.id, {
+    x: node.position.x + origins[index].x, y: node.position.y + origins[index].y,
+  }] as const)));
+  return { ...topology, nodes: topology.nodes.map(node => ({ ...node, position: positions.get(node.id) ?? node.position })) };
+}
+
+/** Pack independent blocks into rows and columns according to their real dimensions. */
+function packLayoutBlocks(blocks: { width: number; height: number }[], maximumColumns: number, gap: number, aspect: number) {
+  const dimensions = (columns: number) => {
+    const widths = Array<number>(columns).fill(0), heights: number[] = [];
+    blocks.forEach((block, index) => {
+      const col = index % columns, row = Math.floor(index / columns);
+      widths[col] = Math.max(widths[col], block.width);
+      heights[row] = Math.max(heights[row] ?? 0, block.height);
+    });
+    const width = widths.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, widths.length - 1);
+    const height = heights.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, heights.length - 1);
+    return { columns, widths, heights, score: Math.max(width / aspect, height) };
+  };
+  const maxColumns = Math.max(1, Math.min(maximumColumns, blocks.length));
+  const { columns, widths, heights } = Array.from({ length: maxColumns }, (_, i) => dimensions(i + 1)).sort((a, b) => a.score - b.score)[0];
+  const starts = (size: number[]) => { let offset = 0; return size.map(value => { const position = offset; offset += value + gap; return position; }); };
+  const xs = starts(widths), ys = starts(heights);
+  return blocks.map((_, index) => ({ x: xs[index % columns], y: ys[Math.floor(index / columns)] }));
+}
+
+function layoutSingleTopology(topology: Topology, direction: "horizontal" | "vertical"): Topology {
   const adjacency = new Map(
     topology.nodes.map((node) => [node.id, [] as string[]]),
   );
@@ -1132,7 +1175,7 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
   const faces = new Map(topology.nodes.map(node => [node.id, deviceFaceLayout(node.data)]));
   const columnWidth = Math.max(270, ...Array.from(faces.values(), face => face.width + 80));
   const rowHeight = Math.max(210, ...Array.from(faces.values(), face => face.height + 42));
-  let rowOffset = 0;
+  const components: string[][] = [];
   const roots = [...topology.nodes].sort((a, b) => {
     const rank = (node: NetworkNode) =>
       (node.data.kind === "router" || node.data.kind === "firewall") ? 0 : node.data.kind === "switch" ? 1 : 2;
@@ -1154,7 +1197,7 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
       }
     }
     // Allocate each branch its own consecutive rows and center its parent over it.
-    let nextRow = rowOffset;
+    let nextRow = 0;
     function placeBranch(id: string, depth: number): number {
       const descendants = children.get(id) ?? [];
       const rows = descendants.map(child => placeBranch(child, depth + 1));
@@ -1165,7 +1208,7 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
       return row;
     }
     placeBranch(root.id, 0);
-    rowOffset = nextRow + 1;
+    components.push(queue);
   }
   // A wide switch needs room in its own column, not in every column of the plan.
   const offsets = (widths: number[]) => {
@@ -1180,6 +1223,18 @@ export function layoutTopology(topology: Topology, direction: "horizontal" | "ve
     }
     const starts = offsets(widths);
     for (const point of positions.values()) point.x = starts[Math.round(point.x / columnWidth)];
+  }
+  if (components.length > 1) {
+    const blocks = components.map(ids => ({
+      width: Math.max(...ids.map(id => positions.get(id)!.x + (faces.get(id)?.width ?? 190))),
+      height: Math.max(...ids.map(id => positions.get(id)!.y + (faces.get(id)?.height ?? 168))),
+    }));
+    const origins = packLayoutBlocks(blocks, direction === "horizontal" ? 4 : 2, 96, direction === "horizontal" ? 1.75 : 0.65);
+    components.forEach((ids, index) => ids.forEach(id => {
+      const point = positions.get(id)!;
+      point.x += origins[index].x;
+      point.y += origins[index].y;
+    }));
   }
   // Pack devices without links into a separate compact group below connected devices.
   const startY = positions.size ? Math.ceil(Math.max(...Array.from(positions.values(), point => point.y)) / rowHeight + 1) * rowHeight : 0;

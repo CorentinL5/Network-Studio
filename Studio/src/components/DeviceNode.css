@@ -74,7 +74,7 @@
 /* Each socket is the React Flow handle. The number above/below opens its settings. */
 .port-card-row {
   display: grid;
-  gap: 2px;
+  gap: 3px;
   align-items: center;
 }
 .device-node.port-card .port-slot {
@@ -87,7 +87,7 @@
   padding: 0;
 }
 .device-node.port-card .port-row-top .port-slot { flex-direction: column-reverse; }
-.device-node.port-card .port-slot.bank-start { border-left: 1px solid #87939b; padding-left: 3px; }
+.device-node.port-card .port-slot.bank-start::before { content: ""; position: absolute; left: -2px; top: 0; bottom: 0; border-left: 1px solid #87939b; pointer-events: none; }
 .device-node.port-card .port-slot .port-number {
   min-width: 0;
   width: 100%;
@@ -97,7 +97,7 @@
   padding: 0;
   border: 0;
   border-radius: 2px;
-  font: 10px/13px Consolas, monospace;
+  font: 11px/14px Consolas, monospace;
   color: #e9f1fb;
   background: transparent;
 }
@@ -112,15 +112,16 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: min(100%, 22px);
-  height: 19px;
-  min-width: 0;
-  min-height: 0;
+  width: 24px;
+  height: 21px;
+  min-width: 24px;
+  min-height: 21px;
   border: 1px solid #83909b;
   border-radius: 2px;
   background: #111820;
   box-shadow: none;
 }
+.device-node.port-card .port-socket.focused { outline: 2px solid #f1c47b; outline-offset: 2px; z-index: 1; }
 .device-node.port-card .port-socket.wired { box-shadow: inset 0 -2px #84bbfa; }
 .device-node.port-card .port-socket.disabled .port-connector { opacity: .63; }
 .device-node.port-card .port-socket:hover,
@@ -164,3 +165,5 @@
 .chassis-side-panel .side-status { width: 7px; height: 3px; border-radius: 1px; }
 .chassis-side-panel .side-vents { width: 100%; height: 11px; background: repeating-linear-gradient(90deg, #25313a 0 2px, transparent 2px 5px); }
 .device-node.port-card:has(.dense-panel) .device-title :is(strong,small) { width: fit-content; max-width: 100%; background: var(--paper); }
+
+.device-node.port-card .device-chassis:is(.pc,.ap) .port-card-rows:has(.port-slot:nth-child(3)) { max-width: none; }
