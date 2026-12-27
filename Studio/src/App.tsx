@@ -1045,6 +1045,7 @@ function Workspace({
     if(candidates.length===1){const id=candidates[0];setCableInspectorIds(null);setFocusedCableId(id);if(edit||id!==focusedCableId)setEditingCableRoute(edit); }
     else if(candidates.length){ setFocusedCableId(null);setEditingCableRoute(false);setCableInspectorIds(candidates); }
   },[focusedCableId]);
+  const hitWidth = 18 / Math.max(0.025,zoom);
   const linkOverview = zoom < 0.55;
   const overviewLabelSize = zoom < 0.23 ? 0 : zoom < 0.35 ? 26 : zoom < 0.55 ? 20 : 12;
   const coloredEdges = useMemo(() => {
@@ -1067,7 +1068,7 @@ function Workspace({
           : vlans.length === 1 ? vlanColor(vlans[0]) : "#7891ad";
       return { id: representative.id, source: group.source, target: group.target,
         sourceHandle: representative.sourceHandle, targetHandle: representative.targetHandle, type: "portCable",
-        data: { members, focused, pickCable, manual: manualRoutes.get(representative.id), editingRoute: focused && editingCableRoute, moveWaypoint: moveCableWaypoint, commitRoute: (points:CableWaypoint[])=>setCableWaypoints(representative.id,points), routeOffset: group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
+        data: { members, focused, pickCable, hitWidth, manual: manualRoutes.get(representative.id), editingRoute: focused && editingCableRoute, moveWaypoint: moveCableWaypoint, commitRoute: (points:CableWaypoint[])=>setCableWaypoints(representative.id,points), routeOffset: group.offset, sourceLane: group.sourceLane, targetLane: group.targetLane }, label,
         ariaLabel: `${graphIndex.byId.get(group.source)?.data.hostname ?? group.source} ↔ ${graphIndex.byId.get(group.target)?.data.hostname ?? group.target} · ${detailLabel || (language === "fr" ? "Liaison" : "Link")}`,
         selectable: false, deletable: false, focusable:false, animated: active,
         className: count > 1 ? "cable-bundle cable-interactive" : focused ? "cable-focused cable-interactive" : "cable-interactive",
@@ -1085,7 +1086,7 @@ function Workspace({
       const remaining = focus ? group.members.filter(member => member.id !== focus.id) : group.members;
       return [...(remaining.length ? [drawGroup(group, remaining)] : []), ...(focus ? [drawGroup(group, [focus], true)] : [])];
     });
-  }, [graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable]);
+  }, [graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable,hitWidth]);
   const logicalEdges: Edge[] = useMemo(() => {
     const groups = new Map<string, { link: NonNullable<Topology["siteLinks"]>[number]; count: number }>();
     for (const link of history.present.siteLinks ?? []) {
@@ -1099,14 +1100,14 @@ function Workspace({
       id: `logical-${link.id}`, source: link.source, target: link.target,
       sourceHandle: graphIndex.byId.get(link.source)?.data.ports[0]?.name,
       targetHandle: graphIndex.byId.get(link.target)?.data.ports[0]?.name,
-      type: "portCable", data: { routeOffset: 32, logical: true, pickCable, focused:activeLogicalId===`logical-${link.id}` },
+      type: "portCable", data: { routeOffset: 32, logical: true, pickCable, hitWidth, focused:activeLogicalId===`logical-${link.id}` },
       ariaLabel: `${graphIndex.byId.get(link.source)?.data.hostname??link.source} ↔ ${graphIndex.byId.get(link.target)?.data.hostname??link.target} · ${link.transport.toUpperCase()}`,
       className:"cable-interactive", zIndex:activeLogicalId===`logical-${link.id}`?1:0,
       label: focusedCable || (activeLogicalId&&activeLogicalId!==`logical-${link.id}`) || !overviewLabelSize ? undefined : `${link.transport.toUpperCase()}${count > 1 ? ` · ${count}` : ""}${!linkOverview ? (language === "fr" ? " · logique" : " · logical") : ""}`,
       selectable: false, deletable: false, focusable:false, labelStyle: { fontSize: overviewLabelSize || 12 },
       style: { stroke: activeLogicalId===`logical-${link.id}`?"#e8b56e":"#977bbd", strokeDasharray: "8 5", strokeWidth: activeLogicalId===`logical-${link.id}`?3:2.1, opacity: focusedCable||(activeLogicalId&&activeLogicalId!==`logical-${link.id}`)?0.35:1 },
     }));
-  }, [history.present, graphIndex, visible, language, linkOverview, overviewLabelSize, focusedCable,activeLogicalId,pickCable]);
+  }, [history.present, graphIndex, visible, language, linkOverview, overviewLabelSize, focusedCable,activeLogicalId,pickCable,hitWidth]);
   const displayedEdges = useMemo(() => [...coloredEdges, ...logicalEdges], [coloredEdges, logicalEdges]);
   const focusedLogical=logicalEdges.find(edge=>edge.id===activeLogicalId);
   function showCableOnCanvas(id: string) {
@@ -1451,7 +1452,7 @@ function Workspace({
               <Background id="minor-grid" variant={BackgroundVariant.Lines} className="minor-grid" color="var(--grid-minor)" gap={20} lineWidth={0.65} />
               <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={zoom < 0.25 ? 400 : 100} lineWidth={1} />
               {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(240, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
-              <CableLabelOverlay onSelect={pickCable}/>
+              <CableLabelOverlay onSelect={pickCable} zoom={zoom}/>
               <Controls fitViewOptions={fitOptions} />
               {!mobile && (visibleDeviceCount > 24 || zoom < 0.4) && <MiniMap pannable zoomable nodeColor="#88989b" style={{ width: 156, height: 106 }} />}
             </ReactFlow>

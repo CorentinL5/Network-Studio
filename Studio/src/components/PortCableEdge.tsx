@@ -108,6 +108,7 @@ export function PortCableEdge(props: EdgeProps) {
   const stroke = typeof style?.stroke === "string" ? style.stroke : "#7891ad";
   const dimmed = Number(style?.opacity ?? 1) < 0.5;
   const gaps = dragged || segmentDrag ? noGaps : currentPlan?.gaps ?? noGaps;
+  const hitWidth=typeof data?.hitWidth==="number"?data.hitWidth:18;
   const pick = data?.pickCable as ((members:string[],logicalId?:string,edit?:boolean)=>void) | undefined;
   const selectPath=(event:React.MouseEvent<SVGPathElement>,edit=false)=>{
     event.stopPropagation();event.preventDefault();
@@ -130,11 +131,11 @@ export function PortCableEdge(props: EdgeProps) {
     {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4.5} fill="black"/>)}</mask></defs>}
     {bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke={style?.stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={Number(style?.opacity ?? 1)} pointerEvents="none" className="cable-branch"/>}
     <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={bounds ? {...style,mask:`url(#${maskId})`} : style} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
-    {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={12} vectorEffect="non-scaling-stroke" className="cable-pick-path" pointerEvents="stroke"
+    {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={hitWidth} className="cable-pick-path" pointerEvents="stroke"
       role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}`}
       onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}
       onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();pick(members.map(member=>member.id),data?.logical?id:undefined,event.shiftKey);}}}/>}
-    {pick && bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke="transparent" strokeWidth={10} vectorEffect="non-scaling-stroke" className="cable-pick-path" pointerEvents="stroke" onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}/>}
+    {pick && bundled && <path d={`${start.branch} ${end.branch}`} fill="none" stroke="transparent" strokeWidth={hitWidth*0.67} className="cable-pick-path" pointerEvents="stroke" onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}/>}
     {editing && (segmentDrag?.original??route.points).slice(1,-2).map((point,i)=>{
       const original=segmentDrag?.original??route.points,index=i+1,next=original[index+1];
       if(original.length>34||Math.hypot(next.x-point.x,next.y-point.y)<60)return null;

@@ -7,7 +7,7 @@ const empty: CableLabelEntry[] = [];
 const noSubscribe = () => () => {};
 const noSnapshot = () => empty;
 
-export function CableLabelOverlay({ onSelect }: { onSelect: (ids: string[], logicalId?:string) => void }) {
+export function CableLabelOverlay({ onSelect,zoom }: { onSelect: (ids: string[], logicalId?:string) => void; zoom:number }) {
   const registry = useContext(CableLabels), obstacles = useContext(CableObstacles);
   const flow=useReactFlow();
   const labels = useSyncExternalStore(registry?.subscribe ?? noSubscribe, registry?.snapshot ?? noSnapshot);
@@ -15,12 +15,12 @@ export function CableLabelOverlay({ onSelect }: { onSelect: (ids: string[], logi
   return <ViewportPortal><div className="cable-label-layer">
     <svg className="cable-branch-hits" width="1" height="1" aria-hidden="true" overflow="visible">
       {labels.flatMap(label=>(label.pickSegments??[]).flatMap((part,index)=>{
-        if(!part.members?.length)return [];
+        if(zoom<.6||!part.members?.length)return [];
         const [socket,bus]=part.segment,length=Math.hypot(bus.x-socket.x,bus.y-socket.y);
         if(length<=12)return [];
         const trim=12/length;
         const start={x:socket.x+(bus.x-socket.x)*trim,y:socket.y+(bus.y-socket.y)*trim};
-        return <path key={label.id+"-"+index} d={`M ${start.x} ${start.y} L ${bus.x} ${bus.y}`} className="cable-branch-hit nodrag nopan" fill="none" stroke="transparent" strokeWidth="9" vectorEffect="non-scaling-stroke" pointerEvents="stroke" onClick={event=>{
+        return <path key={label.id+"-"+index} d={`M ${start.x} ${start.y} L ${bus.x} ${bus.y}`} className="cable-branch-hit nodrag nopan" fill="none" stroke="transparent" strokeWidth={12/zoom} pointerEvents="stroke" onClick={event=>{
           event.stopPropagation();const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
           const picked=pickCableAtPoint(labels,point,flow.getZoom());
           if(picked)onSelect(picked.members,picked.logicalId);else onSelect(part.members!);

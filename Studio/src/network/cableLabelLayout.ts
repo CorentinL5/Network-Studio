@@ -101,7 +101,7 @@ function distanceToSegment(point:Point,[a,b]:CableSegment) {
 /** Use the nearest actual cable instead of SVG painting order. In ambiguous
  * overlaps keep all physical candidates available in the link inspector. */
 export function pickCableAtPoint(entries:CableLabelEntry[],point:Point,zoom:number):CablePick|undefined {
-  const scale=Math.max(.025,zoom),tolerance=6/scale;
+  const scale=Math.max(.025,zoom),tolerance=9/scale;
   const candidates:{entry:CableLabelEntry;members:string[];distance:number;branch:boolean}[]=[];
   for(const entry of entries) {
     for(const part of entry.pickSegments??[]) {
