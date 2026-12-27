@@ -1,4 +1,4 @@
-import { routePortCable, cableCorridorCandidates, manualPortCable, manualRouteConflict, type Bounds, type Point, type SocketDirection } from "./portCableRoute.ts";
+import { routePortCable, cableCorridorCandidates, cableLaneCandidates, manualPortCable, manualRouteConflict, type Bounds, type Point, type SocketDirection } from "./portCableRoute.ts";
 import type { CableSegment } from "./cableLabelLayout.ts";
 
 export type CableObstacle = Bounds & { id: string; siteId?: string };
@@ -210,6 +210,7 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
   // order gives crowded local links a chance to move before the long trunks.
   for(const request of [...ordered].reverse()) assign(request.id);
   // Improve congested routes without introducing new crossings or overlaps.
+  // Adjacent lanes are generated only for routes that actually overlap.
   for(const request of ordered) {
     if(request.manual?.length)continue;
     const current=routes.get(request.id);
@@ -217,7 +218,13 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     const before=congestion(request.id,segments(current.points));
     if(before.overlap<12&&before.crossings===0)continue;
     let best:{points:Point[];base:number;overlap:number;crossings:number}|undefined;
-    for(const candidate of alternatives.get(request.id)??[]) {
+    const lanePoints=before.overlap>=12 ? cableLaneCandidates(current.points,request.a,request.b,request.sourceSide,request.targetSide,obstacles) : [];
+    const currentLength=segments(current.points).reduce((sum,segment)=>sum+length(segment),0);
+    const lanes=lanePoints.map(points=>{
+      const parts=segments(points);
+      return {points,parts,base:parts.reduce((sum,segment)=>sum+length(segment),0)+parts.length*22};
+    }).filter(candidate=>candidate.parts.reduce((sum,segment)=>sum+length(segment),0)<=currentLength+Math.max(120,currentLength*.2));
+    for(const candidate of [...(alternatives.get(request.id)??[]),...lanes]) {
       const stats=congestion(request.id,candidate.parts);
       if(stats.crossings>before.crossings||stats.overlap>before.overlap)continue;
       if(stats.crossings===before.crossings&&stats.overlap>before.overlap-8)continue;
@@ -227,14 +234,25 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     for(const item of assignments.get(request.id)??[])reserved.remove(item);
     reserve(request.id,best.points);
   }
-  // Only the later cable receives a gap. Its own branch buses and trunk
-  // remain connected, while unrelated cables cannot appear to join at bends.
-  const painted=cableOccupancy();
   for(const request of ordered) {
     const {id}=request;
     const route=routes.get(id);
     if(!route) continue;
     if(request.manual?.length&&manualRouteConflict(route.points,request.a,request.b,obstacles.filter(box=>box.id!==request.source&&box.id!==request.target)))route.conflict=true;
+  }
+  markCableCrossings(ordered,routes);
+  return routes;
+}
+
+/** Mark crossings independently of the routing strategy. Later cables receive
+ * gaps while their own connected branches remain intact. */
+export function markCableCrossings(requests:CableRouteRequest[],routes:Map<string,PlannedCable>) {
+  const painted=cableOccupancy();
+  for(const request of requests) {
+    const {id}=request;
+    const route=routes.get(id);
+    if(!route) continue;
+    route.gaps=[];
     const parts=[...segments(route.points),...request.branches];
     for(const segment of parts) {
       for(const occupied of painted.nearby(segment)) {
@@ -245,5 +263,4 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     }
     parts.forEach(segment=>painted.add({id,segment}));
   }
-  return routes;
 }

@@ -22,6 +22,14 @@
 .cable-inspector .cable-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cable-inspector button:focus-visible, .cable-inspector input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cable-inspector button:disabled { opacity: .5; cursor: default; }
+.cable-inspector .cable-list { gap: 0; border-block: 1px solid var(--line); }
+.cable-inspector .cable-row { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 8px; min-height: 48px; }
+.cable-inspector .cable-row:last-child { border-bottom: 0; }
+.cable-inspector .cable-row[aria-pressed="true"] { box-shadow: inset 3px 0 var(--accent); }
+.cable-inspector .cable-row:hover { background: var(--panel); }
+.cable-inspector .cable-row[aria-pressed="true"]:hover { background: var(--accent-soft); }
+.cable-inspector .cable-endpoint { padding: 12px; border-radius: 2px; }
+.cable-inspector .cable-focus { min-height: 40px; }
 @media (max-width: 520px) {
   .cable-inspector .cable-endpoints { grid-template-columns: 1fr; }
   .cable-inspector .cable-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }

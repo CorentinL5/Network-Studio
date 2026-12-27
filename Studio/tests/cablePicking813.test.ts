@@ -39,3 +39,9 @@ test("logical paths can be selected without a physical interface",()=>{
   const vpn=cable("logical-vpn",[],[{segment:[{x:0,y:20},{x:200,y:20}],trunk:true}],{logical:true});
   assert.deepEqual(pickCableAtPoint([vpn],{x:100,y:20},1),{members:[],logicalId:"logical-vpn"});
 });
+
+test("a gap on a bundle branch cannot capture a click",()=>{
+  const bundle=cable("bundle",["a","b"],[{segment:[{x:100,y:0},{x:100,y:100}],members:["a"]}],{gaps:[{x:100,y:50}]});
+  assert.equal(pickCableAtPoint([bundle],{x:100,y:50},1),undefined);
+  assert.deepEqual(pickCableAtPoint([bundle],{x:100,y:30},1),{members:["a"]});
+});

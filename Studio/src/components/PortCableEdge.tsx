@@ -119,7 +119,7 @@ export function PortCableEdge(props: EdgeProps) {
     const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
     const nearest=pickCableAtPoint(registry?.snapshot()??[],point,flow.getZoom());
     if(nearest)pick?.(nearest.members,nearest.logicalId,edit);
-    else pick?.(members.map(member=>member.id),data?.logical?id:undefined,edit);
+    else if(!registry||!route.points.length)pick?.(members.map(member=>member.id),data?.logical?id:undefined,edit);
   };
   useEffect(() => {
     if (!registry) return;

@@ -141,8 +141,13 @@ export function pickCableAtPoint(entries:CableLabelEntry[],point:Point,zoom:numb
   const candidates:{entry:CableLabelEntry;members:string[];distance:number;branch:boolean}[]=[];
   for(const entry of entries) {
     for(const part of entry.pickSegments??[]) {
-      if(part.trunk&&entry.gaps?.some(gap=>Math.hypot(point.x-gap.x,point.y-gap.y)<4.5))continue;
-      const distance=distanceToSegment(point,part.segment);
+      const originalDistance=distanceToSegment(point,part.segment);
+      if(originalDistance>tolerance)continue;
+      // The hit target must follow the visible cable, including gaps on
+      // branches. Otherwise an invisible crossing can capture the click.
+      const visible=splitCableSegments([part.segment],entry.gaps);
+      const distance=visible.reduce((nearest,segment)=>Math.min(nearest,distanceToSegment(point,segment)),Infinity);
+      if(distance>originalDistance+0.01)continue;
       if(distance>tolerance)continue;
       const branch=scale>=.6&&Boolean(part.members?.length);
       candidates.push({entry,members:branch?part.members!:entry.members,distance,branch});

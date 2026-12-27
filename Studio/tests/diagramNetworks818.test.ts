@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDiagram } from "../src/network/diagrams.ts";
+import { buildDiagram, diagramZoneLine } from "../src/network/diagrams.ts";
 import type { NetworkNode, Project } from "../src/network/projects.ts";
 import { vendors } from "../src/vendors/index.ts";
 
@@ -34,6 +34,7 @@ test("logical inventory scopes VLANs by site and uses only declared addresses",(
   assert.ok(!all.some(n=>n.label==="VLAN 88"));
   const local=buildDiagram(project,"routing","a").networks!;
   assert.ok(local.every(n=>n.siteId==="a"));
+  assert.equal(diagramZoneLine(buildDiagram(project,"routing","a").nodes[0]).kind,"dmz");
 });
 
 test("direct switch access connections associate the peer subnet without traversing trunks",()=>{

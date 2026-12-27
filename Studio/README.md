@@ -370,3 +370,9 @@ The multisite view positions a central site according to its declared connection
 Les croisements indépendants utilisent une coupure visible, y compris à proximité des branches et des angles. Les faisceaux et leurs câbles individuels ont des épaisseurs distinctes. Les vues d'architecture présentent l'inventaire VLAN, DMZ et gestion de chaque site, avec les sous-réseaux déclarés. Le PDF L3 multisite comprend un plan général, des feuilles par site et les registres de liaisons et réseaux.
 
 Independent crossings use visible gaps, including near branches and corners. Bundles and individual cables have distinct stroke widths. Architecture views include site-scoped VLAN, DMZ and management inventories with declared subnets. Multisite L3 PDFs include an overview, per-site sheets, and link and network registers.
+
+### Routage et précision / Routing and precision (0.8.19)
+
+Le moteur cherche des couloirs adjacents pour séparer les câbles superposés. Les points de passage manuels restent en place. Les coupures aux croisements s'appliquent aussi aux grands plans d'architecture. La sélection suit les portions visibles du câble et les notes de liaison du plan logique. Les ports libres ont un contour neutre, les VLAN et Trunk configurés gardent un repère de couleur. Les contrôles Cisco et FortiGate signalent des configurations de ports et de politiques incompatibles avant export.
+
+Routing searches adjacent lanes for overlapping cables while preserving manual waypoints. Crossings remain visible on large architecture drawings. Selection follows visible cable segments and logical interface notes. Free sockets have neutral borders with configured VLAN and trunk indicators. Cisco and FortiGate checks flag incompatible port and policy settings before export.

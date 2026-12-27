@@ -197,6 +197,11 @@ export const fortigateAdapter: VendorAdapter = {
       if (!portNames.has(name)) throw new Error(`Interface inconnue : ${name}`);
       return requireName(name);
     };
+    const activePortRef = (name: string) => {
+      if (!device.ports.some(port => port.name === name && port.enabled))
+        throw new Error(`Interface active requise : ${name}.`);
+      return portRef(name);
+    };
     validateFortigateSdwan(device);
     const lines = [
       "# FortiOS 7.4 : vérifier sur un équipement de test avant application.",
@@ -400,7 +405,7 @@ export const fortigateAdapter: VendorAdapter = {
             throw new Error("Port VIP invalide.");
           lines.push(
             ` edit ${requireName(v.name)}`,
-            `  set extintf ${portRef(v.interface)}`,
+            `  set extintf ${activePortRef(v.interface)}`,
             `  set extip ${ip(v.externalIp)}`,
             `  set mappedip ${ip(v.mappedIp)}`,
             "  set portforward enable",
@@ -433,8 +438,8 @@ export const fortigateAdapter: VendorAdapter = {
           lines.push(
             ` edit ${1000 + i}`,
             `  set name ${requireName(p.name)}`,
-            `  set srcintf ${portRef(p.from)}`,
-            `  set dstintf ${portRef(p.to)}`,
+            `  set srcintf ${activePortRef(p.from)}`,
+            `  set dstintf ${activePortRef(p.to)}`,
             `  set srcaddr ${p.source === "all" ? '"all"' : requireName(p.source)}`,
             `  set dstaddr ${p.destination === "all" ? '"all"' : requireName(p.destination)}`,
             `  set action ${p.action}`,

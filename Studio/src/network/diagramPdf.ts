@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import { diagramDocumentTitle, diagramNetworkText, diagramPaths, type Diagram } from "./diagrams.ts";
+import { diagramDocumentTitle, diagramNetworkText, diagramPaths, diagramZoneLine, diagramZoneColors, type Diagram } from "./diagrams.ts";
 import { diagramSymbolPaths, type DiagramSymbolKind } from "./diagramSymbols.ts";
 import { visiblePrintSegments } from "./canvasPrint.ts";
 import type { DossierDetails } from "./dossierDetails.ts";
@@ -84,7 +84,9 @@ export async function diagramPdf(overview: Diagram, paper: "A4" | "A3" = "A4", l
       page.drawText(fit(node.model,11*scale,180*scale,regular),{x:x(node.x+58),y:y(node.y+42),size:11*scale,font:regular,color:muted});
       page.drawLine({start:{x:x(node.x+10),y:y(node.y+57)},end:{x:x(node.x+240),y:y(node.y+57)},color:border,thickness:.5});
       page.drawText(fit(node.detail,12*scale,226*scale,regular),{x:x(node.x+12),y:y(node.y+75),size:12*scale,font:regular,color:ink});
-      page.drawText(fit([...(node.zones??[]),...(node.summaryLines??[])].join(" · "),10*scale,226*scale,regular),{x:x(node.x+12),y:y(node.y+91),size:10*scale,font:regular,color:muted});
+      const zone=diagramZoneLine(node);
+      if(zone.kind)page.drawRectangle({x:x(node.x+12),y:y(node.y+97),width:3*scale,height:13*scale,color:hex(diagramZoneColors[zone.kind])});
+      page.drawText(fit(zone.text,10*scale,218*scale,regular),{x:x(node.x+(zone.kind?20:12)),y:y(node.y+94),size:10*scale,font:regular,color:muted});
       continue;
     }
     page.drawText(fit(node.hostname, 18 * scale, 222 * scale, bold), { x: x(node.x + 12), y: y(node.y + 26), font: bold, size: 18 * scale, color: ink });

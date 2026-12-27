@@ -2,7 +2,7 @@ import { siteFor, sitesOf } from "./audit.ts";
 import { numberToIpv4, type Device, type Port } from "./model.ts";
 import { networkOf } from "./validation.ts";
 import type { Project } from "./projects.ts";
-import { planCableRoutes, unresolvedCable, type CableRouteRequest } from "./cableRoutePlanner.ts";
+import { markCableCrossings, planCableRoutes, unresolvedCable, type CableRouteRequest, type PlannedCable } from "./cableRoutePlanner.ts";
 import { CABLE_GAP_RADIUS, placeCableLabels, type CableSegment } from "./cableLabelLayout.ts";
 import { roundedPortCable, routePortCable, type Point, type SocketDirection } from "./portCableRoute.ts";
 import { diagramSymbol } from "./diagramSymbols.ts";
@@ -70,18 +70,39 @@ export interface Diagram {
   networks?: DiagramNetwork[];
 }
 
+export function diagramZoneLine(node:DiagramNode) {
+  const zones=node.zoneDetails??[];
+  if(!zones.length)return {text:(node.summaryLines??[]).join(" · ")};
+  return {text:zones[0].label+(zones.length>1?` · +${zones.length-1}`:""),kind:zones[0].kind};
+}
+export const diagramZoneColors:Record<DiagramNetworkKind,string>={vlan:"#668aa1",dmz:"#c17a51",management:"#77947f"};
+
 /** Inventory only declared VLANs and explicitly addressed interfaces. An access
  * port without an address does not establish a subnet. Sites have independent
  * VLAN namespaces. */
 function networkInventory(project:Project,onlySite?:string):DiagramNetwork[] {
   const {topology}=project;
   const result:DiagramNetwork[]=[];
-  for(const site of sitesOf(topology).filter(item=>!onlySite||item.id===onlySite)){
+  const sites=sitesOf(topology);
+  const siteIds=new Set(sites.map(site=>site.id));
+  const owners=new Map(topology.nodes.map(node=>[node.id,node.data.siteId&&siteIds.has(node.data.siteId)?node.data.siteId:sites[0].id]));
+  const siteNodes=new Map<string,typeof topology.nodes>();
+  const siteEdges=new Map<string,typeof topology.edges>();
+  for(const node of topology.nodes){
+    const id=owners.get(node.id)!;
+    const entries=siteNodes.get(id)??[];entries.push(node);siteNodes.set(id,entries);
+  }
+  for(const edge of topology.edges){
+    const id=owners.get(edge.source);
+    if(!id||id!==owners.get(edge.target))continue;
+    const entries=siteEdges.get(id)??[];entries.push(edge);siteEdges.set(id,entries);
+  }
+  for(const site of sites.filter(item=>!onlySite||item.id===onlySite)){
     const entries=new Map<string,DiagramNetwork>();
     function add(key:string,kind:DiagramNetworkKind,label:string,address?:string,prefix?:number){
       let entry=entries.get(key);
       if(!entry){entry={site:site.name,siteId:site.id,kind,label};entries.set(key,entry);}
-      else if(kind!=="vlan")entry.kind=kind;
+      else if(kind==="dmz"||(kind==="management"&&entry.kind==="vlan"))entry.kind=kind;
       if(address&&prefix!==undefined){
         try {
           const cidr=numberToIpv4(networkOf(address,prefix))+"/"+prefix;
@@ -89,7 +110,7 @@ function networkInventory(project:Project,onlySite?:string):DiagramNetwork[] {
         } catch { /* Invalid addresses are reported by project validation. */ }
       }
     }
-    const devices=topology.nodes.filter(node=>siteFor(topology,node.data).id===site.id);
+    const devices=siteNodes.get(site.id)??[];
     for(const {data} of devices)for(const vlan of data.vlans){
       const kind:DiagramNetworkKind=/\bdmz\b/i.test(vlan.name)?"dmz":/\b(management|gestion|admin)\b/i.test(vlan.name)?"management":"vlan";
       add("vlan:"+vlan.id,kind,`VLAN ${vlan.id}${vlan.name?" · "+vlan.name:""}`);
@@ -111,7 +132,7 @@ function networkInventory(project:Project,onlySite?:string):DiagramNetwork[] {
     // A directly connected switch access port identifies the VLAN of the
     // addressed peer. Do not infer this across trunks or through other devices.
     const local=new Map(devices.map(node=>[node.id,node.data]));
-    for(const edge of topology.edges){
+    for(const edge of siteEdges.get(site.id)??[]){
       for(const [switchId,switchPort,peerId,peerPort] of [
         [edge.source,edge.sourceHandle,edge.target,edge.targetHandle],
         [edge.target,edge.targetHandle,edge.source,edge.sourceHandle],
@@ -144,7 +165,8 @@ function deviceZoneDetails(data:Device):NonNullable<DiagramNode["zoneDetails"]> 
       if(!items.has(String(sub.vlan)))items.set(String(sub.vlan),{kind:kind??"vlan",label:`VLAN ${sub.vlan}`});
     }
   }
-  return [...items.values()];
+  const priority:Record<DiagramNetworkKind,number>={dmz:0,management:1,vlan:2};
+  return [...items.values()].sort((a,b)=>priority[a.kind]-priority[b.kind]);
 }
 function compact(value: string, limit: number) {
   return value.length > limit ? value.slice(0, limit - 1) + "…" : value;
@@ -481,7 +503,15 @@ export function diagramPaths(diagram:Diagram):DiagramPath[] {
     const request=specs[index],box=end==="start"?request.a:request.b;
     request[end].x=box.x+cardWidth*(i+1)/(slots.length+1);
   });
-  const planned=specs.length<=100?planCableRoutes(specs,boxes):new Map();
+  const planned=specs.length<=200?planCableRoutes(specs,boxes):new Map<string,PlannedCable>();
+  if(specs.length>200){
+    for(const request of specs){
+      const {id,start,end,a,b,sourceSide,targetSide,offset}=request;
+      const points=routePortCable(start,end,a,b,sourceSide,targetSide,offset,boxes);
+      planned.set(id,points?{points,gaps:[]}:unresolvedCable(request));
+    }
+    markCableCrossings(specs,planned);
+  }
   const raw=specs.map((request,index)=>{
     const links=groups[index],first=links[0];
     const {start,end,a,b,sourceSide,targetSide,offset}=request;
@@ -576,7 +606,8 @@ export function diagramSvg(diagram: Diagram, language:"fr"|"en"="en") {
         text(compact(node.model,30),node.x+58,node.y+42,"#536671",11)+
         `<line x1="${node.x+10}" y1="${node.y+57}" x2="${node.x+240}" y2="${node.y+57}" stroke="#d5dee2"/>`+
         text(compact(node.detail,36),node.x+12,node.y+75,"#304b5a",12,550)+
-        text(compact([...(node.zones??[]),...(node.summaryLines??[])].join(" · "),40),node.x+12,node.y+91,"#536671",10)+"</g>":
+        (diagramZoneLine(node).kind?`<rect x="${node.x+12}" y="${node.y+84}" width="3" height="13" fill="${diagramZoneColors[diagramZoneLine(node).kind!]}"/>`:"")+
+        text(compact(diagramZoneLine(node).text,38),node.x+(diagramZoneLine(node).kind?20:12),node.y+94,"#536671",10)+"</g>":
       `<rect x="${node.x}" y="${node.y}" width="${cardWidth}" height="${cardHeight}" rx="2" fill="white" stroke="#b8c9da"/>` +
       `<rect x="${node.x}" y="${node.y}" width="7" height="${cardHeight}" rx="3" fill="${kindColor[node.kind]}"/>` +
       text(compact(node.hostname, 25), node.x + 15, node.y + 27, "#18324f", 18, 700) +

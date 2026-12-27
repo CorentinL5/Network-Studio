@@ -225,6 +225,35 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
   return candidates;
 }
 
+/** Shift an interior straight section into an adjacent lane. Socket positions
+ * stay fixed. Only orthogonal, obstacle-free routes are returned. */
+export function cableLaneCandidates(points: Point[], a: Bounds, b: Bounds,
+  sourceSide: SocketDirection, targetSide: SocketDirection, obstacles: Bounds[]): Point[][] {
+  const other=obstacles.filter(box=>!sameBounds(box,a)&&!sameBounds(box,b)).map(box=>expand(box,8));
+  const sections=points.slice(1,-2).map((p,index)=>({
+    index:index+1, length:Math.hypot(points[index+2].x-p.x,points[index+2].y-p.y),
+  })).sort((u,v)=>v.length-u.length||u.index-v.index).slice(0,2);
+  const result:Point[][]=[];
+  for(const {index,length} of sections) {
+    if(length<24)continue;
+    const p=points[index], q=points[index+1], horizontal=p.y===q.y;
+    if(!horizontal&&p.x!==q.x)continue;
+    const prev=points[index-1], next=points[index+2];
+    if(horizontal ? prev.x!==p.x||next.x!==q.x : prev.y!==p.y||next.y!==q.y)continue;
+    for(const delta of [-12,12,-24,24]) {
+      const shifted=points.map(point=>({...point}));
+      if(horizontal){shifted[index].y+=delta;shifted[index+1].y+=delta;}
+      else {shifted[index].x+=delta;shifted[index+1].x+=delta;}
+      const first=shifted[1], last=shifted.at(-2)!;
+      if(sourceSide==="top" ? first.y>a.y : first.y<a.y+a.height)continue;
+      if(targetSide==="top" ? last.y>b.y : last.y<b.y+b.height)continue;
+      if(!clearRoute(shifted,a,b,other))continue;
+      result.push(compact(shifted));
+    }
+  }
+  return result;
+}
+
 /** Preserve the user's canvas waypoints while keeping the route orthogonal and
  * the first and last segments attached to the socket rows. */
 export function manualPortCable(source: Point, target: Point, a: Bounds, b: Bounds,

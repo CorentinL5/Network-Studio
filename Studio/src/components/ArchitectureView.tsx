@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Minus, Plus, Maximize, Network, Move, MousePointer2 } from "lucide-react";
-import { buildDiagram, diagramPaths, type DiagramNetworkKind } from "../network/diagrams";
-import { CABLE_GAP_RADIUS } from "../network/cableLabelLayout";
+import { buildDiagram, diagramPaths, diagramZoneLine, type DiagramNetworkKind } from "../network/diagrams";
+import { CABLE_GAP_RADIUS, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
 import { diagramSymbol } from "../network/diagramSymbols";
 import type { DiagramPosition, Project } from "../network/projects";
 
@@ -13,14 +13,19 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   const maskPrefix=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [available,setAvailable]=useState({width:800,height:500});
   const [zoom,setZoom]=useState<number|null>(null);
-  const [selectedPath,setSelectedPath]=useState<number|null>(null);
+  const [selectedPath,setSelectedPath]=useState<string|null>(null);
   const [editingLayout,setEditingLayout]=useState(false);
   const [drag,setDrag]=useState<{id:string;startX:number;startY:number;originX:number;originY:number;x:number;y:number}|null>(null);
   // Automatic arrangements adapt to a phone; explicitly saved positions remain independent.
   const columns=available.width<600?1:4;
   const diagram=useMemo(()=>buildDiagram(project,mode==="sites"?"multisite":"routing",site,columns),[project,mode,site,columns]);
   const paths=useMemo(()=>diagramPaths(diagram),[diagram]);
-  const selected=paths.find(route=>route.links[0].number===selectedPath);
+  const pickEntries=useMemo<CableLabelEntry[]>(()=>paths.map(route=>{
+    const id=JSON.stringify([mode,site??"",route.links[0].source.id,route.links[0].target.id,route.links[0].transport??route.links[0].logical,route.links.flatMap(link=>link.members??[]).sort()]);
+    const segments=route.points.slice(1).map((point,index):[typeof point,typeof point]=>[route.points[index],point]);
+    return {id,text:"",members:[],priority:1,fontSize:10,color:"",preferred:route.points[0],route:segments,segments,pickSegments:segments.map(segment=>({segment})),gaps:route.gaps,logical:true};
+  }),[paths,mode,site]);
+  const selected=paths[pickEntries.findIndex(entry=>entry.id===selectedPath)];
   const selectedPhysical=selected?.links.filter(link=>!link.logical).flatMap(link=>link.members??[])??[];
   useEffect(()=>{
     const element=viewRef.current;
@@ -51,17 +56,25 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
           <text className="architecture-group-title" x={group.x+14} y={group.y+25}>{group.name}</text>
           {group.summary&&<text className="architecture-group-summary" x={group.x+14} y={group.y+40}>{group.summary}</text>}
         </g>)}
-        {paths.map(route=>{
+        {paths.map((route,index)=>{
           const number=route.links[0].number;
-          const select=()=>{if(!editingLayout)setSelectedPath(number);};
+          const key=pickEntries[index].id;
+          const select=()=>{if(!editingLayout)setSelectedPath(key);};
           const maskId=`${maskPrefix}-cross-${number}`;
-          return <g key={number} className={`architecture-link ${route.links[0].logical?"logical":""} ${route.conflict?"conflict":""} ${selectedPath===number?"selected":""}`}>
+          return <g key={key} className={`architecture-link ${route.links[0].logical?"logical":""} ${route.conflict?"conflict":""} ${selectedPath===key?"selected":selected?"muted-path":""}`}>
             {!!route.gaps?.length&&<defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={diagram.width} height={diagram.graphHeight}>
               <rect width={diagram.width} height={diagram.graphHeight} fill="white"/>
               {route.gaps.map((point,index)=><circle key={index} cx={point.x} cy={point.y} r={CABLE_GAP_RADIUS} fill="black"/>)}
             </mask></defs>}
             <path d={route.path} className="architecture-line" mask={route.gaps?.length?`url(#${maskId})`:undefined}/>
-            <path d={route.path} className="architecture-hit" vectorEffect="non-scaling-stroke" onClick={select} role="button" aria-label={route.links.map(link=>link.detail).join("; ")} tabIndex={0} onKeyDown={event=>keyboard(event,select)}/>
+            <path d={route.path} className="architecture-hit" vectorEffect="non-scaling-stroke" onClick={event=>{
+              if(editingLayout)return;
+              const transform=event.currentTarget.getScreenCTM();
+              if(!transform){select();return;}
+              const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(transform.inverse());
+              const closest=pickCableAtPoint(pickEntries,point,scale);
+              if(closest?.logicalId)setSelectedPath(closest.logicalId);
+            }} role="button" aria-label={route.links.map(link=>link.detail).join("; ")} tabIndex={0} onKeyDown={event=>keyboard(event,select)}/>
           </g>;
         })}
         {diagram.nodes.map(node=>{
@@ -72,6 +85,7 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
           const title=node.hostname.length>23?node.hostname.slice(0,22)+"…":node.hostname;
           const model=mode==="sites"?`${node.deviceCount} ${tr("équip.","devices")} · ${node.gatewayCount} ${node.gatewayCount===1?tr("passerelle","gateway"):tr("passerelles","gateways")}`:node.externalTransport==="physical"?tr("Liaison physique","Physical link"):node.model||node.vendor||"";
           const compact=(value:string,n:number)=>value.length>n?value.slice(0,n-1)+"…":value;
+          const zone=diagramZoneLine(node);
           return <g key={node.id} className={`architecture-node kind-${node.kind}${node.boundary?" boundary":""}${active?" dragging":""}`} transform={transform} role="button" tabIndex={0}
             aria-label={`${node.hostname} · ${mode==="sites"||node.boundary?tr("Ouvrir le site","Open site"):tr("Configurer","Configure")}`}
             onClick={action} onKeyDown={event=>{if(editingLayout&&!node.boundary){const delta:Record<string,[number,number]>={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]};if(delta[event.key]){event.preventDefault();const [dx,dy]=delta[event.key];moveNode(node.id,snap(node.x+dx,20),snap(node.y+dy,90));}}else keyboard(event,action);}}
@@ -88,29 +102,31 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
             {mode==="sites" || node.boundary
               ? <text x={node.x+12} y={node.y+94} className="architecture-zone">{compact((node.summaryLines??[]).join(" · "),40)}</text>
               : <g>
-                  {node.zoneDetails?.length ? <>
-                    <rect x={node.x+12} y={node.y+85} width="3" height="13" className={`architecture-zone-mark ${node.zoneDetails[0].kind}`}/>
+                  {zone.kind ? <>
+                    <rect x={node.x+12} y={node.y+85} width="3" height="13" className={`architecture-zone-mark ${zone.kind}`}/>
                     <text x={node.x+20} y={node.y+95} className="architecture-zone">
-                      {compact(node.zoneDetails[0].label+(node.zoneDetails.length>1?` · +${node.zoneDetails.length-1}`:""),38)}
+                      {compact(zone.text,38)}
                     </text>
-                  </> : <text x={node.x+12} y={node.y+95} className="architecture-zone">{compact((node.summaryLines??[]).join(" · "),40)}</text>}
+                  </> : <text x={node.x+12} y={node.y+95} className="architecture-zone">{compact(zone.text,40)}</text>}
                 </g>}
           </g>;
         })}
-        {paths.map(route=>{
+        {paths.map((route,index)=>{
           if(!route.label)return null;
           const {x,y}=route.label,cloud=route.links[0].logical && !!route.links[0].transport;
           const width=Math.max(26,route.text.length*7+10)+(cloud?24:0);
-          return <g key={route.links[0].number} className="architecture-link-label selectable" aria-hidden="true" onClick={()=>{if(!editingLayout)setSelectedPath(route.links[0].number);}}>
+          const key=pickEntries[index].id;
+          return <g key={key} className={`architecture-link-label selectable${selectedPath===key?" selected":selected?" muted-path":""}`} aria-hidden="true" onClick={()=>{if(!editingLayout)setSelectedPath(key);}}>
             {route.anchor&&<line x1={route.anchor.x} y1={route.anchor.y} x2={x} y2={y} className="architecture-label-leader"/>}
             <rect x={x-width/2} y={y-10} width={width} height={20} rx="3"/>
             {cloud&&<g dangerouslySetInnerHTML={{__html:diagramSymbol("wan",x-width/2+3,y-10,20)}}/>}
             <text x={x+(cloud?10:0)} y={y+4} textAnchor="middle">{language==="fr"?route.text.replace(/^PHYSICAL/,"CÂBLES"):route.text}</text>
           </g>;
         })}
-        {paths.flatMap(route=>(route.annotations??[]).map((annotation,index)=>{
+        {paths.flatMap((route,routeIndex)=>(route.annotations??[]).map((annotation,index)=>{
           const {x,y,lines,anchor}=annotation,w=Math.max(36,...lines.map(line=>line.length*6.3+16)),h=lines.length*14+12;
-          return <g key={route.links[0].number+"-note-"+index} className="architecture-annotation" aria-hidden="true">
+          const key=pickEntries[routeIndex].id;
+          return <g key={key+"-note-"+index} className={`architecture-annotation${selectedPath===key?" selected":selected?" muted-path":""}`} aria-hidden="true" onClick={()=>{if(!editingLayout)setSelectedPath(key);}}>
             {anchor&&<line x1={anchor.x} y1={anchor.y} x2={x+w/2} y2={y+h/2}/>}
             <rect x={x} y={y} width={w} height={h} rx="2"/>
             {lines.map((line,i)=><text key={i} x={x+8} y={y+15+i*14}>{line}</text>)}

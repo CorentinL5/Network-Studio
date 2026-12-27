@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cableCrossing, visualCableCrossing, planCableRoutes, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
+import { cableCrossing, visualCableCrossing, planCableRoutes, markCableCrossings, type PlannedCable, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
 import { CABLE_GAP_RADIUS, splitCableSegments } from "../src/network/cableLabelLayout.ts";
-import { routePortCable, type Point } from "../src/network/portCableRoute.ts";
+import { cableLaneCandidates, manualPortCable, routePortCable, type Point } from "../src/network/portCableRoute.ts";
 
 function request(id:string,a:CableObstacle,b:CableObstacle,start:Point,end:Point):CableRouteRequest {
   return {id,source:a.id,target:b.id,a,b,start,end,sourceSide:"top",targetSide:"top",offset:18,branches:[],logical:false,priority:1};
@@ -31,6 +31,38 @@ test("a cable keeps its own branch junctions continuous",()=>{
   const link=request("wire",a,b,{x:50,y:-10},{x:350,y:-10});
   link.branches=[[{x:20,y:-10},{x:80,y:-10}],[{x:50,y:0},{x:50,y:-10}]];
   assert.deepEqual(planCableRoutes([link],[a,b]).get("wire")?.gaps,[]);
+});
+
+test("precomputed diagram routes retain crossing gaps without full optimization",()=>{
+  const a={id:"a",x:0,y:0,width:20,height:20},b={id:"b",x:100,y:100,width:20,height:20};
+  const first=request("first",a,b,{x:10,y:50},{x:110,y:50});
+  const second=request("second",a,b,{x:50,y:10},{x:50,y:90});
+  const routes=new Map<string,PlannedCable>([[first.id,{points:[first.start,first.end],gaps:[]}],[second.id,{points:[second.start,second.end],gaps:[]}]]);
+  markCableCrossings([first,second],routes);
+  assert.deepEqual(routes.get(first.id)?.gaps,[]);
+  assert.deepEqual(routes.get(second.id)?.gaps,[{x:50,y:50}]);
+});
+
+test("adjacent lanes preserve socket exits and avoid obstacles",()=>{
+  const a={x:0,y:0,width:100,height:50},b={x:300,y:0,width:100,height:50};
+  const points=[{x:50,y:50},{x:50,y:90},{x:350,y:90},{x:350,y:50}];
+  const blocker={x:130,y:104,width:100,height:30};
+  const lanes=cableLaneCandidates(points,a,b,"bottom","bottom",[blocker]);
+  assert.ok(lanes.length>0);
+  for(const lane of lanes) {
+    assert.deepEqual(lane[0],points[0]);
+    assert.deepEqual(lane.at(-1),points.at(-1));
+    for(const [p,q] of parts(lane))assert.ok(p.x===q.x||p.y===q.y);
+    assert.ok(lane[1].y<=96);
+  }
+});
+
+test("manual routes retain locked waypoints during collective planning",()=>{
+  const a={id:"a",x:0,y:0,width:100,height:50},b={id:"b",x:300,y:0,width:100,height:50};
+  const link=request("wire",a,b,{x:50,y:-10},{x:350,y:-10});
+  link.manual=[{x:150,y:-100}];
+  assert.deepEqual(planCableRoutes([link],[a,b]).get("wire")?.points,
+    manualPortCable(link.start,link.end,a,b,"top","top",link.manual));
 });
 function crossings(routes:Point[][]) {
   let total=0;

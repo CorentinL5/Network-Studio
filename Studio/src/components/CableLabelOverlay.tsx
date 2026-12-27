@@ -23,7 +23,7 @@ export function CableLabelOverlay({ onSelect,zoom }: { onSelect: (ids: string[],
         return <path key={label.id+"-"+index} d={`M ${start.x} ${start.y} L ${bus.x} ${bus.y}`} className="cable-branch-hit nodrag nopan" fill="none" stroke="transparent" strokeWidth={12/zoom} pointerEvents="stroke" onClick={event=>{
           event.stopPropagation();const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
           const picked=pickCableAtPoint(labels,point,flow.getZoom());
-          if(picked)onSelect(picked.members,picked.logicalId);else onSelect(part.members!);
+          if(picked)onSelect(picked.members,picked.logicalId);
         }}/>;
       }))}
     </svg>

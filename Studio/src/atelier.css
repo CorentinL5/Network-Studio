@@ -723,6 +723,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .architecture-annotation rect { fill: var(--surface); stroke: var(--sheet-line); stroke-width: .8; }
 .architecture-annotation text { font: 11px Consolas, "Courier New", monospace; fill: var(--ink); }
 .architecture-annotation text:first-of-type { font-weight: 650; }
+.architecture-link .architecture-line { stroke-linecap: round; }
+.architecture-link.muted-path .architecture-line,
+.architecture-link-label.muted-path,
+.architecture-annotation.muted-path { opacity: .3; }
+.architecture-link.muted-path:hover .architecture-line,
+.architecture-link-label.muted-path:hover,
+.architecture-annotation.muted-path:hover { opacity: 1; }
+.architecture-link-label.selected rect,
+.architecture-annotation.selected rect { stroke: var(--accent); stroke-width: 1.5; }
+.architecture-annotation { pointer-events: auto; cursor: pointer; }
+.architecture-svg.layout-editing .architecture-annotation { pointer-events: none; }
+.architecture-annotation rect { fill: var(--panel); }
+.architecture-card { stroke-width: 1; }
+.architecture-node .architecture-name { letter-spacing: .1px; }
 .architecture-zone-mark.vlan { fill: #668aa1; }
 .architecture-zone-mark.dmz { fill: #c17a51; }
 .architecture-zone-mark.management { fill: #77947f; }
