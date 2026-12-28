@@ -2,9 +2,36 @@ import { useMemo, useState } from "react";
 import { Plus, Cable, MapPin, X } from "lucide-react";
 import { sitesOf, siteFor } from "../network/audit";
 import { type Topology, type Site, type SiteLink } from "../network/projects";
+import { validateNetwork } from "../network/validation";
+import { ipv4ToNumber } from "../network/model";
 import { duplicateSite } from "../network/siteDuplication";
 import { useLanguage } from "../i18n/Language";
 import { FortigateVpnPair } from "./FortigateVpnPair";
+function SiteRow({site,count,language,commit}:{site:Site;count:number;language:"fr"|"en";commit:(patch:Partial<Site>)=>void}) {
+  const tr=(fr:string,en:string)=>language==="fr"?fr:en;
+  const [draft,setDraft]=useState(()=>({name:site.name,network:site.network,prefix:String(site.prefix)}));
+  const [baseline,setBaseline]=useState(site);
+  const same=baseline.name===site.name&&baseline.network===site.network&&baseline.prefix===site.prefix;
+  const dirty=draft.name!==baseline.name||draft.network!==baseline.network||draft.prefix!==String(baseline.prefix);
+  const reload=()=>{setDraft({name:site.name,network:site.network,prefix:String(site.prefix)});setBaseline(site);};
+  if(!same&&!dirty){setDraft({name:site.name,network:site.network,prefix:String(site.prefix)});setBaseline(site);}
+  const prefix=Number(draft.prefix);
+  let error="";
+  if(!draft.name.trim())error=tr("Indiquez un nom.","Enter a name.");
+  else if(!/^\d{1,2}$/.test(draft.prefix)||!Number.isInteger(prefix)||prefix<0||prefix>32)error=tr("Le préfixe CIDR doit être compris entre 0 et 32.","CIDR prefix must be between 0 and 32.");
+  else if(draft.network.trim())try{validateNetwork(draft.network.trim(),prefix);}catch{error=tr("Saisissez une adresse réseau IPv4 alignée sur le préfixe.","Enter an IPv4 network address aligned to the prefix.");}
+  return <article className="site-row">
+    <div className="site-row-heading"><MapPin size={16}/><span>{count} {tr("équipements","devices")}</span></div>
+    <label>{tr("Nom du site","Site name")}<input value={draft.name} maxLength={120} onChange={event=>setDraft({...draft,name:event.target.value})}/></label>
+    <label>{tr("Réseau prévu","Planned network")}<input value={draft.network} placeholder="10.2.0.0" maxLength={120} onChange={event=>setDraft({...draft,network:event.target.value})}/></label>
+    <label>CIDR<input type="number" min={0} max={32} inputMode="numeric" value={draft.prefix} onChange={event=>setDraft({...draft,prefix:event.target.value})}/></label>
+    {dirty&&<div className="site-row-feedback">
+      {!same?<p role="alert">{tr("Le site a été modifié. Rechargez ses données.","The site changed. Reload its values.")}</p>:error&&<p role="alert">{error}</p>}
+      <button type="button" className="secondary" onClick={reload}>{same?tr("Annuler","Cancel"):tr("Recharger","Reload")}</button>
+      <button type="button" className="primary" disabled={!!error||!same} onClick={()=>{const next={name:draft.name.trim(),network:draft.network.trim(),prefix};commit(next);setBaseline({...site,...next});setDraft({...next,prefix:String(prefix)});}}>{tr("Enregistrer","Save")}</button>
+    </div>}
+  </article>;
+}
 export function SiteManager({
   topology,
   change,
@@ -42,6 +69,8 @@ export function SiteManager({
   function addSite() {
     let index = sites.length + 1;
     while (sites.some((s) => s.id === `site-${index}`)) index++;
+    const ranges=sites.flatMap(site=>{try{if(!site.network)return [];validateNetwork(site.network,site.prefix);const start=ipv4ToNumber(site.network);return [{start,end:start+2**(32-site.prefix)}];}catch{return [];}});
+    const available=Array.from({length:256},(_,i)=>(i+index)%256).find(i=>{const start=ipv4ToNumber(`10.${i}.0.0`);return !ranges.some(range=>start<range.end&&range.start<start+65536);});
     change({
       ...topology,
       sites: [
@@ -49,7 +78,7 @@ export function SiteManager({
         {
           id: `site-${index}`,
           name: `Site ${index}`,
-          network: `10.${index}.0.0`,
+          network: available===undefined?"":`10.${available}.0.0`,
           prefix: 16,
         },
       ],
@@ -95,30 +124,7 @@ export function SiteManager({
         <p className="muted">{tr("Chaque agence ou bâtiment possède sa plage d’adresses. Les liens WAN, Internet et VPN logiques complètent le câblage physique.", "Each branch or building has its own address range. Logical WAN, Internet and VPN links complement physical wiring.")}</p>
       </details>
       <div className="site-cards">
-        {sites.map(s => (
-          <article className="site-row" key={s.id}>
-            <div className="site-row-heading"><MapPin size={16}/><span>{counts.get(s.id) ?? 0} {tr("équipements", "devices")}</span></div>
-            <label>{tr("Nom du site", "Site name")}
-              <input value={s.name} maxLength={120} onChange={event => {
-                const name = event.target.value;
-                if (name.trim() && name !== s.name) updateSite(s.id, { name });
-              }}/>
-            </label>
-            <label>{tr("Réseau prévu", "Planned network")}
-              <input value={s.network} placeholder="10.2.0.0" maxLength={120} onChange={event => {
-                const network = event.target.value;
-                if (network !== s.network) updateSite(s.id, { network });
-              }}/>
-            </label>
-            <label>CIDR
-              <input type="number" min={0} max={32} value={s.prefix} onChange={event => {
-                const prefix = event.target.valueAsNumber;
-                if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return;
-                if (prefix !== s.prefix) updateSite(s.id, { prefix });
-              }}/>
-            </label>
-          </article>
-        ))}
+        {sites.map(site=><SiteRow key={site.id} site={site} count={counts.get(site.id)??0} language={language} commit={patch=>updateSite(site.id,patch)}/>)}
       </div>
       <button className="secondary" onClick={addSite}>
         <Plus size={16} />

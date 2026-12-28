@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLanguage } from "../i18n/Language";
 import { fortigateInterfaceName, type Device, type FirewallSettings, type FortigateVdom, type FortigateVdomLink } from "../network/model";
 import { Section } from "./FortiGateRows";
-import { SettingsPage, SettingsTabs } from "./SettingsTabs";
+import { SettingsNumber, SettingsPage, SettingsTabs } from "./SettingsTabs";
 
 const emptyFirewall = (): FirewallSettings => ({ objects: [], policies: [], vips: [], vpn: [], relays: [] });
 
@@ -63,7 +63,7 @@ export function FortiGateVdomSettings({ device, change }: { device: Device; chan
     </SettingsPage>
     <SettingsPage id="links" title={tr("Liens inter-VDOM", "Inter-VDOM links")}>
     <details className="settings-section" open><summary>{tr("Liens inter-VDOM", "Inter-VDOM links")} ({links.length})</summary>
-      {links.map((link,index) => <div key={index} className="settings-card"><div className="card-title"><strong>{link.name}0 ↔ {link.name}1</strong><button type="button" className="secondary" onClick={() => change({ vdomLinks: links.filter((_,i) => i !== index) })}>{tr("Retirer", "Remove")}</button></div><label>{tr("Nom du lien", "Link name")}<input value={link.name} maxLength={12} onChange={event => patchLink(index,{name:event.target.value})}/></label><div className="settings-grid">{(["a","b"] as const).map(end => <section key={end}><strong>{link.name}{end === "a" ? "0" : "1"}</strong><label>VDOM<select value={link[end].vdom} onChange={event => patchLink(index,{[end]:{...link[end],vdom:event.target.value}})}>{domains.map(item => <option key={item.name}>{item.name}</option>)}</select></label><label>IPv4<input value={link[end].address} onChange={event => patchLink(index,{[end]:{...link[end],address:event.target.value}})}/></label><label>CIDR<input type="number" min={30} max={31} value={link[end].prefix} onChange={event => patchLink(index,{[end]:{...link[end],prefix:Number(event.target.value)}})}/></label></section>)}</div></div>)}
+      {links.map((link,index) => <div key={index} className="settings-card"><div className="card-title"><strong>{link.name}0 ↔ {link.name}1</strong><button type="button" className="secondary" onClick={() => change({ vdomLinks: links.filter((_,i) => i !== index) })}>{tr("Retirer", "Remove")}</button></div><label>{tr("Nom du lien", "Link name")}<input value={link.name} maxLength={12} onChange={event => patchLink(index,{name:event.target.value})}/></label><div className="settings-grid">{(["a","b"] as const).map(end => <section key={end}><strong>{link.name}{end === "a" ? "0" : "1"}</strong><label>VDOM<select value={link[end].vdom} onChange={event => patchLink(index,{[end]:{...link[end],vdom:event.target.value}})}>{domains.map(item => <option key={item.name}>{item.name}</option>)}</select></label><label>IPv4<input value={link[end].address} onChange={event => patchLink(index,{[end]:{...link[end],address:event.target.value}})}/></label><label>CIDR<SettingsNumber min={30} max={31} value={link[end].prefix} onChange={event => patchLink(index,{[end]:{...link[end],prefix:Number(event.target.value)}})}/></label></section>)}</div></div>)}
       <button type="button" className="secondary" disabled={domains.length < 2 || links.length >= 16} onClick={addLink}>{tr("Ajouter un lien inter-VDOM", "Add inter-VDOM link")}</button>
     </details>
     </SettingsPage>

@@ -1,4 +1,4 @@
-import { siteFor, sitesOf } from "./audit.ts";
+import { sitesOf } from "./audit.ts";
 import { numberToIpv4, type Device, type Port } from "./model.ts";
 import { networkOf } from "./validation.ts";
 import type { Project } from "./projects.ts";
@@ -245,7 +245,14 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
   const sites = sitesOf(topology).filter((site) => !onlySite || site.id === onlySite);
   const groups: DiagramGroup[] = [], nodes: DiagramNode[] = [];
   const devices = new Map(topology.nodes.map((node) => [node.id, node.data]));
-  const owners=new Map(topology.nodes.map(node=>[node.id,siteFor(topology,node.data).id]));
+  const siteById=new Map(sitesOf(topology).map(site=>[site.id,site]));
+  const defaultSite=sitesOf(topology)[0].id;
+  const owners=new Map(topology.nodes.map(node=>[node.id,node.data.siteId&&siteById.has(node.data.siteId)?node.data.siteId:defaultSite]));
+  const nodesBySite=new Map<string,typeof topology.nodes>();
+  for(const node of topology.nodes){
+    const id=owners.get(node.id)!;
+    const members=nodesBySite.get(id)??[];members.push(node);nodesBySite.set(id,members);
+  }
   const neighbors=new Map(topology.nodes.map(node=>[node.id,new Set<string>()]));
   for(const edge of topology.edges){neighbors.get(edge.source)?.add(edge.target);neighbors.get(edge.target)?.add(edge.source);}
   const placements = new Map(topology.physical?.placements.map((placement) => [placement.nodeId, placement]) ?? []);
@@ -253,7 +260,7 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
   const cables = new Map(topology.physical?.cables.map((cable) => [cable.edgeId, cable.medium]) ?? []);
   const rank:Record<Device["kind"],number>={router:0,firewall:1,switch:2,server:3,nas:3,ap:3,pc:4};
   const columns = Math.max(1,Math.min(maximumColumns,Math.max(1,...sites.map(site=>{
-    const members=topology.nodes.filter(node=>siteFor(topology,node.data).id===site.id);
+    const members=nodesBySite.get(site.id)??[];
     if(view!=="routing")return members.length;
     const tiers=new Map<number,number>();
     for(const node of members)tiers.set(rank[node.data.kind],(tiers.get(rank[node.data.kind])??0)+1);
@@ -268,7 +275,7 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
   }):[];
   const knownIds=new Set(devices.keys());
   function declareBoundary(remote:string|undefined,transport:string){
-    const site=sitesOf(topology).find(item=>item.id===remote);
+    const site=remote?siteById.get(remote):undefined;
     if(!site)return;
     const key=JSON.stringify([site.id,transport]);
     if(external.has(key))return;
@@ -280,12 +287,14 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
     const remote=owners.get(link.source)===onlySite?owners.get(link.target):owners.get(link.source);
     declareBoundary(remote,link.transport);
   }
+  const linkPair=(a:string,b:string)=>JSON.stringify([a,b].sort());
+  const transportByPair=new Map<string,string>();
+  for(const link of externalLinks){const key=linkPair(link.source,link.target);if(!transportByPair.has(key))transportByPair.set(key,link.transport);}
   const physicalBoundaryTransport=new Map<string,string>();
   if(view==="routing"&&onlySite)for(const edge of topology.edges){
     const a=owners.get(edge.source),b=owners.get(edge.target);
     if(!a||!b||a===b||(a!==onlySite&&b!==onlySite))continue;
-    const declared=externalLinks.find(link=>(link.source===edge.source&&link.target===edge.target)||(link.target===edge.source&&link.source===edge.target));
-    const transport=declared?.transport??"physical";
+    const transport=transportByPair.get(linkPair(edge.source,edge.target))??"physical";
     declareBoundary(a===onlySite?b:a,transport);
     physicalBoundaryTransport.set(edge.id,transport);
   }
@@ -297,7 +306,7 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
   });
   let rowY = 90+(boundaryRows?boundaryRows*(cardHeight+64)+10:0);
   for (const site of sites) {
-    const candidates = topology.nodes.filter((node) => siteFor(topology, node.data).id === site.id)
+    const candidates = [...(nodesBySite.get(site.id)??[])]
       .sort((a, b) => kindOrder[a.data.kind] - kindOrder[b.data.kind] || a.data.hostname.localeCompare(b.data.hostname));
     const local=new Map(candidates.map(node=>[node.id,node])),visited=new Set<string>();
     const siteNodes:typeof candidates=[];
@@ -318,7 +327,7 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
       const tiers=new Map<number,typeof siteNodes>();
       for(const node of siteNodes){
         const tier=rank[node.data.kind];
-        tiers.set(tier,[...(tiers.get(tier)??[]),node]);
+        const members=tiers.get(tier)??[];members.push(node);tiers.set(tier,members);
       }
       for(const [,tier] of [...tiers].sort(([a],[b])=>a-b)){
         for(let i=0;i<tier.length;i++){
@@ -401,7 +410,13 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
 function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram {
   const {topology}=project;
   const sites=sitesOf(topology);
-  const owners=new Map(topology.nodes.map(node=>[node.id,siteFor(topology,node.data).id]));
+  const siteIds=new Set(sites.map(site=>site.id));
+  const owners=new Map(topology.nodes.map(node=>[node.id,node.data.siteId&&siteIds.has(node.data.siteId)?node.data.siteId:sites[0].id]));
+  const counts=new Map<string,{devices:number;gateways:number}>();
+  for(const node of topology.nodes){
+    const id=owners.get(node.id)!;const count=counts.get(id)??{devices:0,gateways:0};
+    count.devices++;if(node.data.kind==="router"||node.data.kind==="firewall")count.gateways++;counts.set(id,count);
+  }
   const degree=new Map(sites.map(site=>[site.id,new Set<string>()]));
   for(const link of [...topology.edges,...(topology.siteLinks??[])]){
     const a=owners.get(link.source),b=owners.get(link.target);
@@ -419,10 +434,9 @@ function buildMultisiteDiagram(project: Project,maximumColumns:number): Diagram 
   }] as const)));
   const networks=networkInventory(project);
   const nodes:DiagramNode[]=ordered.map(site=>{
-    const devices=topology.nodes.filter(node=>owners.get(node.id)===site.id);
-    const gateways=devices.filter(node=>node.data.kind==="router"||node.data.kind==="firewall").length;
-    return {id:site.id,siteId:site.id,hostname:site.name,kind:"router",model:`${devices.length} devices · ${gateways} gateways`,
-      detail:site.network?`${site.network}/${site.prefix}`:"—",deviceCount:devices.length,gatewayCount:gateways,...positions.get(site.id)!};
+    const {devices,gateways}=counts.get(site.id)??{devices:0,gateways:0};
+    return {id:site.id,siteId:site.id,hostname:site.name,kind:"router",model:`${devices} devices · ${gateways} gateways`,
+      detail:site.network?`${site.network}/${site.prefix}`:"—",deviceCount:devices,gatewayCount:gateways,...positions.get(site.id)!};
   });
   const byId=new Map(nodes.map(node=>[node.id,node]));
   const grouped=new Map<string,DiagramLink>();

@@ -472,3 +472,27 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 }
 .properties-document .property-list { grid-template-columns:minmax(100px,.5fr) minmax(0,1.5fr); max-width:620px; }
 .properties-document .property-action { max-width:420px; }
+/* Form layout follows the document width, including a narrow desktop split. */
+.site-row-feedback { grid-column:1/-1; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; padding-top:5px; }
+.site-row-feedback p { flex:1 1 200px; margin:0; color:var(--error-fg); font-size:12px; }
+.form-conflict { padding:10px; border:1px solid var(--error-line); background:var(--error-bg); color:var(--error-fg); display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.form-conflict p { flex:1; min-width:150px; margin:0; }
+.studio-dialog input[aria-invalid=true] { border-color:var(--error-fg); }
+.connection-picker { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
+.connection-picker > p,.connection-picker > section,.connection-picker > button { grid-column:1/-1; }
+.connection-picker > button { justify-self:end; }
+.connection-picker select { min-width:0; }
+.connection-feedback { color:var(--error-fg); }
+.docked-page :is(.settings-grid,.vlsm-form,.simulation-form,.site-row,.bulk-port-fields,.connection-picker) > * { min-width:0; }
+.docked-page :is(input,select,textarea) { max-width:100%; }
+@container (max-width:620px) {
+  .docked-page :is(.settings-grid,.vlsm-form,.simulation-form,.site-row,.bulk-port-fields,.connection-picker,.catalog-selectors) { grid-template-columns:minmax(0,1fr); }
+  .docked-page .connection-picker > button { justify-self:stretch; }
+  .docked-page .site-row-feedback { justify-content:stretch; }
+  .docked-page .site-row-feedback button { flex:1; }
+  .docked-page .table-wrap { min-width:0; overflow-x:auto; }
+  .docked-page :is(.modal-actions,.device-save-bar) { flex-wrap:wrap; }
+}
+
+.connection-picker .automatic-trunk-option .check { display:flex; align-items:center; gap:8px; }
+.connection-picker .automatic-trunk-option .check input { width:16px; height:16px; flex:none; margin:0; }

@@ -1,4 +1,4 @@
-import { SettingsPage, SettingsTabs } from "./SettingsTabs";
+import { SettingsNumber, SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import type { Device, ServerServices } from "../network/model";
 export function NetworkServicesSettings({
@@ -141,8 +141,7 @@ export function NetworkServicesSettings({
             </label>
             {bgp && (
               <>
-                <label>{t("AS local")}<input
-                    type="number"
+                <label>{t("AS local")}<SettingsNumber
                     min={1}
                     max={4294967295}
                     value={bgp.asn}
@@ -171,8 +170,7 @@ export function NetworkServicesSettings({
                         }
                       />
                     </label>
-                    <label>{t("AS distant")}<input
-                        type="number"
+                    <label>{t("AS distant")}<SettingsNumber
                         min={1}
                         max={4294967295}
                         value={n.asn}
@@ -237,8 +235,7 @@ export function NetworkServicesSettings({
                     </label>
                     <label>
                       CIDR
-                      <input
-                        type="number"
+                      <SettingsNumber
                         min={0}
                         max={32}
                         value={n.prefix}
@@ -306,8 +303,7 @@ export function NetworkServicesSettings({
                     ))}
                   </select>
                 </label>
-                <label>{t("Groupe")}<input
-                    type="number"
+                <label>{t("Groupe")}<SettingsNumber
                     min={1}
                     max={255}
                     value={v.group}
@@ -333,8 +329,7 @@ export function NetworkServicesSettings({
                     }
                   />
                 </label>
-                <label>{t("Priorité")}<input
-                    type="number"
+                <label>{t("Priorité")}<SettingsNumber
                     min={1}
                     max={254}
                     value={v.priority}

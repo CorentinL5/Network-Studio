@@ -1,4 +1,4 @@
-import { SettingsPage, SettingsTabs } from "./SettingsTabs";
+import { SettingsNumber, SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import type { CiscoTelemetry, Device } from "../network/model";
 import { CiscoNacSettings } from "./CiscoNacSettings";
@@ -72,7 +72,7 @@ export function CiscoTelemetrySettings({ device, change }: {
                   ? [...qos.classes, { dscp, rateBps: 10000000 }]
                   : qos.classes.filter(item => item.dscp !== dscp) } })}/>{dscp.toUpperCase()}</label>
               {entry && <label>{label("Debit maximal (bit/s)", "Maximum rate (bit/s)")}
-                <input type="number" min={8000} max={1000000000} value={entry.rateBps}
+                <SettingsNumber min={8000} max={1000000000} value={entry.rateBps}
                   onChange={event => update({ classQos: { ...qos, classes: qos.classes.map(item =>
                     item.dscp === dscp ? { ...item, rateBps: Number(event.target.value) } : item) } })}/></label>}
             </div>;
@@ -89,9 +89,9 @@ export function CiscoTelemetrySettings({ device, change }: {
         {settings.policing && <>
           {portField(label("Port limité", "Policed port"), settings.policing.interface,
             name => update({ policing: { ...settings.policing!, interface: name } }))}
-          <label>{label("Débit maximal (bit/s)", "Maximum rate (bit/s)")}<input type="number" min={8000} max={1000000000}
+          <label>{label("Débit maximal (bit/s)", "Maximum rate (bit/s)")}<SettingsNumber min={8000} max={1000000000}
             value={settings.policing.rateBps} onChange={event => update({ policing: { ...settings.policing!, rateBps: Number(event.target.value) } })}/></label>
-          <label>{label("Rafale (octets)", "Burst (bytes)")}<input type="number" min={1000} max={512000000}
+          <label>{label("Rafale (octets)", "Burst (bytes)")}<SettingsNumber min={1000} max={512000000}
             value={settings.policing.burstBytes} onChange={event => update({ policing: { ...settings.policing!, burstBytes: Number(event.target.value) } })}/></label>
           <p className="field-help">{label("Les paquets dépassant la limite sont rejetés.", "Packets exceeding the limit are dropped.")}</p>
         </>}
@@ -112,7 +112,7 @@ export function CiscoTelemetrySettings({ device, change }: {
           onChange={event => update({ netflow: { ...settings.netflow!, exporter: event.target.value } })}/></label>
         <label>{label("IPv4 du collecteur", "Collector IPv4")}<input value={settings.netflow.collector}
           onChange={event => update({ netflow: { ...settings.netflow!, collector: event.target.value } })}/></label>
-        <label>{label("Port UDP", "UDP port")}<input type="number" min={1} max={65535}
+        <label>{label("Port UDP", "UDP port")}<SettingsNumber min={1} max={65535}
           value={settings.netflow.udpPort} onChange={event => update({ netflow: { ...settings.netflow!, udpPort: Number(event.target.value) } })}/></label>
       </>}
     </details>}

@@ -1,10 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../i18n/Language";
 import type { Topology } from "../network/projects";
-import { snapshotTopology } from "../network/projects";
+import { inspectDeviceDraft, mergeDeviceDraft } from "../network/deviceDraft";
 import { sitesOf, siteFor } from "../network/audit";
 import { resizeTopologyDevice, setDeclaredPortMedia } from "../network/portResize";
-import { prunePhysical } from "../network/physical";
 import { removeCanvasSelection } from "../network/canvasOperations";
 import { Modal } from "./Modal";
 import { DeviceEditor } from "./DeviceEditor";
@@ -15,37 +14,25 @@ export function DeviceEditorDialog({ topology, id, initialPort, initialSection, 
 }) {
   const { language } = useLanguage();
   const t = (fr: string, en: string) => language === "fr" ? fr : en;
-  const [original, setOriginal] = useState(() => snapshotTopology(topology));
+  const [original, setOriginal] = useState(topology);
   const [draft, setDraft] = useState(original);
   const [confirm, setConfirm] = useState<"discard" | "delete" | null>(null);
-  const currentSnapshot = useMemo(()=>snapshotTopology(topology),[topology]);
-  const node = draft.nodes.find(item => item.id === id);
-  // Large plans retain the original untouched nodes by reference. Compare only
-  // altered records and collections when the user types into the draft.
-  const dirty = draft.nodes.length !== original.nodes.length || draft.nodes.some((item,index)=>item!==original.nodes[index]&&JSON.stringify(item)!==JSON.stringify(original.nodes[index])) ||
-    [...new Set([...Object.keys(draft),...Object.keys(original)])].some(key=>{
-      if(key==="nodes")return false;
-      const field=key as keyof Topology;
-      return draft[field]!==original[field]&&JSON.stringify(draft[field])!==JSON.stringify(original[field]);
-    });
-  const originalNode = original.nodes.find(item => item.id === id);
-  const currentNode = currentSnapshot.nodes.find(item => item.id === id);
-  const linkedEdges = (value: Topology) => value.edges.filter(edge=>edge.source===id||edge.target===id);
-  const linksChanged = JSON.stringify(linkedEdges(currentSnapshot)) !== JSON.stringify(linkedEdges(original));
-  const dataConflict = !currentNode || JSON.stringify(currentNode.data) !== JSON.stringify(originalNode?.data) || linksChanged;
-  const structuralChange = [...new Set([...Object.keys(draft), ...Object.keys(original)])].some(key => {
-    if (key === "nodes") return false;
-    const field = key as keyof Topology;
-    return JSON.stringify(draft[field]) !== JSON.stringify(original[field]);
-  }) || draft.nodes.length !== original.nodes.length;
-  const structuralConflict = structuralChange && JSON.stringify(currentSnapshot) !== JSON.stringify(original);
-  const conflict = dataConflict || structuralConflict;
-  // Adopt a newer project snapshot only while this document is clean.
-  // Keep the baseline of a modified document for conflict detection.
-  if (!dirty && currentNode && original !== currentSnapshot) {
-    setOriginal(currentSnapshot);
-    setDraft(currentSnapshot);
+  const inspection = useMemo(()=>inspectDeviceDraft(original,draft,topology,id),[original,draft,topology,id]);
+  const { dirty, conflict, draftNode:node, currentNode } = inspection;
+  // The committed snapshot is immutable. Clean documents follow it, while
+  // modified documents retain the original revision for conflict detection.
+  if (!dirty && currentNode && original !== topology) {
+    setOriginal(topology);
+    setDraft(topology);
   }
+  const otherAddresses=useMemo(()=>original.nodes.filter(item=>item.id!==id).flatMap(item=>[item.data.management?.address??"",...item.data.ports.flatMap(port=>[port.address,...(port.subinterfaces??[]).map(sub=>sub.address)])]),[original.nodes,id]);
+  const connectedPorts=useMemo(()=>draft.edges.flatMap(edge=>[...(edge.source===id&&edge.sourceHandle?[edge.sourceHandle]:[]),...(edge.target===id&&edge.targetHandle?[edge.targetHandle]:[])]),[draft.edges,id]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   if(!node)return null;
   const validName = /^[a-zA-Z][a-zA-Z0-9-]{0,62}$/.test(node.data.hostname);
   const duplicateName = topology.nodes.some(item=>item.id!==id&&item.data.hostname.toLowerCase()===node.data.hostname.toLowerCase());
@@ -56,17 +43,17 @@ export function DeviceEditorDialog({ topology, id, initialPort, initialSection, 
   function requestClose() { if (dirty) { focus?.(); setConfirm("discard"); } else close(); }
   function commitDraft() {
     if (!dirty || nameError || !node) return;
-    const next = structuralChange ? draft : { ...topology, nodes: topology.nodes.map(item => item.id === id ? { ...item, data: node.data } : item) };
-    const saved = snapshotTopology(prunePhysical(next));
-    save(saved);
-    setOriginal(saved);
-    setDraft(saved);
+    const next = mergeDeviceDraft(original,draft,topology,id);
+    if (!next) return;
+    save(next);
+    setOriginal(next);
+    setDraft(next);
   }
   return <Modal title={`${node.data.hostname}${dirty?" *":""}`} close={requestClose} wide>
     <div className="device-document" onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"){event.preventDefault();event.stopPropagation();commitDraft();}}}>
     <DeviceEditor key={`${id}-${initialPort??""}-${initialSection??""}-${initialPage??""}`} device={node.data} originalDevice={topology.nodes.find(item => item.id === id)?.data} initialPort={initialPort} initialSection={initialSection} initialPage={initialPage} sites={sitesOf(draft)} siteId={siteFor(draft, node.data).id}
-      plan={draft.plan ?? []} occupied={draft.nodes.flatMap(item => [item.data.management?.address ?? "", ...item.data.ports.flatMap(port => [port.address, ...(port.subinterfaces ?? []).map(sub => sub.address)])])}
-      connectedPorts={draft.edges.flatMap(edge => [...(edge.source === id && edge.sourceHandle ? [edge.sourceHandle] : []), ...(edge.target === id && edge.targetHandle ? [edge.targetHandle] : [])])}
+      plan={draft.plan ?? []} occupied={[...otherAddresses,node.data.management?.address??"",...node.data.ports.flatMap(port=>[port.address,...(port.subinterfaces??[]).map(sub=>sub.address)])]}
+      connectedPorts={connectedPorts}
       change={patch => setDraft(current => ({ ...current, nodes: current.nodes.map(item => item.id === id ? { ...item, data: { ...item.data, ...patch } } : item) }))}
       onResize={(count, uplinks, type) => setDraft(resizeTopologyDevice(draft, id, count, uplinks, type))}
       mediaProfiles={(draft.physical?.ports ?? []).filter(profile => profile.nodeId === id)}

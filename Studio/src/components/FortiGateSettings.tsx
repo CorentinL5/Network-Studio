@@ -1,4 +1,4 @@
-import { SettingsPage, SettingsTabs } from "./SettingsTabs";
+import { SettingsNumber, SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import { firewallInterfaces, type Device, type FirewallSettings } from "../network/model";
 import { fortigateSdwanCandidate, fortigateSdwanProcedure, fortigateVpnProcedure } from "../vendors/fortigate";
@@ -102,7 +102,7 @@ export function FortiGateSettings({
         <p>{t("Le seuil est exprimé en paquets par seconde et par destination. Observer le trafic normal avant d’activer le blocage.")}</p>
         <label className="check"><input type="checkbox" checked={!!fw.dos} onChange={event => set("dos", event.target.checked ? { interface: firewallInterfaces(device).find(port => port.enabled && port.address)?.name ?? "", threshold: 2000, action: "pass" } : undefined)}/>{t("Configurer la protection DoS")}</label>
         {fw.dos && <><label>{t("Interface")}<select value={fw.dos.interface} onChange={event => set("dos", {...fw.dos!, interface: event.target.value })}><option value="">{t("Choisir")}</option>{firewallInterfaces(device).filter(port => port.enabled && port.address).map(port => <option key={port.name}>{port.name}</option>)}</select></label>
-        <label>{t("Seuil (paquets/s)")}<input type="number" min={1} max={10000000} value={fw.dos.threshold} onChange={event => set("dos", {...fw.dos!, threshold: Number(event.target.value) })}/></label>
+        <label>{t("Seuil (paquets/s)")}<SettingsNumber min={1} max={10000000} value={fw.dos.threshold} onChange={event => set("dos", {...fw.dos!, threshold: Number(event.target.value) })}/></label>
         <label>{t("Action")}<select value={fw.dos.action} onChange={event => set("dos", {...fw.dos!, action: event.target.value as "pass" | "block" })}><option value="pass">{t("Observer et journaliser")}</option><option value="block">{t("Bloquer et journaliser")}</option></select></label></>}
       </details>
       <Section
@@ -172,7 +172,7 @@ export function FortiGateSettings({
             {p.name} · {p.from} → {p.to}
           </label>)}
           <label>{t("Débit partagé aller en kbit/s (0 pour désactiver)")}
-            <input type="number" min="0" max="10000000" value={fw.securityProfiles.sharedShaperKbps ?? 0}
+            <SettingsNumber min="0" max="10000000" value={fw.securityProfiles.sharedShaperKbps ?? 0}
               onChange={e => set("securityProfiles", { ...fw.securityProfiles!, sharedShaperKbps: Number(e.target.value) || undefined })} />
           </label>
           <p>{t("Le débit est partagé entre les règles choisies. Vérifiez l’ordre des règles de shaping et les flux de retour sur FortiOS.")}</p>
@@ -290,9 +290,9 @@ export function FortiGateSettings({
             ]} />
           <label>{t("Cible de contrôle ICMP")}<input value={fw.sdwan.probeTarget}
             onChange={event => set("sdwan", { ...fw.sdwan!, probeTarget: event.target.value })} /></label>
-          <label>{t("Latence maximale (ms)")}<input type="number" min={1} max={60000} value={fw.sdwan.latencyMs}
+          <label>{t("Latence maximale (ms)")}<SettingsNumber min={1} max={60000} value={fw.sdwan.latencyMs}
             onChange={event => set("sdwan", { ...fw.sdwan!, latencyMs: Number(event.target.value) })} /></label>
-          <label>{t("Perte maximale (%)")}<input type="number" min={0} max={100} value={fw.sdwan.lossPercent}
+          <label>{t("Perte maximale (%)")}<SettingsNumber min={0} max={100} value={fw.sdwan.lossPercent}
             onChange={event => set("sdwan", { ...fw.sdwan!, lossPercent: Number(event.target.value) })} /></label>
           {sdwanError && <p className="error" role="alert">{sdwanError}</p>}
           {sdwanCandidate && <details><summary>{t("Aperçu CLI SD-WAN")}</summary>

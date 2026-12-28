@@ -1,3 +1,4 @@
+import { SettingsNumber } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import { useState } from "react";
 import {
@@ -187,7 +188,7 @@ export function ProjectWizard({
             <legend>{t("Dimensionnement et adresses")}</legend>
             <label>
               {t("Utilisateurs par site")}
-              <input type="number" min={1} max={200} value={choice.userCount ?? 200}
+              <SettingsNumber min={1} max={200} value={choice.userCount ?? 200}
                 onChange={(e) => setChoice({ ...choice, userCount: Number(e.target.value) })} />
               <small>{t("Nombre maximal d’adresses attribuables par DHCP dans le réseau utilisateurs.")}</small>
             </label>

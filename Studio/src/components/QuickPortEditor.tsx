@@ -16,17 +16,21 @@ export function QuickPortEditor({ device, portName, close, apply, openFull, embe
   const { language } = useLanguage();
   const tr = (fr: string, en: string) => language === "fr" ? fr : en;
   const port = device.ports.find(item => item.name === portName);
+  const [baseline,setBaseline]=useState(()=>JSON.stringify(port));
+  const changedExternally=baseline!==JSON.stringify(port);
   const vlans = [{ id: 1, name: "Default" }, ...device.vlans.filter(vlan => vlan.id !== 1)];
   const [mode, setMode] = useState<"access" | "trunk">(port?.mode === "trunk" ? "trunk" : "access");
   const [selected, setSelected] = useState(String(port?.vlan ?? 1));
   const [allowed, setAllowed] = useState<number[]>(() => port?.mode === "trunk"
-    ? port.allowedVlans.split(",").map(value => Number(value.trim())).filter(value => vlans.some(vlan => vlan.id === value))
+    ? port.allowedVlans.split(",").map(value => Number(value.trim())).filter(value => Number.isInteger(value)&&value>=1&&value<=4094)
     : vlans.map(vlan => vlan.id));
   const [native, setNative] = useState(port?.nativeVlan ?? 1);
   const [enabled, setEnabled] = useState(port?.enabled ?? true);
   const [newId, setNewId] = useState("");
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<QuickVlanError | null>(null);
+  const initialTrunkValid=port?.mode!=="trunk"||port.allowedVlans.split(",").every(value=>/^\d{1,4}$/.test(value.trim())&&Number(value)>=1&&Number(value)<=4094);
+  const trunkVlans=[...vlans,...allowed.filter(id=>!vlans.some(vlan=>vlan.id===id)).map(id=>({id,name:tr("Non déclaré","Undeclared")}))];
   const accessVlans = port && !vlans.some(vlan => vlan.id === port.vlan)
     ? [...vlans, { id: port.vlan, name: tr("Non déclaré", "Undeclared") }] : vlans;
   const messages: Record<QuickVlanError, string> = {
@@ -41,7 +45,11 @@ export function QuickPortEditor({ device, portName, close, apply, openFull, embe
     protected: tr("Ce port a des paramètres liés au routage ou à une agrégation. Utilisez la configuration complète.", "This port has routing or aggregation settings. Use the full editor."),
     portfast: tr("Désactivez PortFast dans la configuration complète avant de passer en trunk.", "Disable PortFast in the full editor before switching to trunk."),
   };
+  function reloadPort(){
+    setBaseline(JSON.stringify(port));setMode(port?.mode==="trunk"?"trunk":"access");setSelected(String(port?.vlan??1));setAllowed(port?.mode==="trunk"?port.allowedVlans.split(",").map(value=>Number(value.trim())).filter(value=>Number.isInteger(value)&&value>=1&&value<=4094):vlans.map(vlan=>vlan.id));setNative(port?.nativeVlan??1);setEnabled(port?.enabled??true);setNewId("");setNewName("");setError(null);
+  }
   function submit() {
+    if(changedExternally||!initialTrunkValid)return;
     const result = quickPortSettingsPatch(device, portName, {
       mode, enabled, nativeVlan: native, trunkVlans: allowed,
       access: selected === "new" ? { kind: "new", id: newId, name: newName } : { kind: "existing", id: Number(selected) },
@@ -52,6 +60,8 @@ export function QuickPortEditor({ device, portName, close, apply, openFull, embe
   }
   const editable = supportsQuickPort(device) && !!port && port.mode !== "routed";
   const content = <div className="quick-port-editor">
+    {changedExternally&&<div className="form-conflict" role="alert"><p>{tr("Ce port a été modifié dans un autre onglet. Rechargez ses réglages avant d’appliquer.","This port changed in another tab. Reload its settings before applying.")}</p><button className="secondary" type="button" onClick={reloadPort}>{tr("Recharger","Reload")}</button></div>}
+    {!initialTrunkValid&&<p role="alert">{tr("La liste VLAN actuelle nécessite la configuration complète pour éviter de perdre des valeurs.","The current VLAN list requires the full configuration editor to avoid losing values.")}</p>}
     {editable ? <>
       <label>{tr("Mode du port", "Port mode")}
         <select value={mode} onChange={event => {
@@ -76,7 +86,7 @@ export function QuickPortEditor({ device, portName, close, apply, openFull, embe
         <fieldset className="quick-port-vlans">
           <legend>{tr("VLAN autorisés", "Allowed VLANs")}</legend>
           <button type="button" className="secondary" onClick={() => { setAllowed(vlans.map(vlan => vlan.id)); setError(null); }}>{tr("Tout sélectionner", "Select all")}</button>
-          <div className="quick-port-vlan-list">{vlans.map(vlan => <label key={vlan.id} className="check">
+          <div className="quick-port-vlan-list">{trunkVlans.map(vlan => <label key={vlan.id} className="check">
             <input type="checkbox" checked={allowed.includes(vlan.id)} onChange={event => {
               setAllowed(event.target.checked ? [...allowed, vlan.id] : allowed.filter(id => id !== vlan.id));
               setError(null);
@@ -95,7 +105,7 @@ export function QuickPortEditor({ device, portName, close, apply, openFull, embe
     {error && <p role="alert">{messages[error]}</p>}
     <div className="quick-port-actions">
       <button type="button" className="secondary" onClick={openFull}>{tr("Configuration complète", "Full configuration")}</button>
-      {editable && <button type="button" className="primary" onClick={submit}>{tr("Appliquer", "Apply")}</button>}
+      {editable && <button type="button" className="primary" disabled={changedExternally||!initialTrunkValid} onClick={submit}>{tr("Appliquer", "Apply")}</button>}
     </div>
   </div>;
   return embedded ? content : <Modal title={`${device.hostname} · ${portName}`} close={close}>{content}</Modal>;

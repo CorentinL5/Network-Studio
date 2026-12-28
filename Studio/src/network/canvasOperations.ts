@@ -13,6 +13,21 @@ export function freeConnectionPorts(topology: ConnectionTopology, id: string) {
   ) ?? [];
 }
 
+/** Index the occupancy once for a multi-device picker instead of scanning all
+ * links for every port of every equipment. Include intersite edges. */
+export function freeConnectionPortsIndex(topology:ConnectionTopology) {
+  const occupied=new Map<string,Set<string>>();
+  for (const edge of topology.edges) {
+    for(const [id,handle] of [[edge.source,edge.sourceHandle],[edge.target,edge.targetHandle]] as const) {
+      if(!handle)continue;
+      const ports=occupied.get(id)??new Set<string>();
+      ports.add(handle);
+      occupied.set(id,ports);
+    }
+  }
+  return new Map(topology.nodes.map(node=>[node.id,node.data.ports.filter(port=>!occupied.get(node.id)?.has(port.name))]));
+}
+
 export function canConnectPorts(topology: ConnectionTopology, connection: {
   source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null;
 }): boolean {

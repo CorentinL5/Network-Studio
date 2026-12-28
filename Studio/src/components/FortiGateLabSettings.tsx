@@ -1,3 +1,4 @@
+import { SettingsNumber } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import type { Device, FortigateLabPlans } from "../network/model";
 
@@ -29,8 +30,8 @@ export function FortiGateLabSettings({ device, change }: {
           tr("FortiOS local (7.4.x)", "Local FortiOS (7.4.x)"), tr("FortiOS du pair (7.4.x)", "Peer FortiOS (7.4.x)"),
           tr("Nom du groupe", "Group name"),
         ][index]}<input value={ha[key]} onChange={event => update({ ha: { ...ha, [key]: event.target.value } })}/></label>)}
-      <label>{tr("Identifiant du groupe", "Group ID")}<input type="number" min={0} max={1023} value={ha.groupId} onChange={event => update({ ha: { ...ha, groupId: Number(event.target.value) } })}/></label>
-      <label>{tr("Priorité locale", "Local priority")}<input type="number" min={2} max={255} value={ha.priority} onChange={event => update({ ha: { ...ha, priority: Number(event.target.value) } })}/></label>
+      <label>{tr("Identifiant du groupe", "Group ID")}<SettingsNumber min={0} max={1023} value={ha.groupId} onChange={event => update({ ha: { ...ha, groupId: Number(event.target.value) } })}/></label>
+      <label>{tr("Priorité locale", "Local priority")}<SettingsNumber min={2} max={255} value={ha.priority} onChange={event => update({ ha: { ...ha, priority: Number(event.target.value) } })}/></label>
       <fieldset><legend>{tr("Ports heartbeat dédiés (1 ou 2)", "Dedicated heartbeat ports (1 or 2)")}</legend>
         {device.ports.filter(port => !port.enabled && !port.address && !port.subinterfaces?.length).map(port =>
           <label className="check" key={port.name}><input type="checkbox" checked={ha.heartbeat.includes(port.name)}
@@ -51,7 +52,7 @@ export function FortiGateLabSettings({ device, change }: {
     {ztna && <>
       <label>{tr("Nom de l’application", "Application name")}<input value={ztna.name} onChange={event => update({ ztna: { ...ztna, name: event.target.value } })}/></label>
       <label>{tr("IPv4 du serveur", "Server IPv4")}<input value={ztna.destination} onChange={event => update({ ztna: { ...ztna, destination: event.target.value } })}/></label>
-      <label>{tr("Port du service", "Service port")}<input type="number" min={1} max={65535} value={ztna.port} onChange={event => update({ ztna: { ...ztna, port: Number(event.target.value) } })}/></label>
+      <label>{tr("Port du service", "Service port")}<SettingsNumber min={1} max={65535} value={ztna.port} onChange={event => update({ ztna: { ...ztna, port: Number(event.target.value) } })}/></label>
       <label>{tr("Groupes autorisés séparés par une virgule", "Allowed groups separated by commas")}<input value={ztna.allowedGroups.join(",")} onChange={event => update({ ztna: { ...ztna, allowedGroups: list(event.target.value) } })}/></label>
     </>}
   </details>;

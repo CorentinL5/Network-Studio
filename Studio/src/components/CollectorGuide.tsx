@@ -1,3 +1,4 @@
+import { SettingsNumber } from "./SettingsTabs";
 import { useState } from "react";
 import { collectorGuide } from "../network/collectorGuide";
 import { useLanguage } from "../i18n/Language";
@@ -31,11 +32,11 @@ export function CollectorGuide() {
       <input value={bind} placeholder="192.0.2.10" onChange={event => setBind(event.target.value.trim())}/>
     </label>
     <label>{tr("Port UDP NetFlow","NetFlow UDP port")}
-      <input type="number" min={1024} max={65535} value={flowPort}
+      <SettingsNumber min={1024} max={65535} value={flowPort}
         onChange={event => setFlowPort(Number(event.target.value))}/>
     </label>
     <label>{tr("Port UDP Syslog","Syslog UDP port")}
-      <input type="number" min={1024} max={65535} value={syslogPort}
+      <SettingsNumber min={1024} max={65535} value={syslogPort}
         onChange={event => setSyslogPort(Number(event.target.value))}/>
     </label>
     <label>{tr("IPv4 des sources, séparées par une virgule ou une ligne","Source IPv4 addresses, comma or line separated")}

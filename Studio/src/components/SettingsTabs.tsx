@@ -1,4 +1,5 @@
-import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from "react";
+import { isSettingsNumberValid } from "./settingsNumber";
+import { Children, createContext, isValidElement, useContext, useState, type ReactNode, type InputHTMLAttributes } from "react";
 
 const TechnologyTarget = createContext<string | undefined>(undefined);
 
@@ -36,4 +37,25 @@ export function SettingsTabs({ children, label }: { children: ReactNode; label: 
       {pages.map(page => <SettingsPage key={page.props.id} {...page.props} hidden={active !== page.props.id}/>)}
     </div>
   </div>;
+}
+
+/** Keep incomplete edits in the field until they are valid or the field loses focus. */
+export function SettingsNumber({ value, min, max, allowEmpty = false, onChange, onBlur, ...props }:
+  Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> & {
+    value: number | "";
+    allowEmpty?: boolean;
+  }) {
+  const [edit, setEdit] = useState({ source: value, draft: String(value) });
+  if (edit.source !== value) setEdit({ source: value, draft: String(value) });
+  const draft = edit.source === value ? edit.draft : String(value);
+  return <input {...props} type="number" min={min} max={max} step={props.step??1} inputMode={props.inputMode??"numeric"} aria-invalid={!isSettingsNumberValid(draft,min,max,allowEmpty)} value={draft}
+    onChange={event => {
+      const next = event.target.value;
+      setEdit({ source: value, draft: next });
+      if (isSettingsNumberValid(next, min, max, allowEmpty)) onChange?.(event);
+    }}
+    onBlur={event => {
+      setEdit({ source: value, draft: String(value) });
+      onBlur?.(event);
+    }}/>;
 }

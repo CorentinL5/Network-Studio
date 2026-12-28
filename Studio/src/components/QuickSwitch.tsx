@@ -1,3 +1,4 @@
+import { SettingsNumber } from "./SettingsTabs";
 import { useMemo, useState } from "react";
 import { Copy, Download, FolderPlus, Plus, Save, Trash2 } from "lucide-react";
 import { useLanguage } from "../i18n/Language";
@@ -82,10 +83,10 @@ export function QuickSwitch({ onCreate }: { onCreate: (project: Project) => void
           <label>{t("Constructeur", "Vendor")}<select value={spec.vendor} onChange={event => set({ vendor: event.target.value as QuickVendorId, profile: "", portCount: undefined, uplinkCount: undefined, uplinkType: undefined })}>{quickVendorIds.map(id => <option key={id} value={id}>{vendors[id].name}</option>)}</select></label>
           <label>{t("Profil matériel", "Hardware profile")}<select value={spec.profile} onChange={event => set({ profile: event.target.value, portCount: undefined, uplinkCount: undefined, uplinkType: undefined })}><option value="">{t("Générique", "Generic")}</option>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           {defaultLayout && !spec.profile ? <>
-            <label>{t("Nombre de ports", "Port count")}<input type="number" min={1} max={MAX_GENERIC_PORTS} value={spec.portCount ?? defaultLayout.count}
+            <label>{t("Nombre de ports", "Port count")}<SettingsNumber min={1} max={MAX_GENERIC_PORTS} value={spec.portCount ?? defaultLayout.count}
               onChange={event => set({ portCount: Number(event.target.value) })}/></label>
             {spec.vendor === "cisco" && <>
-              <label>{t("Ports montants supplémentaires", "Additional uplink ports")}<input type="number" min={0} max={8} value={spec.uplinkCount ?? defaultLayout.uplinkCount} onChange={event => set({ uplinkCount: Number(event.target.value) })}/></label>
+              <label>{t("Ports montants supplémentaires", "Additional uplink ports")}<SettingsNumber min={0} max={8} value={spec.uplinkCount ?? defaultLayout.uplinkCount} onChange={event => set({ uplinkCount: Number(event.target.value) })}/></label>
               <label>{t("Type des ports montants", "Uplink type")}<select value={spec.uplinkType ?? defaultLayout.uplinkType} onChange={event => set({ uplinkType: event.target.value as "Gi" | "Te" })}>
                 <option value="Gi">GigabitEthernet</option><option value="Te">TenGigabitEthernet</option>
               </select></label>

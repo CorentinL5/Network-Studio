@@ -23,7 +23,7 @@ export function PortLayoutControls({ device, onResize, mediaProfiles, onMedia }:
   const canResize = canResizePorts(device);
   const ciscoSwitch = device.vendor === "cisco" && device.kind === "switch" && canResize;
   const targetCount = Number(count), targetUplinks = ciscoSwitch ? Number(uplinks) : 0;
-  const valid = Number.isInteger(targetCount) && targetCount >= 1 && Number.isInteger(targetUplinks) &&
+  const valid = /^\d+$/.test(count) && (!ciscoSwitch||/^\d+$/.test(uplinks)) && Number.isInteger(targetCount) && targetCount >= 1 && Number.isInteger(targetUplinks) &&
     targetUplinks >= 0 && targetUplinks <= 8 && targetCount + targetUplinks <= MAX_GENERIC_PORTS;
   const options: { value: string; label: string }[] = [
     { value: "", label: t("Non renseigné", "Unspecified") },
@@ -58,6 +58,7 @@ export function PortLayoutControls({ device, onResize, mediaProfiles, onMedia }:
           </label>
         </>}
       </div>
+      {!valid&&<p role="alert" className="error">{t("Vérifiez le nombre de ports et de ports montants.","Check the port and uplink counts.")}</p>}
       <button className="secondary" disabled={!valid} onClick={() => {
         try { onResize(targetCount, targetUplinks, uplinkType); setError(""); }
         catch (err) { setError((err as Error).message); }

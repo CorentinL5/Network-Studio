@@ -1,4 +1,4 @@
-import { SettingsPage, SettingsTabs } from "./SettingsTabs";
+import { SettingsNumber, SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -52,15 +52,11 @@ function Num({
   return (
     <label>
       {t(label)}
-      <input
-        type="number"
+      <SettingsNumber
         min={min}
         max={max}
         value={value}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isInteger(n) && n >= min && n <= max) change(n);
-        }}
+        onChange={e => change(Number(e.target.value))}
       />
     </label>
   );
@@ -279,7 +275,7 @@ export function DeviceSettings({
             {(["2.4", "5"] as const).map(band => {
               const radio = device.radioPlan?.find(item => item.band === band);
               const apply = (value?: NonNullable<Device["radioPlan"]>[number]) => change({ radioPlan: [...(device.radioPlan ?? []).filter(item => item.band !== band), ...(value ? [value] : [])] });
-              return <div key={band} className="settings-card"><label className="check"><input type="checkbox" checked={!!radio} onChange={event => apply(event.target.checked ? { band, channel: band === "2.4" ? 1 : 36, powerDbm: 14 } : undefined)}/> {band} GHz</label>{radio && <><label>{language === "fr" ? "Canal" : "Channel"}<input type="number" min={1} max={177} value={radio.channel} onChange={event => apply({...radio, channel: Number(event.target.value)})}/></label><label>{language === "fr" ? "Puissance cible (dBm)" : "Target power (dBm)"}<input type="number" min={0} max={30} value={radio.powerDbm} onChange={event => apply({...radio, powerDbm: Number(event.target.value)})}/></label></>}</div>;
+              return <div key={band} className="settings-card"><label className="check"><input type="checkbox" checked={!!radio} onChange={event => apply(event.target.checked ? { band, channel: band === "2.4" ? 1 : 36, powerDbm: 14 } : undefined)}/> {band} GHz</label>{radio && <><label>{language === "fr" ? "Canal" : "Channel"}<SettingsNumber min={1} max={177} value={radio.channel} onChange={event => apply({...radio, channel: Number(event.target.value)})}/></label><label>{language === "fr" ? "Puissance cible (dBm)" : "Target power (dBm)"}<SettingsNumber min={0} max={30} value={radio.powerDbm} onChange={event => apply({...radio, powerDbm: Number(event.target.value)})}/></label></>}</div>;
             })}
             <label className="check"><input type="checkbox" checked={!!device.rogueDetection} onChange={event => change({ rogueDetection: event.target.checked })}/>{language === "fr" ? "Préparer la détection WIDS / rogue AP" : "Prepare WIDS / rogue AP detection"}</label>
           </details>
@@ -771,7 +767,7 @@ export function DeviceSettings({
                     }
                   />
                   {router && <Text label="VRF IPv4 (facultative)" value={route.vrf ?? ""} change={vrf => change({ routes: replace(routes, i, { ...route, vrf }) })} placeholder="CLIENT_A"/>}
-                  <label>{t("Distance administrative (facultative)")}<input type="number" min={1} max={254} value={route.distance ?? ""} placeholder={device.vendor === "fortinet" ? "10" : "1"} onChange={event => change({ routes: replace(routes, i, { ...route, distance: event.target.value ? Number(event.target.value) : undefined }) })}/></label>
+                  <label>{t("Distance administrative (facultative)")}<SettingsNumber allowEmpty min={1} max={254} value={route.distance ?? ""} placeholder={device.vendor === "fortinet" ? "10" : "1"} onChange={event => change({ routes: replace(routes, i, { ...route, distance: event.target.value ? Number(event.target.value) : undefined }) })}/></label>
                 </div>
               ))}
               <Add
@@ -794,7 +790,7 @@ export function DeviceSettings({
               <div className="card-title">IPv6 {i+1}<Remove label="Supprimer route" action={() => change({ ipv6Routes: remove(ipv6Routes, i) })}/></div>
               <Text label="Préfixe IPv6 destination" value={route.destination} change={destination => change({ ipv6Routes: replace(ipv6Routes, i, { ...route, destination }) })}/>
               <Text label="Prochain saut IPv6" value={route.nextHop} change={nextHop => change({ ipv6Routes: replace(ipv6Routes, i, { ...route, nextHop }) })}/>
-              <label>{t("Distance administrative (facultative)")}<input type="number" min={1} max={254} value={route.distance ?? ""} placeholder="1" onChange={event => change({ ipv6Routes: replace(ipv6Routes, i, { ...route, distance: event.target.value ? Number(event.target.value) : undefined }) })}/></label>
+              <label>{t("Distance administrative (facultative)")}<SettingsNumber allowEmpty min={1} max={254} value={route.distance ?? ""} placeholder="1" onChange={event => change({ ipv6Routes: replace(ipv6Routes, i, { ...route, distance: event.target.value ? Number(event.target.value) : undefined }) })}/></label>
             </div>)}
             <Add label="Ajouter une route IPv6" action={() => change({ ipv6Routes: [...ipv6Routes, { destination: "::/0", nextHop: "" }] })}/>
           </details>}
@@ -1052,7 +1048,7 @@ export function DeviceSettings({
                             })
                           }
                         />
-                        {(["tcp", "udp"].includes(rule.protocol)) && <label>{t("Port destination (facultatif)")}<input type="number" min={1} max={65535} value={rule.destinationPort ?? ""} placeholder={t("Tous les ports")} onChange={event => updateAcl(i, { ...acl, rules: replace(acl.rules, j, { ...rule, destinationPort: event.target.value ? Number(event.target.value) : undefined }) })}/></label>}
+                        {(["tcp", "udp"].includes(rule.protocol)) && <label>{t("Port destination (facultatif)")}<SettingsNumber allowEmpty min={1} max={65535} value={rule.destinationPort ?? ""} placeholder={t("Tous les ports")} onChange={event => updateAcl(i, { ...acl, rules: replace(acl.rules, j, { ...rule, destinationPort: event.target.value ? Number(event.target.value) : undefined }) })}/></label>}
                       </div>
                     ))}
                     <Add
