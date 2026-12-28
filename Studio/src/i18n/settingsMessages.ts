@@ -83,6 +83,7 @@ export const settingsMessages: Record<string, readonly [string]> = {
   "SNMPv3 — superviser": ["SNMPv3 — monitor"],
   "Modèle réel": ["Actual model"],
   "Version testée": ["Tested version"],
+  "Matériel et ports": ["Hardware and ports"],
   "Adresse IPv4 et CIDR": ["IPv4 address and CIDR"],
   "Passerelle et routage statique": ["Gateway and static routing"],
   "Pare-feu, ACL et DMZ": ["Firewall, ACL and DMZ"],

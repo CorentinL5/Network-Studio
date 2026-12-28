@@ -18,7 +18,7 @@ test("client guides reject network-device settings that they cannot generate", (
 test("Cisco rejects settings that its IOS profile would silently discard", () => {
   const router = vendors.cisco.createDevice("router", "R1");
   router.management = { address: "10.0.0.2", prefix: 24, gateway: "10.0.0.1" };
-  assert.throws(() => vendors.cisco.generate(router), /Gestion dÃ©diÃ©e/);
+  assert.throws(() => vendors.cisco.generate(router), /Gestion dédiée/);
   delete router.management;
   router.vlans = [{ id: 10, name: "USERS" }];
   assert.throws(() => vendors.cisco.generate(router), /VLAN\/STP/);

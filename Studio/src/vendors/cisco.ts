@@ -59,7 +59,7 @@ function createDevice(
   const hardware = hardwareProfiles.find(
     (item) => item.id === profile && item.kind === kind,
   );
-  if (profile && !hardware) throw new Error("ModÃ¨le Cisco inconnu.");
+  if (profile && !hardware) throw new Error("Modèle Cisco inconnu.");
   const ports =
     profile === "c9200l-24t-4g"
       ? [
@@ -102,9 +102,9 @@ function createDevice(
 function switchLines(p: Port, vlanIds: Set<number>) {
   if (p.mode === "access") {
     if (p.nativeVlan !== undefined)
-      throw new Error(`${p.name} : VLAN natif rÃ©servÃ© aux trunks.`);
+      throw new Error(`${p.name} : VLAN natif réservé aux trunks.`);
     if (!vlanIds.has(p.vlan))
-      throw new Error(`${p.name} : crÃ©ez dâ€™abord le VLAN ${p.vlan}.`);
+      throw new Error(`${p.name} : créez d’abord le VLAN ${p.vlan}.`);
     return [
       " switchport mode access",
       ` switchport access vlan ${p.vlan}`,
@@ -117,14 +117,14 @@ function switchLines(p: Port, vlanIds: Set<number>) {
   if (
     allowed.some((value) => !/^\d+$/.test(value) || !vlanIds.has(Number(value)))
   )
-    throw new Error(`${p.name} : VLAN autorisÃ©s invalides.`);
+    throw new Error(`${p.name} : VLAN autorisés invalides.`);
   if (p.portfast)
-    throw new Error("PortFast est rÃ©servÃ© aux ports access de ce profil.");
+    throw new Error("PortFast est réservé aux ports access de ce profil.");
   if (
     p.nativeVlan !== undefined &&
     (!vlanIds.has(p.nativeVlan) || !allowed.includes(String(p.nativeVlan)))
   )
-    throw new Error("Le VLAN natif doit Ãªtre dÃ©fini et autorisÃ© sur le trunk.");
+    throw new Error("Le VLAN natif doit être défini et autorisé sur le trunk.");
   return [
     " switchport mode trunk",
     ...(p.nativeVlan !== undefined
@@ -140,7 +140,7 @@ function routerLines(device: Device, p: Port) {
     ipv4ToNumber(p.dhcpRelay);
     if (!p.address || p.subinterfaces?.length)
       throw new Error(
-        "Le relais DHCP requiert une interface IPv4 physique configurÃ©e.",
+        "Le relais DHCP requiert une interface IPv4 physique configurée.",
       );
     lines.push(` ip helper-address ${p.dhcpRelay}`);
   }
@@ -158,15 +158,15 @@ function routerLines(device: Device, p: Port) {
       throw new Error("Les annonces IPv6 exigent une interface physique active avec une adresse IPv6.");
     const subnet = parseIpv6Cidr(p.ipv6);
     if (subnet.prefix !== 64 || !globalOrUniqueLocalIpv6(subnet.address))
-      throw new Error("Les annonces IPv6 exigent un prÃ©fixe unicast global ou ULA /64.");
+      throw new Error("Les annonces IPv6 exigent un préfixe unicast global ou ULA /64.");
     if (!["slaac", "stateless", "stateful"].includes(mode) || (mode === "slaac" && dns))
-      throw new Error("Mode dâ€™annonce IPv6 invalide.");
+      throw new Error("Mode d’annonce IPv6 invalide.");
     if (dns) {
       const address = parseIpv6(dns);
       if (!globalOrUniqueLocalIpv6(address))
         throw new Error("Serveur DNS IPv6 unicast global ou ULA requis.");
     }
-    if (mode === "stateless" && !dns) throw new Error("Le mode DHCPv6 sans Ã©tat exige un serveur DNS.");
+    if (mode === "stateless" && !dns) throw new Error("Le mode DHCPv6 sans état exige un serveur DNS.");
     if (mode === "stateful") {
       lines.push(" ipv6 nd managed-config-flag", ` ipv6 nd prefix ${formatIpv6(subnet.network)}/64 2592000 604800 no-autoconfig`);
     } else {
@@ -191,7 +191,7 @@ function routerLines(device: Device, p: Port) {
       throw new Error(`${p.name} : aire OSPF invalide.`);
     if (!p.address)
       throw new Error(
-        `${p.name} : une adresse statique est nÃ©cessaire pour OSPF.`,
+        `${p.name} : une adresse statique est nécessaire pour OSPF.`,
       );
     lines.push(` ip ospf ${device.ospf.process} area ${p.ospfArea}`);
   }
@@ -202,7 +202,7 @@ function routerLines(device: Device, p: Port) {
   }
   if (p.natRole) {
     if (!["inside", "outside"].includes(p.natRole))
-      throw new Error("RÃ´le NAT invalide.");
+      throw new Error("Rôle NAT invalide.");
     lines.push(` ip nat ${p.natRole}`);
   }
   return lines;
@@ -211,7 +211,7 @@ function generate(device: Device) {
   ensureAdvancedSupport(device);
   if (device.management || device.ssids?.length ||
       (device.kind === "router" && (device.vlans.length || device.stp)))
-    throw new Error("Gestion dÃ©diÃ©e, Wi-Fi ou VLAN/STP de commutateur non pris en charge par ce profil Cisco.");
+    throw new Error("Gestion dédiée, Wi-Fi ou VLAN/STP de commutateur non pris en charge par ce profil Cisco.");
   if (device.ports.some(port => port.ipv6Advertisement) && device.kind !== "router")
     throw new Error("Annonces IPv6 : utilisez un routeur Cisco.");
   const vrfs = [...new Set(device.ports.flatMap(port => port.vrf ? [port.vrf] : []))];
@@ -219,18 +219,18 @@ function generate(device: Device) {
     if (device.kind !== "router" || device.ospf || device.bgp || device.nat || device.dhcpPools?.length || device.vrrp?.length || device.ipv6Routes?.length)
       throw new Error("VRF Lite : OSPF, BGP, NAT, DHCP, VRRP et routes IPv6 ne sont pas pris en charge dans ce profil.");
     if (vrfs.some(name => !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name) || /^(default|global)$/i.test(name)) || new Set(vrfs.map(name => name.toLowerCase())).size !== vrfs.length)
-      throw new Error("Nom de VRF invalide ou dupliquÃ©.");
+      throw new Error("Nom de VRF invalide ou dupliqué.");
     for (const port of device.ports.filter(port => port.vrf)) {
       if (port.mode !== "routed" || !port.address || port.subinterfaces?.length || port.dhcp || port.dhcpRelay || port.ipv6 || port.ipv6Advertisement || port.ospfArea !== undefined || port.natRole)
-        throw new Error("VRF Lite : utilisez une interface physique routÃ©e avec IPv4 statique uniquement.");
+        throw new Error("VRF Lite : utilisez une interface physique routée avec IPv4 statique uniquement.");
     }
     for (const port of device.ports.filter(port => port.vrf && port.enabled)) {
       if (device.ports.some(other => other !== port && other.enabled && other.address && other.vrf !== port.vrf &&
         (contains(port, other.address) || contains(other, port.address))))
-        throw new Error("VRF Lite : les sous-rÃ©seaux qui se chevauchent entre VRF ne sont pas pris en charge.");
+        throw new Error("VRF Lite : les sous-réseaux qui se chevauchent entre VRF ne sont pas pris en charge.");
     }
     if (device.routes?.some(route => route.vrf && !vrfs.includes(route.vrf)))
-      throw new Error("Route associÃ©e Ã  une VRF inconnue.");
+      throw new Error("Route associée à une VRF inconnue.");
   }
   if (device.ports.some(port => port.gateway))
     throw new Error("Passerelle d’interface Cisco non prise en charge : utilisez une route statique.");
@@ -238,21 +238,21 @@ function generate(device: Device) {
     throw new Error("Le VLAN natif est réservé aux interfaces trunk Cisco.");
   if (device.ports.some(port => port.ipv6Gateway)) throw new Error("Passerelle IPv6 sur interface Cisco non prise en charge : utilisez une route statique.");
   if (device.kind !== "switch" && device.kind !== "router")
-    throw new Error("Ce profil ne gÃ©nÃ¨re pas de configuration Cisco IOS.");
+    throw new Error("Ce profil ne génère pas de configuration Cisco IOS.");
   if (canResizePorts(device) && !hasValidGenericPorts(device))
-    throw new Error("Interfaces incompatibles avec le profil Cisco gÃ©nÃ©rique.");
+    throw new Error("Interfaces incompatibles avec le profil Cisco générique.");
   if (device.model === "Catalyst C9200L-24T-4G" || device.model === "ISR 4331") {
     const expected = createDevice(device.kind, device.hostname,
       device.model === "ISR 4331" ? "isr4331" : "c9200l-24t-4g");
     if (expected.ports.length !== device.ports.length ||
         expected.ports.some((port, index) => port.name !== device.ports[index].name))
-      throw new Error("Interfaces incompatibles avec le profil matÃ©riel Cisco.");
+      throw new Error("Interfaces incompatibles avec le profil matériel Cisco.");
   }
   if (!/^[a-zA-Z][a-zA-Z0-9-]{0,62}$/.test(device.hostname))
-    throw new Error("Nom dâ€™Ã©quipement invalide.");
+    throw new Error("Nom d’équipement invalide.");
   const lines = ["enable", "configure terminal", `hostname ${device.hostname}`];
   const guidance = [
-    "VÃ©rifiez le modÃ¨le et la version IOS XE puis sauvegardez la configuration existante. Comparez les rÃ©glages actuels aux rÃ©glages souhaitÃ©s. ExÃ©cutez les commandes en laboratoire via la console. VÃ©rifiez show running-config, show interfaces et les accÃ¨s de gestion. Enregistrez ensuite manuellement les changements validÃ©s avec copy running-config startup-config.",
+    "Vérifiez le modèle et la version IOS XE puis sauvegardez la configuration existante. Comparez les réglages actuels aux réglages souhaités. Exécutez les commandes en laboratoire via la console. Vérifiez show running-config, show interfaces et les accès de gestion. Enregistrez ensuite manuellement les changements validés avec copy running-config startup-config.",
   ];
   if (
     device.firewall ||
@@ -281,7 +281,7 @@ function generate(device: Device) {
     if (!validIdentifier(username))
       throw new Error("Utilisateur SNMPv3 invalide.");
     if (device.acls?.some((a) => a.name === "NS_SNMP"))
-      throw new Error("Le nom NS_SNMP est rÃ©servÃ© au profil SNMP.");
+      throw new Error("Le nom NS_SNMP est réservé au profil SNMP.");
     lines.push(
       "ip access-list standard NS_SNMP",
       ` permit host ${manager}`,
@@ -289,7 +289,7 @@ function generate(device: Device) {
       "snmp-server group NS_MONITOR v3 priv access NS_SNMP",
     );
     guidance.push(
-      `SNMPv3 : crÃ©ez localement lâ€™utilisateur ${username} dans NS_MONITOR avec auth SHA et priv AES, via la commande snmp-server user adaptÃ©e Ã  la version. Saisissez des secrets distincts sur lâ€™Ã©quipement, sans les enregistrer dans Network Studio. VÃ©rifiez show snmp user et un test SNMPv3 depuis ${manager}.`,
+      `SNMPv3 : créez localement l’utilisateur ${username} dans NS_MONITOR avec auth SHA et priv AES, via la commande snmp-server user adaptée à la version. Saisissez des secrets distincts sur l’équipement, sans les enregistrer dans Network Studio. Vérifiez show snmp user et un test SNMPv3 depuis ${manager}.`,
     );
   }
   const vlanIds = new Set([1]);
@@ -316,7 +316,7 @@ function generate(device: Device) {
       )
     )
       throw new Error(
-        "Le profil Catalyst L2 ne prend pas en charge les fonctions routÃ©es.",
+        "Le profil Catalyst L2 ne prend pas en charge les fonctions routées.",
       );
     for (const vlan of device.vlans) {
       if (
@@ -324,7 +324,7 @@ function generate(device: Device) {
         vlanIds.has(vlan.id) ||
         !/^[a-zA-Z0-9_-]{1,32}$/.test(vlan.name)
       )
-        throw new Error(`VLAN invalide ou dupliquÃ© : ${vlan.id}`);
+        throw new Error(`VLAN invalide ou dupliqué : ${vlan.id}`);
       vlanIds.add(vlan.id);
       lines.push(`vlan ${vlan.id}`, ` name ${vlan.name}`, " exit");
     }
@@ -361,7 +361,7 @@ function generate(device: Device) {
           peer.asn < 1 ||
           peer.asn > 4294967295
         )
-          throw new Error("Voisin BGP invalide ou dupliquÃ©.");
+          throw new Error("Voisin BGP invalide ou dupliqué.");
         peers.add(peer.address);
         lines.push(` neighbor ${peer.address} remote-as ${peer.asn}`);
       }
@@ -373,7 +373,7 @@ function generate(device: Device) {
       }
       lines.push(" exit");
       guidance.push(
-        "BGP : vÃ©rifiez la prÃ©sence des prÃ©fixes annoncÃ©s dans la table de routage, la politique du pair et show ip bgp summary. Le studio ne simule pas BGP.",
+        "BGP : vérifiez la présence des préfixes annoncés dans la table de routage, la politique du pair et show ip bgp summary. Le studio ne simule pas BGP.",
       );
     }
     if (device.vrrp?.length) {
@@ -397,7 +397,7 @@ function generate(device: Device) {
         validateHost(group.virtualIp, p.prefix);
         if (!contains(p, group.virtualIp) || group.virtualIp === p.address)
           throw new Error(
-            "Adresse VRRP hors du rÃ©seau ou identique Ã  lâ€™interface.",
+            "Adresse VRRP hors du réseau ou identique à l’interface.",
           );
         groups.add(key);
         lines.push(
@@ -410,7 +410,7 @@ function generate(device: Device) {
         );
       }
       guidance.push(
-        "VRRPv3 : configurez le mÃªme groupe et la mÃªme IP virtuelle sur les deux routeurs. VÃ©rifiez show vrrp detail. Ne mÃ©langez pas VRRPv2 et VRRPv3 sans vÃ©rifier la compatibilitÃ©.",
+        "VRRPv3 : configurez le même groupe et la même IP virtuelle sur les deux routeurs. Vérifiez show vrrp detail. Ne mélangez pas VRRPv2 et VRRPv3 sans vérifier la compatibilité.",
       );
     }
     if (device.stp || device.bundles?.length)
@@ -442,7 +442,7 @@ function generate(device: Device) {
           !["ip", "icmp", "tcp", "udp"].includes(rule.protocol) ||
           (rule.destinationPort !== undefined && (!["tcp", "udp"].includes(rule.protocol) || !Number.isInteger(rule.destinationPort) || rule.destinationPort < 1 || rule.destinationPort > 65535))
         )
-          throw new Error("RÃ¨gle ACL invalide.");
+          throw new Error("Règle ACL invalide.");
         validateNetwork(rule.source.address, rule.source.prefix);
         validateNetwork(rule.destination.address, rule.destination.prefix);
         lines.push(
@@ -478,7 +478,7 @@ function generate(device: Device) {
       )
     )
       throw new Error(
-        "Les membres EtherChannel doivent Ãªtre actifs et avoir des paramÃ¨tres VLAN identiques.",
+        "Les membres EtherChannel doivent être actifs et avoir des paramètres VLAN identiques.",
       );
     for (const name of bundle.ports) bundled.add(name);
     lines.push(
@@ -503,10 +503,10 @@ function generate(device: Device) {
       if (bundle) lines.push(` channel-group ${bundle.id} mode active`);
     } else {
       if (p.mode !== "routed" || p.portfast)
-        throw new Error("Ce profil routeur requiert des interfaces routÃ©es.");
+        throw new Error("Ce profil routeur requiert des interfaces routées.");
       if (p.subinterfaces?.length && (p.address || p.dhcp))
         throw new Error(
-          `${p.name} : retirez lâ€™adresse IPv4 physique pour utiliser des sous-interfaces.`,
+          `${p.name} : retirez l’adresse IPv4 physique pour utiliser des sous-interfaces.`,
         );
       lines.push(...routerLines(device, p));
     }
@@ -514,9 +514,9 @@ function generate(device: Device) {
     const tags = new Set<number>();
     for (const sub of p.subinterfaces ?? []) {
       if (sub.enabled && !p.enabled)
-        throw new Error(`${p.name} : activez lâ€™interface parente avant sa sous-interface.`);
+        throw new Error(`${p.name} : activez l’interface parente avant sa sous-interface.`);
       if (!validVlan(sub.vlan) || tags.has(sub.vlan))
-        throw new Error("VLAN de sous-interface invalide ou dupliquÃ©.");
+        throw new Error("VLAN de sous-interface invalide ou dupliqué.");
       tags.add(sub.vlan);
       validateHost(sub.address, sub.prefix);
       lines.push(
@@ -533,7 +533,7 @@ function generate(device: Device) {
     ipv4ToNumber(route.nextHop);
     validateRouteDistance(route.distance);
     if (route.vrf && !device.ports.some(port => port.enabled && port.vrf === route.vrf && port.address && contains(port, route.nextHop)))
-      throw new Error("VRF Lite : le prochain saut doit Ãªtre directement joignable dans la VRF.");
+      throw new Error("VRF Lite : le prochain saut doit être directement joignable dans la VRF.");
     if (vrfs.length && !route.vrf && device.ports.some(port => port.vrf && port.address && contains(port, route.nextHop)))
       throw new Error("Une route globale ne peut pas utiliser un prochain saut dans une VRF.");
     lines.push(
@@ -545,13 +545,13 @@ function generate(device: Device) {
     const destination = parseIpv6Cidr(route.destination);
     const next = parseIpv6(route.nextHop);
     if (destination.network !== destination.address || next === 0n || (next >> 120n) === 255n || (next >> 118n) === 0x3fan)
-      throw new Error("Route IPv6 : prÃ©fixe alignÃ© et prochain saut unicast global requis.");
+      throw new Error("Route IPv6 : préfixe aligné et prochain saut unicast global requis.");
     const reachable = device.ports.some(port => {
       if (!port.enabled || !port.ipv6) return false;
       const subnet = parseIpv6Cidr(port.ipv6);
       return next >= subnet.network && next <= subnet.last && next !== subnet.address;
     });
-    if (!reachable) throw new Error("Route IPv6 : le prochain saut doit Ãªtre directement joignable sur une interface IPv6 active.");
+    if (!reachable) throw new Error("Route IPv6 : le prochain saut doit être directement joignable sur une interface IPv6 active.");
     lines.push(`ipv6 route ${formatIpv6(destination.network)}/${destination.prefix} ${formatIpv6(next)}${route.distance !== undefined ? ` ${route.distance}` : ""}`);
   }
   validateDhcp(device);

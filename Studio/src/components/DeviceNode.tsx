@@ -15,16 +15,22 @@ const kindNames = {
 const vlanColor = (id: number) => `hsl(${(id * 137.508) % 360} 58% 45%)`;
 
 export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeProps<NetworkNode>) {
-  const { t, language } = useLanguage();
   const updateNodeInternals = useUpdateNodeInternals();
-  const compactPorts=Boolean(data.compactPorts);
   const compactHandles=Boolean(data.compactHandles);
-  const occupied=new Set(Array.isArray(data.occupiedPorts)?data.occupiedPorts:[]);
-  const portNames = JSON.stringify(data.ports.map((port) => port.name));
+  const portNames = JSON.stringify(data.ports.map(port => port.name));
   const handleKey=compactHandles?JSON.stringify([data.occupiedPorts,data.logicalPort]):portNames;
   useEffect(() => {
     updateNodeInternals(id);
   }, [id, portNames, handleKey, compactHandles, data.kind, data.model, updateNodeInternals]);
+  return <DeviceFace data={data} selected={selected}/>;
+});
+
+/** The editor uses the same faceplate without React Flow handles. */
+export function DeviceFace({data, selected = false, preview = false}: {data: NetworkNode["data"]; selected?: boolean; preview?: boolean}) {
+  const { t, language } = useLanguage();
+  const compactPorts=Boolean(data.compactPorts);
+  const compactHandles=Boolean(data.compactHandles);
+  const occupied=new Set(Array.isArray(data.occupiedPorts)?data.occupiedPorts:[]);
   const layout = deviceFaceLayout(data);
   const { rows, columns, width, sidePanel } = layout;
   return (
@@ -55,9 +61,9 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
               const required=occupied.has(p.name)||data.logicalPort===p.name;
               return (
                 <div className={`port-slot medium-${medium ?? (sfpCage ? "sfp" : "unknown")} ${bankStart ? "bank-start" : ""} ${p.enabled&&p.mode!=="routed"&&(p.mode==="trunk"||p.vlan!==1)?"vlan-marked":""}`} key={p.name} title={description} style={{ gridColumn: column,"--port-color":portColor } as CSSProperties}>
-                  {compactPorts ? <span className="port-number" aria-hidden="true">{number}</span> : <button type="button" className="port-number nodrag nopan" aria-label={description} title={description}
+                  {compactPorts || preview ? <span className="port-number" aria-hidden="true">{number}</span> : <button type="button" className="port-number nodrag nopan" aria-label={description} title={description}
                     onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}>{number}</button>}
-                  {compactHandles&&!required ? <span className={socketClass} data-print-port={p.name} aria-hidden="true" style={{borderColor}}/> : <Handle data-print-port={p.name} type="source" id={p.name} position={rows.length > 1 && rowIndex < rows.length / 2 ? Position.Top : Position.Bottom}
+                  {preview ? <span className={socketClass} style={{borderColor}}><PortConnector medium={medium ?? (sfpCage ? "sfp" : "copper")}/></span> : compactHandles&&!required ? <span className={socketClass} data-print-port={p.name} aria-hidden="true" style={{borderColor}}/> : <Handle data-print-port={p.name} type="source" id={p.name} position={rows.length > 1 && rowIndex < rows.length / 2 ? Position.Top : Position.Bottom}
                     title={description} aria-label={`${language === "fr" ? "Relier" : "Connect"} ${description}`}
                     onClick={event => {event.stopPropagation();if(typeof data.onEditPort==="function")data.onEditPort(p.name);}}
                     className={socketClass} style={{borderColor}}>
@@ -72,7 +78,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
       </div>
     </div>
   );
-});
+}
 
 function ChassisFace({ kind, brand, enabled, portCount, compact }: {
   kind: NetworkNode["data"]["kind"];

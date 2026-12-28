@@ -496,3 +496,48 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 
 .connection-picker .automatic-trunk-option .check { display:flex; align-items:center; gap:8px; }
 .connection-picker .automatic-trunk-option .check input { width:16px; height:16px; flex:none; margin:0; }
+/* Square, low-density IDE surfaces and a persistent equipment identity. */
+:root { --radius:0px; --radius-menu:0px; --radius-window:0px; }
+.ide-workspace :is(button,input,select,textarea,.popup-menu,.device-node.port-card,.device-chassis,.port-socket,.site-frame,.architecture-caption,.selection-tools,.route-hint),
+.studio-dialog :is(button,input,select,textarea,fieldset,.guide-note,.finding,.device-chassis,.port-socket,.device-node.port-card,.settings-guidance,.feature-search,details) { border-radius:0!important; }
+.device-identity { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--line); }
+.device-identity > div { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.device-identity strong { font-size:15px; font-weight:650; color:var(--ink); overflow-wrap:anywhere; }
+.device-identity > div span { font-size:12px; color:var(--subtle); overflow-wrap:anywhere; }
+.documentation-link { display:inline-flex; align-items:center; align-self:flex-start; gap:6px; color:var(--accent); text-decoration:none; font-size:12px; font-weight:600; }
+.documentation-link:hover { text-decoration:underline; }
+.device-identity .documentation-link { flex:none; align-self:center; padding:7px; }
+.device-editor .device-display-mode { display:flex; gap:0; padding:0; border:1px solid var(--line); }
+.device-display-mode button { min-height:30px; border:0; background:var(--paper); color:var(--subtle); font-size:12px; padding:4px 11px; }
+.device-display-mode button + button { border-left:1px solid var(--line); }
+.device-display-mode button[aria-pressed=true] { color:var(--ink); background:var(--accent-soft); box-shadow:inset 0 -2px var(--accent); }
+.device-face-preview { display:flex; flex:0 0 auto; align-items:flex-start; width:fit-content; max-width:100%; overflow-x:auto; overflow-y:hidden; padding:10px 12px; background:var(--paper); border:1px solid var(--line); }
+.device-face-preview .device-node.port-card { flex:none; max-width:none; border:0; padding:3px 4px; }
+.device-face-preview .device-title { display:none; }
+.device-face-preview .port-slot .port-socket { cursor:default; }
+.device-face-preview .port-slot .port-socket:hover { outline:none; }
+.device-face-preview .port-number { text-align:center; cursor:default; }
+.guided-overview { display:flex; flex-direction:column; gap:4px; padding:6px 0 6px 12px; border-left:2px solid var(--accent); }
+.guided-overview strong { font-size:13px; }
+.guided-overview p { margin:0; color:var(--subtle); font-size:13px; line-height:1.55; }
+.device-editor .feature-search { max-width:480px; border:1px solid var(--line); }
+.device-editor .feature-search input { background:transparent; border:0; outline-offset:0; box-shadow:none; padding:5px 0; }
+.feature-search:focus-within { border-color:var(--accent); }
+.device-editor .settings-guidance { display:flex; flex-direction:column; gap:8px; padding:10px 12px; margin:0 0 12px; background:var(--paper); border:1px solid var(--line); border-left:2px solid var(--accent); }
+.settings-guidance header { display:flex; align-items:center; gap:7px; color:var(--ink); font-size:13px; }
+.settings-guidance header svg { color:var(--accent); }
+.settings-guidance details { border:0; padding:0; }
+.settings-guidance summary { font-size:13px; font-weight:600; cursor:pointer; padding:4px 0; }
+.device-editor .settings-guidance details p { margin:6px 0; font-size:13px; color:var(--subtle); line-height:1.5; }
+.settings-guidance details .documentation-link { margin:5px 0; }
+@container (max-width:620px) {
+  .device-identity { padding:8px 10px; }
+  .device-identity .documentation-link { padding:6px 3px; }
+  .device-identity .documentation-link span { display:none; }
+  .device-commandbar { flex-wrap:wrap; gap:0; padding:0 6px 5px; }
+  .device-command-tabs { flex:1 1 100%; }
+  .device-command-tabs button { flex:1 0 auto; }
+  .device-editor .device-display-mode { width:100%; }
+  .device-display-mode button { flex:1; min-height:35px; }
+  .device-face-preview { padding:8px 6px; }
+}

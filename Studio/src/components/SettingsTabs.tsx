@@ -1,3 +1,4 @@
+import { SettingsGuidance } from "./SettingsGuidance";
 import { isSettingsNumberValid } from "./settingsNumber";
 import { Children, createContext, isValidElement, useContext, useState, type ReactNode, type InputHTMLAttributes } from "react";
 
@@ -34,6 +35,7 @@ export function SettingsTabs({ children, label }: { children: ReactNode; label: 
         onClick={() => setSelection({ id: page.props.id, technology })}>{page.props.title}</button>)}
     </nav>}
     <div className="settings-tab-content">
+      {active&&(pages.length>1||active!=="domains")&&<SettingsGuidance page={active}/> }
       {pages.map(page => <SettingsPage key={page.props.id} {...page.props} hidden={active !== page.props.id}/>)}
     </div>
   </div>;

@@ -1355,9 +1355,6 @@ th {
 .device-editor.mode-advanced .inspector-content section {
   padding: 10px;
 }
-.mode-advanced .inspector-content section p {
-  display: none;
-}
 .compatibility-summary {
   border: 1px solid #d5e0eb;
   border-radius: 8px;

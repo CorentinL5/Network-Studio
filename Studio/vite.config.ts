@@ -67,7 +67,7 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== new URL(scope).origin || url.search || url.hash) return;
-  const key = request.mode === "navigate" && url.href === scope ? new URL("index.html", scope).href : url.href;
+  const key = request.mode === "navigate" && url.href === scope ? new URL("index.html", scope).href : request.mode === "navigate" && url.href === new URL("docs/", scope).href ? new URL("docs/index.html", scope).href : url.href;
   if (!allowed.has(key)) return;
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).catch(async () => (await (await caches.open(cacheName)).match(key)) || Response.error()));
@@ -83,5 +83,6 @@ self.addEventListener("fetch", event => {
 
 export default defineConfig({
   base: "./",
+  build: { rollupOptions: { input: { studio: resolve("index.html"), docs: resolve("docs/index.html") } } },
   plugins: [react(), ocrAssets(), offlineShell()],
 });

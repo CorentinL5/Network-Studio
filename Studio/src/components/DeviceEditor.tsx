@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/Language";
 import { useEffect, useRef, useState } from "react";
 import "./device-editor.css";
-import { BookOpen, Settings2, ClipboardCheck, Eye, Network, Server, SlidersHorizontal, Trash2, ListTree } from "lucide-react";
+import { BookOpen, Settings2, ClipboardCheck, Eye, Network, Server, SlidersHorizontal, Trash2, ListTree, ExternalLink } from "lucide-react";
 import { DeviceActions } from "./DeviceActions";
 import { deviceActions, deviceActionGroups, type DeviceAction } from "./deviceActionCatalog";
 import type { Device } from "../network/model";
@@ -20,6 +20,9 @@ import {
 } from "../vendors/capabilities";
 import { vendors } from "../vendors";
 import { capabilityLabels, coverageLabels, qualificationForDevice } from "../network/qualification";
+import { DeviceFace } from "./DeviceNode";
+import { SettingsGuidanceProvider, SettingsGuidance } from "./SettingsGuidance";
+import { documentationUrl } from "../network/documentationUrl";
 import { SettingsTarget } from "./SettingsTabs";
 
 type SettingsSection = Exclude<DeviceSection, "all">;
@@ -101,10 +104,12 @@ export function DeviceEditor({
         : element.querySelector<HTMLElement>("h3, select, input") ?? element;
       if (!focus.matches("button, input, select, summary, a[href]")) focus.tabIndex = -1;
       focus.focus({ preventScroll: true });
-      focus.scrollIntoView({ block: "center", inline: "nearest" });
+      if (mode === "guided" && !target.port && root.querySelector(".settings-guidance")) {
+        root.querySelector<HTMLElement>(".editor-main")?.scrollTo({ top: 0 });
+      } else focus.scrollIntoView({ block: "center", inline: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [target, tab]);
+  }, [target, tab, mode]);
   const navigate = (section: SettingsSection, technology?: string) => {
     setTab(section);
     setTarget(technology ? { technology } : null);
@@ -132,7 +137,12 @@ export function DeviceEditor({
     ...(hasAdvanced ? [{ id: "advanced" as const, label: label("Commutation avancée", "Advanced switching"), icon: SlidersHorizontal }] : []),
   ];
   return (
+    <SettingsGuidanceProvider guided={mode==="guided"}>
     <div ref={editorRef} className={`device-editor mode-${mode}`}>
+      <header className="device-identity">
+        <div><strong>{device.hostname}</strong><span>{device.model??vendors[device.vendor]?.name??device.vendor} · {device.ports.length} {label("ports","ports")} · {sites.find(site=>site.id===siteId)?.name}</span></div>
+        <a className="documentation-link" aria-label="Documentation" href={documentationUrl()} target="_blank" rel="noopener noreferrer"><BookOpen size={15}/><span>{label("Documentation","Documentation")}</span><ExternalLink size={13}/></a>
+      </header>
       <header className="device-commandbar">
         <nav className="device-command-tabs" aria-label={label("Espace équipement","Device workspace")}>
           <button type="button" aria-pressed={tab==="overview"||settingsTab||tab==="bulk"} className={tab==="overview"||settingsTab||tab==="bulk"?"active":""} onClick={()=>{setTarget(null);setTab("overview");}}><Settings2 size={16}/>{label("Configuration","Configuration")}</button>
@@ -140,7 +150,10 @@ export function DeviceEditor({
           <button type="button" aria-pressed={tab==="preview"} onClick={()=>{setTarget(null);setTab("preview");}}><Eye size={16}/>{label("Script","Script")}</button>
           <button type="button" aria-pressed={tab==="guide"} onClick={()=>{setTarget(null);setTab("guide");}}><BookOpen size={16}/>{label("Aide","Help")}</button>
         </nav>
-        <label className="device-display-mode"><span>{label("Présentation","View")}</span><select aria-label={label("Présentation","View")} value={mode} onChange={event=>updateMode(event.target.value as "guided"|"advanced")}><option value="guided">{label("Guidée","Guided")}</option><option value="advanced">{label("Compacte","Compact")}</option></select></label>
+        <div className="device-display-mode" role="group" aria-label={label("Mode de présentation","Display mode")}>
+          <button type="button" aria-pressed={mode==="advanced"} title={label("Formulaires essentiels, accès rapide aux paramètres","Essential forms, quick access to settings")} onClick={()=>updateMode("advanced")}>{label("Compact","Compact")}</button>
+          <button type="button" aria-pressed={mode==="guided"} title={label("Explications, exemples et étapes de configuration","Explanations, examples and configuration steps")} onClick={()=>updateMode("guided")}>{label("Guidé","Guided")}</button>
+        </div>
       </header>
       {(settingsTab||tab==="bulk")&&<div className="device-settings-bar">
         <button type="button" className="secondary" onClick={()=>{setTarget(null);setTab("overview");}}><ListTree size={15}/>{label("Tous les réglages","All settings")}</button>
@@ -161,11 +174,16 @@ export function DeviceEditor({
           <h3>{tab==="overview"?label("Réglages de l’équipement","Device settings"):tab==="bulk"?label("Édition groupée des ports","Batch port editing"):tab === "guide" ? t("Comprendre") : tab === "verify" ? t("Vérifier") : tab === "preview" ? label("Aperçu du script", "Script preview") : sections.find(section => section.id === tab)?.label}</h3>
         </header>
       {tab==="overview"&&<>
-        <div className="device-overview-meta"><span>{device.model??vendors[device.vendor]?.name??device.vendor}</span><span>{device.ports.length} {label("ports","ports")}</span></div>
+        <div className="device-face-preview" role="group" aria-label={label("Face avant de l’équipement","Device front panel")}>
+          <DeviceFace preview data={{...device, occupiedPorts:connectedPorts, portPresentation:new Map(mediaProfiles.filter(profile=>profile.media.length===1).map(profile=>[profile.port,profile.media[0]]))}}/>
+        </div>
+        {mode==="guided"&&<div className="guided-overview"><strong>{label("Mode guidé","Guided mode")}</strong><p>{label("Choisissez un réglage. Chaque rubrique explique son rôle, un exemple concret et les étapes pour la configurer. Consultez le script et les contrôles avant d’enregistrer.","Choose a setting. Each section explains its purpose, a practical example and configuration steps. Review the script and checks before saving.")}</p></div>}
         <DeviceActions device={device} language={language} open={(action:DeviceAction)=>navigate(action.section,action.page)} bulk={()=>{setTarget(null);setTab("bulk");}}/>
       </>}
+      {tab==="bulk"&&<SettingsGuidance page="bulk"/>}
       {tab==="bulk"&&canBulkEditPorts(device)&&<BulkPortEditor device={device} lang={language} connectedPorts={connectedPorts} onApply={ports=>change({ports})}/>}
       {show("general") && <>
+        <SettingsGuidance page="hardware"/>
         <div className="settings-grid">
           <label>{t("Site")}<select value={siteId} onChange={e => change({ siteId: e.target.value })}>
             {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
@@ -252,5 +270,6 @@ export function DeviceEditor({
       )}
       </div>
     </div>
+    </SettingsGuidanceProvider>
   );
 }

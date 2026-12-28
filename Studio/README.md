@@ -1,10 +1,10 @@
-# Network Studio 0.8.32
+# Network Studio 0.8.33
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
 ## Démarrage
 
-[Ouvrir Network Studio](https://corentinl5.github.io/Network-Studio/Studio/)
+[Ouvrir Network Studio](https://corentinl5.github.io/Network-Studio/Studio/) · [Documentation](https://corentinl5.github.io/Network-Studio/Studio/docs/)
 
 Pour le développement local :
 
