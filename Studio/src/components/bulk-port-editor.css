@@ -1,0 +1,60 @@
+.bulk-port-workspace {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+}
+.bulk-port-heading, .bulk-port-tools, .bulk-port-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bulk-port-heading { justify-content: space-between; }
+.bulk-port-heading span { color: var(--muted); font-size: 13px; }
+.bulk-port-legend { color: var(--muted); font-size: 12px; }
+.bulk-port-workspace .bulk-port-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 4px;
+}
+.bulk-port-workspace .bulk-port-grid button,
+.device-editor .bulk-port-workspace .bulk-port-grid button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 13px/1.2 Consolas, monospace;
+}
+.bulk-port-workspace .bulk-port-grid button.connected { border-bottom: 3px solid var(--accent); }
+.bulk-port-workspace .bulk-port-grid button[aria-pressed="true"],
+.device-editor .bulk-port-workspace .bulk-port-grid button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.bulk-port-workspace .bulk-port-grid button:disabled { opacity: .4; cursor: not-allowed; }
+.bulk-port-workspace .bulk-port-field { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.bulk-port-fields > .bulk-port-field { flex: 1 1 120px; }
+.bulk-port-workspace .bulk-port-field input, .bulk-port-workspace .bulk-port-field select,
+.bulk-port-workspace .bulk-port-extra select { width: 100%; min-width: 0; }
+.bulk-port-extra summary, .bulk-port-preview summary { cursor: pointer; font-size: 13px; }
+.bulk-port-preview { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.bulk-port-workspace .bulk-port-apply, .device-editor .bulk-port-workspace .bulk-port-apply {
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.bulk-port-workspace .bulk-port-apply:disabled { opacity: .5; }
+@media (max-width: 600px) {
+  .bulk-port-workspace .bulk-port-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+  .bulk-port-workspace .bulk-port-grid button { min-height: 42px; }
+  .bulk-port-workspace .bulk-port-apply { width: 100%; }
+}

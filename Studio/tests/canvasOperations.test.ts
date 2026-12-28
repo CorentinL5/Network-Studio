@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { canConnectPorts, alignCanvasSelection, distributeCanvasSelection, duplicateCanvasSelection, removeCanvasSelection, snapCanvasPosition, placeNewCanvasNode } from "../src/network/canvasOperations.ts";
 import { deviceFaceLayout } from "../src/network/portFaceLayout.ts";
 import { emptyPhysical } from "../src/network/physical.ts";
-import type { Topology } from "../src/network/projects.ts";
+import { readTopology, type Topology } from "../src/network/projects.ts";
+import { diagnose } from "../src/network/simulation.ts";
+import { proposeAutoTrunk } from "../src/network/autoTrunk.ts";
 import { vendors } from "../src/vendors/index.ts";
 
 function fixture(): Topology {
@@ -84,7 +86,7 @@ test("alignment, distribution and snapping preserve other coordinates and input"
 });
 
 
-test("connections require two existing free ports on distinct devices", () => {
+test("connections require two existing free ports and cannot reuse a socket", () => {
   const topology = fixture();
   const sourceHandle = topology.nodes[0].data.ports[2].name;
   const targetHandle = topology.nodes[3].data.ports[2].name;
@@ -94,6 +96,40 @@ test("connections require two existing free ports on distinct devices", () => {
   assert.equal(canConnectPorts(topology, { ...connection, sourceHandle: "missing" }), false);
   assert.equal(canConnectPorts(topology, { ...connection, sourceHandle: topology.edges[0].sourceHandle }), false);
   assert.equal(canConnectPorts(topology, { ...connection, target: "n0" }), false);
+});
+
+test("two distinct free ports on the same switch form a persistent local patch", () => {
+  const node=fixture().nodes[0];
+  node.data.vlans=[{id:10,name:"USERS"}];
+  node.data.ports[0].vlan=1;
+  node.data.ports[1].vlan=10;
+  node.data.ports[0].enabled=true;node.data.ports[1].enabled=true;
+  const topology:Topology={nodes:[node],edges:[]};
+  const local={source:node.id,target:node.id,sourceHandle:node.data.ports[0].name,targetHandle:node.data.ports[1].name};
+  assert.equal(canConnectPorts(topology,local),true);
+  assert.equal(canConnectPorts(topology,{...local,targetHandle:local.sourceHandle}),false);
+  assert.equal(proposeAutoTrunk(topology,local),undefined);
+  const patched={...topology,edges:[{...local,id:"patch"}]};
+  assert.deepEqual(readTopology(patched).edges,patched.edges);
+  assert.ok(diagnose(patched).some(issue=>issue.severity==="warning"&&issue.message.includes("raccordement local")));
+  assert.ok(!diagnose(patched).some(issue=>issue.severity==="error"));
+  const router={...node,data:vendors.cisco.createDevice("router","R1")};
+  assert.equal(canConnectPorts({nodes:[router],edges:[]},{...local,sourceHandle:router.data.ports[0].name,targetHandle:router.data.ports[1].name}),false);
+});
+
+test("automatic trunk proposes common VLANs on two default access ports only",()=>{
+  const [a,b]=fixture().nodes;
+  a.data.vlans=[{id:10,name:"USERS"},{id:20,name:"GUEST"}]; b.data.vlans=[{id:10,name:"USERS"}];
+  const topology:Topology={nodes:[a,b],edges:[]};
+  const connection={source:a.id,target:b.id,sourceHandle:a.data.ports[0].name,targetHandle:b.data.ports[0].name};
+  const result=proposeAutoTrunk(topology,connection);
+  assert.ok(result);
+  assert.deepEqual(result.vlans,[1,10]); assert.deepEqual(result.omitted,[20]);
+  assert.equal(result.sourcePorts[0].mode,"trunk");assert.equal(result.sourcePorts[0].allowedVlans,"1,10");
+  assert.equal(result.targetPorts[0].mode,"trunk");
+  assert.equal(a.data.ports[0].mode,"access");
+  a.data.ports[0].vlan=10;
+  assert.equal(proposeAutoTrunk(topology,connection),undefined);
 });
 
 

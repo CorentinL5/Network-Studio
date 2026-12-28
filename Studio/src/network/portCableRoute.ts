@@ -57,11 +57,35 @@ function crosses(p: Point, q: Point, b: Bounds) {
 function clearRoute(points: Point[], a: Bounds, b: Bounds, obstacles: Bounds[]) {
   for (let i = 1; i < points.length; i++) {
     const p = points[i - 1], q = points[i];
-    if (i !== 1 && crosses(p, q, a)) return false;
-    if (i !== points.length - 1 && crosses(p, q, b)) return false;
+    if (sameBounds(a,b)) {
+      if (i !== 1 && i !== points.length - 1 && crosses(p,q,a)) return false;
+    } else {
+      if (i !== 1 && crosses(p, q, a)) return false;
+      if (i !== points.length - 1 && crosses(p, q, b)) return false;
+    }
     if (obstacles.some(o => crosses(p, q, o))) return false;
   }
   return true;
+}
+
+/** Connect two distinct sockets on one chassis through an exterior corridor. */
+function sameChassisRoutes(source:Point,target:Point,box:Bounds,sourceSide:SocketDirection,targetSide:SocketDirection,offset:number,obstacles:Bounds[]) {
+  if(source.x===target.x&&source.y===target.y)return [];
+  const onChassis=(point:Point)=>point.x>=box.x-2&&point.x<=box.x+box.width+2&&point.y>=box.y-2&&point.y<=box.y+box.height+2;
+  if(!onChassis(source)||!onChassis(target))return [];
+  const routes:Point[][]=[];
+  for(const gap of [...new Set([Math.max(8,offset),12,24,36,48,60,84])]) {
+    const exit=(point:Point,side:SocketDirection):Point=>({x:point.x,y:side==="top"?Math.min(point.y,box.y)-gap:Math.max(point.y,box.y+box.height)+gap});
+    const start=exit(source,sourceSide),end=exit(target,targetSide);
+    const corridors=sourceSide===targetSide?[ [source,start,end,target] ] :
+      [box.x-gap,box.x+box.width+gap].map(x=>[source,start,{x,y:start.y},{x,y:end.y},end,target]);
+    for(const points of corridors)if(clearRoute(points,box,box,obstacles))routes.push(compact(points));
+  }
+  return routes.sort((a,b)=>routeLength(a)-routeLength(b)||a.length-b.length);
+}
+
+function routeLength(points:Point[]) {
+  return points.slice(1).reduce((sum,point,index)=>sum+Math.abs(point.x-points[index].x)+Math.abs(point.y-points[index].y),0);
 }
 
 function compact(points: Point[]) {
@@ -81,8 +105,8 @@ function compact(points: Point[]) {
  * The bounded search returns undefined if no safe path is found. */
 export function routePortCable(source: Point, target: Point, a: Bounds, b: Bounds,
   sourceSide: SocketDirection, targetSide: SocketDirection, offset = 28, obstacles: Bounds[] = []): Point[] | undefined {
-  if (sameBounds(a, b)) return undefined;
   const other = obstacles.filter(o => !sameBounds(o, a) && !sameBounds(o, b)).map(o => expand(o, 8));
+  if (sameBounds(a, b)) return sameChassisRoutes(source,target,a,sourceSide,targetSide,offset,other)[0];
   const direct = directPortCable(source, target, a, b, sourceSide, targetSide, offset);
   if (direct && clearRoute(direct, a, b, other)) return direct;
 
@@ -183,7 +207,7 @@ export function roundedPortCable(points: Point[], radius = 6) {
 export function cableCorridorCandidates(source: Point, target: Point, a: Bounds, b: Bounds,
   sourceSide: SocketDirection, targetSide: SocketDirection, offset: number, obstacles: Bounds[], siteCorridors: Bounds[] = []): Point[][] {
   const other = obstacles.filter(o => !sameBounds(o,a) && !sameBounds(o,b)).map(o=>expand(o,8));
-  if (sameBounds(a,b)) return [];
+  if (sameBounds(a,b)) return sameChassisRoutes(source,target,a,sourceSide,targetSide,offset,other);
   const candidates: Point[][] = [];
   const seen = new Set<string>();
   const attempted = new Set<string>();

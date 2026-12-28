@@ -700,7 +700,7 @@ export function readTopology(value: unknown): Topology {
       edgeIds.has(edge.id) ||
       !text(edge.source) ||
       !text(edge.target) ||
-      edge.source === edge.target ||
+      (edge.source === edge.target && (edge.sourceHandle === edge.targetHandle || byId.get(edge.source)?.data.kind !== "switch")) ||
       !text(edge.sourceHandle) ||
       !text(edge.targetHandle)
     )

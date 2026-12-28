@@ -1,6 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { roundedPortCable, routePortCable } from "../src/network/portCableRoute.ts";
+import { roundedPortCable, routePortCable, cableCorridorCandidates } from "../src/network/portCableRoute.ts";
+
+test("distinct sockets on one chassis route outside all four side combinations",()=>{
+  const chassis={x:100,y:100,width:240,height:100};
+  for(const sourceSide of ["top","bottom"] as const)for(const targetSide of ["top","bottom"] as const) {
+    const source={x:150,y:sourceSide==="top"?108:192};
+    const target={x:290,y:targetSide==="top"?108:192};
+    const route=routePortCable(source,target,chassis,chassis,sourceSide,targetSide,18,[chassis]);
+    assert.ok(route);
+    assert.deepEqual(route[0],source);
+    assert.deepEqual(route.at(-1),target);
+    assert.ok(cableCorridorCandidates(source,target,chassis,chassis,sourceSide,targetSide,18,[chassis]).length);
+    for(let i=1;i<route.length;i++) {
+      const a=route[i-1],b=route[i];
+      assert.ok(a.x===b.x||a.y===b.y);
+      if(i===1||i===route.length-1)continue;
+      const inside=a.x===b.x?a.x>100&&a.x<340&&Math.max(a.y,b.y)>100&&Math.min(a.y,b.y)<200:
+        a.y>100&&a.y<200&&Math.max(a.x,b.x)>100&&Math.min(a.x,b.x)<340;
+      assert.equal(inside,false);
+    }
+  }
+  assert.equal(routePortCable({x:150,y:192},{x:150,y:192},chassis,chassis,"bottom","bottom"),undefined);
+});
 
 test("opposing socket rows route through the gap outside a wide switch", () => {
   const a = { x: 0, y: 0, width: 610, height: 110 };

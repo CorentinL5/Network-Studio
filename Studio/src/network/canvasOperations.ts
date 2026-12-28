@@ -16,9 +16,11 @@ export function freeConnectionPorts(topology: ConnectionTopology, id: string) {
 export function canConnectPorts(topology: ConnectionTopology, connection: {
   source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null;
 }): boolean {
-  return connection.source !== connection.target &&
+  const sameDevice = connection.source === connection.target;
+  if (sameDevice && (connection.sourceHandle === connection.targetHandle || topology.nodes.find(node => node.id === connection.source)?.data.kind !== "switch")) return false;
+  return (
     freeConnectionPorts(topology, connection.source).some(port => port.name === connection.sourceHandle) &&
-    freeConnectionPorts(topology, connection.target).some(port => port.name === connection.targetHandle);
+    freeConnectionPorts(topology, connection.target).some(port => port.name === connection.targetHandle));
 }
 
 type Point = { x: number; y: number };

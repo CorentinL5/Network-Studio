@@ -43,6 +43,7 @@ export function DeviceEditor({
   initialPort,
   initialSection,
   initialTechnology,
+  initialPage,
 }: {
   device: Device;
   originalDevice?: Device;
@@ -59,14 +60,15 @@ export function DeviceEditor({
   initialPort?: string;
   initialSection?: SettingsSection;
   initialTechnology?: DeviceTechnology;
+  initialPage?: string;
 }) {
   const { t, language } = useLanguage();
   const editorRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<SettingsSection | "guide" | "verify" | "preview">(
-    () => initialTechnology ? technologySections[initialTechnology] : initialPort && device.vendor !== "generic-unmanaged" ? "interfaces" : initialSection ?? "general"
+    () => initialSection ?? (initialTechnology ? technologySections[initialTechnology] : initialPort && device.vendor !== "generic-unmanaged" ? "interfaces" : "general")
   );
-  const [target, setTarget] = useState<{ technology?: DeviceTechnology; port?: boolean } | null>(
-    () => initialTechnology ? { technology: initialTechnology } : initialPort ? { port: true } : null
+  const [target, setTarget] = useState<{ technology?: string; port?: boolean } | null>(
+    () => initialPage ? {technology:initialPage} : initialTechnology ? { technology: initialTechnology } : initialPort ? { port: true } : null
   );
   const [mode, setMode] = useState<"guided" | "advanced">(() => {
     if (initialPort || initialSection || initialTechnology) return "guided";
@@ -80,11 +82,11 @@ export function DeviceEditor({
       if (!root) return;
       let element = target.port
         ? root.querySelector<HTMLElement>("[data-port-picker]")
-        : root.querySelector<HTMLElement>(`[data-technology="${target.technology}"]`);
+        : root.querySelector<HTMLElement>(`[data-technology="${target.technology}"]`) ?? root.querySelector<HTMLElement>(`[data-settings-page="${target.technology}"]:not([hidden])`);
       // Shared service forms expose native disclosure headings.
       if (!element && target.technology) {
         element = Array.from(root.querySelectorAll<HTMLElement>("summary, label"))
-          .find(item => item.textContent?.toUpperCase().includes(target.technology!.toUpperCase())) ?? null;
+          .find(item => !item.closest("[hidden]") && item.textContent?.toUpperCase().includes(target.technology!.toUpperCase())) ?? null;
       }
       if (!element) return;
       let parent: HTMLElement | null = element;
@@ -195,7 +197,7 @@ export function DeviceEditor({
             placeholder={t("Version exacte, ex. 17.9.4")} /></label>
         </div>
       </>}
-      {show("general") && <details className="editor-fold">
+      {show("general") && <details className="editor-fold" data-technology="hardware">
         <summary>{label("Matériel et ports", "Hardware and ports")} · {device.ports.length}</summary>
         <PortLayoutControls key={"layout-" + device.ports.map(port => port.name).join("|")} device={device}
           onResize={onResize} mediaProfiles={mediaProfiles} onMedia={onMedia}/>

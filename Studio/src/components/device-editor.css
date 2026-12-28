@@ -276,11 +276,6 @@
   font-weight: 600;
 }
 .device-editor .bulk-port-editor button:not(:disabled):hover { background: var(--accent-soft); }
-.device-editor .bulk-port-editor div > button {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
 .device-editor .bulk-port-editor [role="alert"] { color: var(--error-fg); }
 .device-editor .config-added { color: #218557; }
 .device-editor .config-removed { color: #c24a43; }

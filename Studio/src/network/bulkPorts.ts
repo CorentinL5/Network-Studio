@@ -15,6 +15,23 @@ export function canBulkEditPorts(device: Device): boolean {
     ["cisco", "huawei", "h3c", "aruba", "juniper", "alcatel"].includes(device.vendor);
 }
 
+export function protectedBulkPorts(device:Device):Set<string> {
+  const protectedPorts = new Set([
+    ...(device.bundles ?? []).flatMap(bundle => bundle.ports),
+    ...(device.vrrp ?? []).map(group => group.interface),
+    device.nat?.outside,
+    ...(device.firewall?.policies ?? []).flatMap(policy => [policy.from, policy.to]),
+    ...(device.firewall?.vips ?? []).map(vip => vip.interface),
+    ...(device.firewall?.vpn ?? []).map(vpn => vpn.interface),
+    ...(device.firewall?.relays ?? []).map(relay => relay.interface),
+    ...(device.firewall?.sdwan?.members ?? []).map(member => member.interface),
+  ]);
+  for(const port of device.ports)if(port.mode === "routed" || port.address || port.ipv6 ||
+    port.gateway || port.dhcp || port.dhcpRelay || port.subinterfaces?.length || port.ospfArea !== undefined ||
+    port.natRole || port.aclIn || port.zone || port.vrf || port.ipv6Advertisement)protectedPorts.add(port.name);
+  return new Set([...protectedPorts].filter((name):name is string=>!!name));
+}
+
 export function previewBulkPorts(device: Device, change: BulkPortChange): { ports: Port[]; changed: string[] } {
   if (!canBulkEditPorts(device)) throw new Error("Unsupported switch.");
   if (!change.mode && change.accessVlan === undefined && change.trunkVlans === undefined && change.enabled === undefined)
@@ -32,16 +49,7 @@ export function previewBulkPorts(device: Device, change: BulkPortChange): { port
       new Set(selectedVlans).size !== selectedVlans.length)
     throw new Error("Select distinct, defined VLANs.");
   const indexes = new Set(parsePortSelection(change.selection, device.ports.length));
-  const protectedPorts = new Set([
-    ...(device.bundles ?? []).flatMap(bundle => bundle.ports),
-    ...(device.vrrp ?? []).map(group => group.interface),
-    device.nat?.outside,
-    ...(device.firewall?.policies ?? []).flatMap(policy => [policy.from, policy.to]),
-    ...(device.firewall?.vips ?? []).map(vip => vip.interface),
-    ...(device.firewall?.vpn ?? []).map(vpn => vpn.interface),
-    ...(device.firewall?.relays ?? []).map(relay => relay.interface),
-    ...(device.firewall?.sdwan?.members ?? []).map(member => member.interface),
-  ]);
+  const protectedPorts = protectedBulkPorts(device);
   const changed: string[] = [];
   const ports = device.ports.map((port, index) => {
     if (!indexes.has(index)) return port;
@@ -57,9 +65,7 @@ export function previewBulkPorts(device: Device, change: BulkPortChange): { port
       next.allowedVlans = [...change.trunkVlans!].sort((a, b) => a - b).join(",");
     }
     if (JSON.stringify(next) === JSON.stringify(port)) return port;
-    if (protectedPorts.has(port.name) || port.mode === "routed" || port.address || port.ipv6 ||
-        port.gateway || port.dhcp || port.dhcpRelay || port.subinterfaces?.length ||
-        port.ospfArea !== undefined || port.natRole || port.aclIn || port.zone || port.vrf || port.ipv6Advertisement)
+    if (protectedPorts.has(port.name))
       throw new Error("Protected port: " + port.name);
     if (change.mode === "trunk" && (next.portfast ||
         (next.nativeVlan !== undefined && !change.trunkVlans?.includes(next.nativeVlan))))

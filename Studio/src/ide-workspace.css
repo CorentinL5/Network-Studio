@@ -223,3 +223,23 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 .dock-resize-bottom { top: -3px; bottom: auto; width: 100%; height: 7px; cursor: row-resize; }
 @media (min-width:701px) { .ide-workspace .ide-diagnostics { max-height: 55%; } }
 .cable-route-status { pointer-events: none; padding: 5px 8px; border: 1px solid var(--line); background: var(--rail); color: var(--subtle); font-size: 11px; }
+.canvas-notice { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; color:var(--success-fg); background:var(--success-bg); border-top:1px solid var(--success-line); font-size:12px; flex-shrink:0; }
+.canvas-notice span { min-width:0; overflow-wrap:anywhere; }
+.automatic-trunk-option { display:grid; gap:6px; padding:12px; background:var(--panel); border:1px solid var(--line); }
+.automatic-trunk-option p { margin:0; font-size:12px; }
+.device-shortcuts { margin-top:12px; border-top:1px solid var(--line); }
+.device-shortcuts > header { font-size:12px; font-weight:650; padding:9px 12px; color:var(--ink); background:var(--rail); }
+.device-shortcuts nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; padding:4px; background:var(--rail); }
+.device-shortcuts nav button { padding:7px 4px; min-height:32px; border:1px solid transparent; background:transparent; color:var(--subtle); font-size:12px; text-align:center; }
+.device-shortcuts nav button[aria-pressed=true] { border-color:var(--line); background:var(--panel); color:var(--ink); border-bottom:2px solid var(--accent); }
+.device-shortcut-list { display:grid; gap:0; padding:0 6px; }
+.device-shortcut-list button, .device-shortcut-bulk { display:flex; align-items:center; justify-content:space-between; gap:5px; background:transparent; color:var(--ink); border:0; border-bottom:1px solid var(--line); font-size:12px; text-align:left; padding:8px; min-height:34px; }
+.device-shortcut-list button svg, .device-shortcut-bulk svg { flex:none; color:var(--subtle); }
+.device-shortcut-list button:hover, .device-shortcut-bulk:hover { background:var(--panel); }
+.device-shortcut-bulk { width:calc(100% - 12px); margin:4px 6px; border:1px solid var(--line); color:var(--accent); }
+.quick-port-navigation { display:flex; flex-wrap:wrap; gap:5px; }
+.quick-port-navigation button { flex:1 1 auto; font-size:12px; display:flex; align-items:center; justify-content:center; gap:5px; }
+.ide-properties .quick-port-editor { padding:12px; }
+@media (max-width:700px) { .device-shortcuts nav button,.device-shortcut-list button,.device-shortcut-bulk { min-height:44px; font-size:14px; } }
+.property-details { margin-top:8px; border-top:1px solid var(--line); }
+.property-details summary { padding:9px 12px; color:var(--subtle); font-size:12px; cursor:pointer; }

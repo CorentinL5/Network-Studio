@@ -14,8 +14,8 @@ type PageProps = {
   hidden?: boolean;
 };
 
-export function SettingsPage({ children, hidden }: PageProps) {
-  return <div className="settings-page" hidden={hidden}>{children}</div>;
+export function SettingsPage({ id, children, hidden }: PageProps) {
+  return <div className="settings-page" data-settings-page={id} hidden={hidden}>{children}</div>;
 }
 
 export function SettingsTabs({ children, label }: { children: ReactNode; label: string }) {
@@ -24,7 +24,7 @@ export function SettingsTabs({ children, label }: { children: ReactNode; label: 
   );
   const technology = useContext(TechnologyTarget);
   const [selection, setSelection] = useState<{ id: string; technology?: string }>();
-  const targetPage = technology ? pages.find(page => page.props.technologies?.includes(technology)) : undefined;
+  const targetPage = technology ? pages.find(page => page.props.id === technology || page.props.technologies?.includes(technology)) : undefined;
   const selected = selection?.technology === technology ? selection?.id : targetPage?.props.id;
   const active = pages.some(page => page.props.id === selected) ? selected : pages[0]?.props.id;
   return <div className="settings-tabs">

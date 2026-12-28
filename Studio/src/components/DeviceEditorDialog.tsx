@@ -7,9 +7,10 @@ import { resizeTopologyDevice, setDeclaredPortMedia } from "../network/portResiz
 import { removeCanvasSelection } from "../network/canvasOperations";
 import { Modal } from "./Modal";
 import { DeviceEditor } from "./DeviceEditor";
+import type { DeviceSection } from "./DeviceSettings";
 
-export function DeviceEditorDialog({ topology, id, initialPort, close, save }: {
-  topology: Topology; id: string; initialPort?: string; close: () => void; save: (topology: Topology) => void;
+export function DeviceEditorDialog({ topology, id, initialPort, initialSection, initialPage, close, save }: {
+  topology: Topology; id: string; initialPort?: string; initialSection?: Exclude<DeviceSection,"all">; initialPage?: string; close: () => void; save: (topology: Topology) => void;
 }) {
   const { language } = useLanguage();
   const t = (fr: string, en: string) => language === "fr" ? fr : en;
@@ -33,7 +34,7 @@ export function DeviceEditorDialog({ topology, id, initialPort, close, save }: {
     : duplicateName ? t("Ce nom est déjà utilisé par un autre équipement.", "Another device already uses this name.") : "";
   function requestClose() { if (dirty) setConfirm("discard"); else close(); }
   return <Modal title={`${t("Configurer", "Configure")} ${node.data.hostname}`} close={requestClose} wide>
-    <DeviceEditor key={id} device={node.data} originalDevice={topology.nodes.find(item => item.id === id)?.data} initialPort={initialPort} sites={sitesOf(draft)} siteId={siteFor(draft, node.data).id}
+    <DeviceEditor key={id} device={node.data} originalDevice={topology.nodes.find(item => item.id === id)?.data} initialPort={initialPort} initialSection={initialSection} initialPage={initialPage} sites={sitesOf(draft)} siteId={siteFor(draft, node.data).id}
       plan={draft.plan ?? []} occupied={draft.nodes.flatMap(item => [item.data.management?.address ?? "", ...item.data.ports.flatMap(port => [port.address, ...(port.subinterfaces ?? []).map(sub => sub.address)])])}
       connectedPorts={draft.edges.flatMap(edge => [...(edge.source === id && edge.sourceHandle ? [edge.sourceHandle] : []), ...(edge.target === id && edge.targetHandle ? [edge.targetHandle] : [])])}
       change={patch => setDraft(current => ({ ...current, nodes: current.nodes.map(item => item.id === id ? { ...item, data: { ...item.data, ...patch } } : item) }))}

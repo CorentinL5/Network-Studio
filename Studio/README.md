@@ -1,4 +1,4 @@
-# Network Studio 0.8.4
+# Network Studio 0.8.27
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -14,6 +14,10 @@ npm run dev
 ```
 
 Node.js 24 est recommandé.
+
+## Édition rapide des équipements
+
+Cliquez sur un port pour modifier son VLAN, son mode access ou trunk et son état. Depuis l’inspecteur du switch, utilisez Modifier plusieurs ports pour sélectionner une plage et appliquer les réglages ensemble. Les fonctions de routage, sécurité et services ouvrent directement leur rubrique. Entre deux switches compatibles, les ports access VLAN 1 libres et sans configuration protégée peuvent devenir des trunks. Le Studio propose les VLAN communs, signale les VLAN exclus et permet de refuser cette opération. Une liaison entre deux ports distincts du même switch est possible, avec un avertissement sur les boucles et l’isolation VLAN. Le simulateur indique un résultat indéterminé lorsque STP peut modifier le trajet.
 
 ## Guide pour débutants
 

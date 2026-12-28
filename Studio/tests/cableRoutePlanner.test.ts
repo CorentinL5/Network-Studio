@@ -9,6 +9,17 @@ function request(id:string,a:CableObstacle,b:CableObstacle,start:Point,end:Point
 }
 const parts=(points:Point[])=>points.slice(1).map((p,i)=>[points[i],p] as [Point,Point]);
 
+test("a same-switch patch remains a valid routed cable",()=>{
+  const sw={id:"switch",x:100,y:100,width:240,height:100};
+  const patch={...request("patch",sw,sw,{x:150,y:192},{x:290,y:192}),sourceSide:"bottom" as const,targetSide:"bottom" as const};
+  const route=planCableRoutes([patch],[sw]).get("patch")!;
+  assert.equal(route.conflict,undefined);
+  assert.deepEqual(route.points[0],patch.start);
+  assert.deepEqual(route.points.at(-1),patch.end);
+  assert.ok(route.points.some(point=>point.y>sw.y+sw.height));
+  assert.deepEqual(route,planCableRoutes([patch],[sw]).get("patch"));
+});
+
 test("zoom measurement jitter does not change a routing request, but real moves do",()=>{
   const a={id:"a",x:0,y:0,width:190,height:100},b={id:"b",x:300,y:0,width:190,height:100};
   const original=request("wire",a,b,{x:50,y:-10},{x:350,y:-10});

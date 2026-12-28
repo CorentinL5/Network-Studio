@@ -940,6 +940,20 @@ export function DeviceSettings({
                       change({ ospf: { ...device.ospf!, routerId } })
                     }
                   />
+                  <h4>{language === "fr" ? "Interfaces participantes" : "Participating interfaces"}</h4>
+                  {device.ports.filter(port => port.mode === "routed" && port.enabled && port.address).map(port => (
+                    <div className="settings-card" key={port.name}>
+                      <Check
+                        label={`${port.name} · ${port.address}/${port.prefix}`}
+                        value={port.ospfArea !== undefined}
+                        change={enabled => change({ ports: device.ports.map(item => item.name === port.name ? { ...item, ospfArea: enabled ? 0 : undefined } : item) })}
+                      />
+                      {port.ospfArea !== undefined && <Num label="Aire OSPF" value={port.ospfArea} max={4294967295}
+                        change={ospfArea => change({ ports: device.ports.map(item => item.name === port.name ? { ...item, ospfArea } : item) })}/>}
+                    </div>
+                  ))}
+                  {!device.ports.some(port => port.mode === "routed" && port.enabled && port.address) &&
+                    <p className="field-help">{language === "fr" ? "Configurez une interface routée active avec une adresse IPv4 dans Ports." : "Configure an active routed interface with an IPv4 address in Ports."}</p>}
                 </>
               )}
             </details>

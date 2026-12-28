@@ -48,7 +48,7 @@ export function groupPhysicalCables(topology: Topology, grouped = true): CableGr
     const medium = media.get(edge.id);
     const sourceSide = a?.side ?? "bottom", targetSide = b?.side ?? "bottom";
     const pair = JSON.stringify([source, target]);
-    const key = JSON.stringify([pair, sourceSide, targetSide, medium ?? null, grouped && a && b && !manual.has(edge.id) ? null : edge.id]);
+    const key = JSON.stringify([pair, sourceSide, targetSide, medium ?? null, grouped && source !== target && a && b && !manual.has(edge.id) ? null : edge.id]);
     let group = groups.get(key);
     if (!group) {
       const lane = laneCounts.get(pair) ?? 0;

@@ -465,7 +465,6 @@ export function diagnose(topology: Topology): Diagnostic[] {
   for (const edge of topology.edges) {
     if (edgeIds.has(edge.id)) error(`Lien ${edge.id} : identifiant en double.`);
     edgeIds.add(edge.id);
-    if (edge.source === edge.target) error(`Lien ${edge.id} : les deux extrémités appartiennent au même équipement.`);
     for (const [id, handle] of [[edge.source, edge.sourceHandle], [edge.target, edge.targetHandle]] as const) {
       const key = JSON.stringify([id, handle]);
       if (usedPorts.has(key)) error(`${nodesById.get(id)?.data.hostname ?? id} ${handle} : plusieurs câbles sur le même port.`);
@@ -478,6 +477,10 @@ export function diagnose(topology: Topology): Diagnostic[] {
     if (!a || !b || !p || !q) {
       error(`Lien ${edge.id} : port introuvable.`);
       continue;
+    }
+    if (edge.source === edge.target) {
+      if (a.data.kind !== "switch" || p.name === q.name) error(`Lien ${edge.id} : choisissez deux ports distincts du même switch.`);
+      else if (p.enabled && q.enabled) warn(`${a.data.hostname} (${p.name} ↔ ${q.name}) : raccordement local. Vérifiez le risque de boucle L2, les VLAN et STP sur le matériel réel.`);
     }
     if (!p.enabled || !q.enabled)
       warn(`${a.data.hostname} ↔ ${b.data.hostname} : interface désactivée.`);
@@ -1033,6 +1036,14 @@ export function simulateFlow(
     if (!supportedBgp(topology, all)) unsupported.push("BGP (hors profil eBGP direct)");
     if (!supportedVrrp(all, topology)) unsupported.push("VRRP (hors profil à deux routeurs)");
     if (!supportedBundles(topology)) unsupported.push("LACP (hors profil Cisco entre deux switches)");
+    const localPatch = topology.edges.find(edge => {
+      if (edge.source !== edge.target) return false;
+      const device = topology.nodes.find(node => node.id === edge.source)?.data;
+      const a = device?.ports.find(port => port.name === edge.sourceHandle);
+      const b = device?.ports.find(port => port.name === edge.targetHandle);
+      return a?.enabled && b?.enabled;
+    });
+    if (localPatch) unsupported.push("Raccordement local au switch (STP et isolation VLAN à vérifier sur matériel)");
     const ospfAreas = new Set(
       topology.nodes.flatMap(({ data }) =>
         data.ospf

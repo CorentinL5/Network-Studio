@@ -51,7 +51,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
               const description = `${p.name} · ${mediumLabel} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}${vdom?` · VDOM ${vdom.name}`:""}`;
               const portColor=!p.enabled?"#89949e":p.mode==="access"?vlanColor(p.vlan):p.mode==="trunk"?"#8056b3":"#229568";
               const borderColor=p.enabled&&occupied.has(p.name)?portColor:"#788792";
-              const socketClass=`port-socket ${data.focusedPort===p.name?"focused":""} ${p.enabled?"enabled":"disabled"} ${occupied.has(p.name)?"wired":""}`;
+              const socketClass=`port-socket ${Array.isArray(data.focusedPorts)&&data.focusedPorts.includes(p.name)?"focused":""} ${p.enabled?"enabled":"disabled"} ${occupied.has(p.name)?"wired":""}`;
               const required=occupied.has(p.name)||data.logicalPort===p.name;
               return (
                 <div className={`port-slot medium-${medium ?? (sfpCage ? "sfp" : "unknown")} ${bankStart ? "bank-start" : ""} ${p.enabled&&p.mode!=="routed"&&(p.mode==="trunk"||p.vlan!==1)?"vlan-marked":""}`} key={p.name} title={description} style={{ gridColumn: column,"--port-color":portColor } as CSSProperties}>
@@ -59,6 +59,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
                     onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}>{number}</button>}
                   {compactHandles&&!required ? <span className={socketClass} data-print-port={p.name} aria-hidden="true" style={{borderColor}}/> : <Handle data-print-port={p.name} type="source" id={p.name} position={rows.length > 1 && rowIndex < rows.length / 2 ? Position.Top : Position.Bottom}
                     title={description} aria-label={`${language === "fr" ? "Relier" : "Connect"} ${description}`}
+                    onClick={event => {event.stopPropagation();if(typeof data.onEditPort==="function")data.onEditPort(p.name);}}
                     className={socketClass} style={{borderColor}}>
                     {!compactPorts && <PortConnector medium={medium ?? (sfpCage ? "sfp" : "copper")}/>}
                   </Handle>}

@@ -1,0 +1,64 @@
+.quick-port-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.quick-port-status,
+.quick-port-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.quick-port-status {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--subtle);
+}
+.quick-port-status strong { color: var(--ink); }
+.quick-port-editor label,
+.quick-port-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quick-port-editor :is(input, select) { width: 100%; min-width: 0; }
+.quick-port-new {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.quick-port-editor [role="alert"] { color: var(--error-fg); }
+.quick-port-editor .check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.quick-port-editor input[type="checkbox"] { width: auto; }
+.quick-port-vlans {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.quick-port-vlans legend { padding: 0 4px; }
+.quick-port-vlan-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px 12px;
+  margin-top: 12px;
+  max-height: 220px;
+  overflow: auto;
+}
+.quick-port-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  .quick-port-actions button { min-height: 42px; flex: 1 1 auto; }
+  .quick-port-editor :is(input, select) { min-height: 42px; font-size: 16px; }
+}
