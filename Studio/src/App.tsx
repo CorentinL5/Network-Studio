@@ -1467,7 +1467,7 @@ function Workspace({
                 return (
                   <button
                     className="catalog-item"
-                    draggable
+                    draggable={!mobile}
                     onDragStart={(e) => {
                       e.dataTransfer.setData(
                         "application/network-device",
