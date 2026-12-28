@@ -30,12 +30,16 @@ function normalize(layout: EditorLayout): EditorLayout {
   if (!layout.groups.secondary.length) return { ...layout, focused: "primary", selected:{...layout.selected,secondary:null} };
   return layout;
 }
+function fallbackTab(layout:EditorLayout, remaining:string[], index:number):string|null {
+  if (remaining.every(isCanvasTab) && remaining.includes(layout.lastCanvas)) return layout.lastCanvas;
+  return remaining[Math.max(0,index-1)]??null;
+}
 export function removeEditor(layout: EditorLayout, id: string): EditorLayout {
   const group = groupOf(layout, id);
   if (!group || isCanvasTab(id)) return layout;
   const list = layout.groups[group], remaining = list.filter(tab=>tab!==id);
   return normalize({ ...layout, groups: { ...layout.groups, [group]: remaining },
-    selected: { ...layout.selected, [group]: layout.selected[group]===id ? remaining[Math.max(0,list.indexOf(id)-1)]??null : layout.selected[group] } });
+    selected: { ...layout.selected, [group]: layout.selected[group]===id ? fallbackTab(layout,remaining,list.indexOf(id)) : layout.selected[group] } });
 }
 export function moveEditor(layout: EditorLayout, id: string, group: EditorGroup, before?: string, direction?: SplitDirection): EditorLayout {
   const from = groupOf(layout,id);
@@ -45,7 +49,7 @@ export function moveEditor(layout: EditorLayout, id: string, group: EditorGroup,
   const insertion = before ? groups[group].indexOf(before) : -1;
   groups[group].splice(insertion < 0 ? groups[group].length : insertion, 0, id);
   const selected = {...layout.selected};
-  if (from!==group && selected[from]===id) selected[from]=groups[from][Math.max(0,source.indexOf(id)-1)]??null;
+  if (from!==group && selected[from]===id) selected[from]=fallbackTab(layout,groups[from],source.indexOf(id));
   selected[group]=id;
   return normalize({...layout,groups,selected,focused:group,direction:direction??layout.direction,lastCanvas:isCanvasTab(id)?id:layout.lastCanvas});
 }

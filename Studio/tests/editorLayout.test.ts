@@ -42,3 +42,9 @@ test("merging groups retains tabs and active selection while protecting permanen
   assert.equal(layout.selected.primary,"device:r1");
   assert.deepEqual(removeEditor(layout,"sites"),layout);
 });
+test("splitting a tool restores the last canvas view when it is the only type of tab remaining", () => {
+  let layout = createEditorLayout("physical");
+  layout = activateEditor(layout,"properties");
+  layout = moveEditor(layout,"properties","secondary",undefined,"columns");
+  assert.deepEqual(layout.selected,{primary:"physical",secondary:"properties"});
+});

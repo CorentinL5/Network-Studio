@@ -1,4 +1,4 @@
-# Network Studio 0.8.29
+# Network Studio 0.8.30
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -17,7 +17,7 @@ Node.js 24 est recommandé.
 
 ## Espace de travail à onglets
 
-Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordinateur, glissez un onglet dans la barre pour changer son ordre, ou dans les zones de dépôt à droite et en dessous pour créer deux groupes indépendants. Glissez la séparation pour redimensionner les zones. Le menu Affichage propose aussi les deux orientations et la réunion des groupes. L’explorateur, le catalogue et les propriétés partagent un panneau latéral que vous pouvez déplacer à gauche ou à droite. Les menus Réseau, Outils et Production s’ouvrent directement sous leur commande sur ordinateur et téléphone. La barre d’état donne les informations du projet et ouvre les diagnostics. Les brouillons de configuration sont conservés pendant la navigation et vérifiés à l’enregistrement.
+Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordinateur, glissez un onglet dans la barre pour changer son ordre, ou dans les zones de dépôt à droite et en dessous pour créer deux groupes indépendants. Glissez la séparation pour redimensionner les zones. Le menu Affichage propose aussi les deux orientations et la réunion des groupes. L’explorateur et le catalogue partagent un panneau latéral à droite, que vous pouvez masquer et redimensionner. Les propriétés, l’édition des ports et les autres outils s’ouvrent dans des onglets de la zone centrale. Sur téléphone, le catalogue et l’explorateur sont aussi accessibles depuis un onglet Navigation. Les menus Réseau, Outils et Production s’ouvrent directement sous leur commande sur ordinateur et téléphone. La barre d’état donne les informations du projet et ouvre les diagnostics. Les brouillons de configuration sont conservés pendant la navigation et vérifiés à l’enregistrement.
 
 ## Édition rapide des équipements
 
