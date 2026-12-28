@@ -1,4 +1,4 @@
-# Network Studio 0.8.34
+# Network Studio 0.8.35
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -24,6 +24,8 @@ Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordi
 La configuration d’un équipement s’ouvre directement dans son onglet et ferme l’inspecteur Propriétés s’il était ouvert. Recherchez une fonction par nom ou sélectionnez sa rubrique. Les contrôles, le script et l’aide restent accessibles dans le même document. L’enregistrement (Ctrl+S) conserve l’onglet ouvert. Les commandes de sélection sont intégrées à la barre du plan, le catalogue recherche parmi les constructeurs et les préférences générales disposent de leur propre menu. Consultez l’[analyse UI/UX de la V0.8.31](docs/ui-ux-0.8.31.md) et le [bilan de consolidation de la V0.8.32](docs/consolidation-0.8.32.md).
 
 Consultez le [bilan de consolidation de la V0.8.34 et le plan V0.8.35](docs/consolidation-0.8.34.md).
+
+Consultez le [bilan de consolidation de la V0.8.35 et le plan V0.8.36](docs/consolidation-0.8.35.md).
 
 ## Édition rapide des équipements
 

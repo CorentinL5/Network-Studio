@@ -73,11 +73,9 @@ import { CableLabelOverlay } from "./components/CableLabelOverlay";
 import type { PrintDevice } from "./network/canvasPrint";
 import { groupPhysicalCables, cableGroupVlans, type CableMember, type CableGroup } from "./network/cableGroups";
 import { deviceFaceLayout } from "./network/portFaceLayout";
-import { CableInspector } from "./components/CableInspector";
 import { escapeCsvCell } from "./network/ipam";
 import { buildDeviceQuickPreview } from "./network/deviceQuickPreview";
 import { loadLabEvidence } from "./network/labEvidence";
-import { DeploymentPreparation } from "./components/DeploymentPreparation";
 import { interventionBlockers, type QualificationMode, type TestEvidence } from "./network/qualification";
 import { projectRevision } from "./network/revision";
 import { cloudConfigured, initializeCloud } from "./network/cloud";
@@ -93,8 +91,7 @@ import {
   addProject,
   duplicateProject,
   createHistory,
-  loadProjectStore,
-  isReadableProjectStore,
+  recoverProjectStore,
   writeProjectStore,
   ProjectStorageConflictError,
   exportProject, MAX_PROJECT_BYTES,
@@ -105,19 +102,21 @@ import {
   undoHistory,
   redoHistory,
 } from "./network/projects";
-import { ProjectLibrary } from "./components/ProjectLibrary";
 import { moveProject } from "./network/projectLibrary";
 import { Modal } from "./components/Modal";
 import { PopupMenu } from "./components/PopupMenu";
-import { ProjectWizard } from "./components/ProjectWizard";
 import { auditTopology, sitesOf, siteFor } from "./network/audit";
 import { vendors } from "./vendors";
 import { LanguageSelector, useLanguage } from "./i18n/Language";
 import { ConnectionPicker } from "./components/ConnectionPicker";
-import { QuickSwitch } from "./components/QuickSwitch";
 import { StageActions, CommandPalette, ProjectMenuActions } from "./components/WorkspaceActions";
 import { isProjectAction, type Stage, type ActionId, type ProjectActionId, type Availability } from "./network/workspaceActions";
 
+const ProjectLibrary = lazy(() => import("./components/ProjectLibrary").then(module => ({ default: module.ProjectLibrary })));
+const ProjectWizard = lazy(() => import("./components/ProjectWizard").then(module => ({ default: module.ProjectWizard })));
+const QuickSwitch = lazy(() => import("./components/QuickSwitch").then(module => ({ default: module.QuickSwitch })));
+const DeploymentPreparation = lazy(() => import("./components/DeploymentPreparation").then(module => ({ default: module.DeploymentPreparation })));
+const CableInspector = lazy(() => import("./components/CableInspector").then(module => ({ default: module.CableInspector })));
 const IpamInventoryPanel = lazy(() => import("./IpamInventory").then(module => ({ default: module.IpamInventoryPanel })));
 const PhysicalRackPanel = lazy(() => import("./components/PhysicalRackPanel").then(module => ({ default: module.PhysicalRackPanel })));
 const MonitorPanel = lazy(() => import("./components/MonitorPanel").then(module => ({ default: module.MonitorPanel })));
@@ -221,12 +220,10 @@ function initialStore(): { store: ProjectStore; unreadable: string | null; raw: 
     const raw = localStorage.getItem(storeKey);
     const legacy = localStorage.getItem("network-slicing-studio-v1");
     return {
-      store: loadProjectStore(raw, legacy, fallback),
-      unreadable: raw !== null && !isReadableProjectStore(raw) ? raw : null,
-      raw,
+      ...recoverProjectStore(raw, legacy, fallback), raw,
     };
   } catch {
-    return { store: loadProjectStore(null, null, fallback), unreadable: null, raw: null };
+    return { ...recoverProjectStore(null, null, fallback), raw: null };
   }
 }
 
@@ -299,6 +296,21 @@ function App() {
   const [store, setStore] = useState<ProjectStore>(initial.store),
     [error, setError] = useState(""),
     [storageError, setStorageError] = useState(initial.unreadable !== null);
+  const storeRef = useRef(initial.store);
+  const dirtyDrafts = useRef(new Set<string>());
+  const markDraft = useCallback((id: string, dirty: boolean) => {
+    if (dirty) dirtyDrafts.current.add(id);
+    else dirtyDrafts.current.delete(id);
+  }, []);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (storeRef.current !== (persistedStore.current ?? initial.store)) {
+        event.preventDefault(); event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [initial.store]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [mobile, setMobile] = useState(() => matchMedia("(max-width: 700px)").matches);
   const [theme, setTheme] = useState<"light" | "dark">(() => { try { return localStorage.getItem("network-studio-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } });
@@ -351,7 +363,7 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (initial.unreadable !== null || persistedStore.current === store) return;
+    if (initial.unreadable !== null || persistedStore.current === store || storeRef.current !== store) return;
     let failed = false;
     let conflict = false;
     try {
@@ -363,7 +375,7 @@ function App() {
     }
     let active = true;
     queueMicrotask(() => {
-      if (active) {
+      if (active && storeRef.current === store) {
         setStorageError(failed);
         if (!failed || conflict) setStorageConflict(conflict);
       }
@@ -382,33 +394,41 @@ function App() {
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, []);
+  function replaceStore(next: ProjectStore) {
+    storeRef.current = next;
+    setStore(next);
+  }
+  const draftWarning = language === "fr" ? "Enregistrez ou fermez les onglets de configuration contenant des modifications avant de changer de projet." : "Save or close device tabs with unsaved edits before switching projects.";
+  function switchProject(id: string) {
+    const current = storeRef.current;
+    if (id === current.activeProjectId) return true;
+    if (dirtyDrafts.current.size) { setError(draftWarning); setLibraryError(draftWarning); return false; }
+    replaceStore({ ...current, activeProjectId: id });
+    setError("");
+    return true;
+  }
   function updateProject(id: string, patch: Partial<Project>) {
-    setStore((current) => ({
-      ...current,
-      projects: current.projects.map((p) =>
-        p.id === id ? { ...p, ...patch } : p,
-      ),
-    }));
+    const current = storeRef.current;
+    replaceStore({ ...current, projects: current.projects.map(project => project.id === id ? { ...project, ...patch } : project) });
   }
   function newProject() {
-    setStore((current) =>
-      addProject(current, {
-        id: crypto.randomUUID(),
-        name: `${t("Projet")} ${current.projects.length + 1}`,
-        topology: { nodes: [], edges: [] },
-      }),
-    );
+    const current = storeRef.current;
+    createLocalProject({ id: crypto.randomUUID(), name: `${t("Projet")} ${current.projects.length + 1}`, topology: { nodes: [], edges: [] } });
   }
   function blankProject(): Project {
     return { id: crypto.randomUUID(), name: `${t("Projet")} 1`, topology: { nodes: [], edges: [] } };
   }
   function changeLibrary(update: (current: ProjectStore) => ProjectStore): boolean {
-    const next = update(store);
     try {
+      const current = storeRef.current;
+      const next = update(current);
+      if (next.activeProjectId !== current.activeProjectId && dirtyDrafts.current.size) {
+        setError(draftWarning); setLibraryError(draftWarning); return false;
+      }
       if (initial.unreadable !== null) throw new Error("Unreadable local store preserved");
       lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, next);
       persistedStore.current = next;
-      setStore(next);
+      replaceStore(next);
       setStorageError(false);
       setStorageConflict(false);
       setLibraryError("");
@@ -423,6 +443,11 @@ function App() {
       return false;
     }
   }
+  function createLocalProject(project: Project): boolean {
+    const success = changeLibrary(current => addProject(current, project));
+    if (!success && !dirtyDrafts.current.size) setError(language === "fr" ? "Impossible d’enregistrer le nouveau projet. Le projet précédent est conservé." : "Could not save the new project. Your previous project is preserved.");
+    return success;
+  }
   async function importFile(file?: File) {
     if (!file) return;
     try {
@@ -430,8 +455,7 @@ function App() {
         throw new Error("Fichier JSON trop volumineux.");
       const project = importProject(await file.text());
       ensureVendors(project);
-      setStore((current) => addProject(current, project));
-      setError("");
+      if (createLocalProject(project)) setError("");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -442,11 +466,12 @@ function App() {
   function runProjectAction(id: ProjectActionId) {
     setProjectMenuOpen(false);
     setSearchOpen(false);
+    setLibraryError("");
     switch (id) {
       case "new": newProject(); break;
       case "rename": setProjectName(active.name); setProjectDialog("rename"); break;
       case "duplicate":
-        if (!changeLibrary(current => duplicateProject(current, active.id, crypto.randomUUID(), `${active.name} (${language === "fr" ? "copie" : "copy"})`)))
+        if (!changeLibrary(current => duplicateProject(current, active.id, crypto.randomUUID(), `${active.name} (${language === "fr" ? "copie" : "copy"})`)) && !dirtyDrafts.current.size)
           setError(language === "fr" ? "Impossible de dupliquer : stockage local insuffisant." : "Cannot duplicate: insufficient local storage.");
         break;
       case "manage": setLibraryError(""); setLibraryOpen(true); break;
@@ -466,8 +491,7 @@ function App() {
     <div className="project-menu-actions">
       <label className="project-menu-switch" htmlFor="projects">{t("Projet actif")}
         <select id="projects" value={active.id} onChange={(e) => {
-          setStore(current => ({ ...current, activeProjectId: e.target.value }));
-          setError("");
+          if (!switchProject(e.target.value)) return;
           setProjectMenuOpen(false);
           setSearchOpen(false);
         }}>
@@ -539,11 +563,12 @@ function App() {
         projectAvailability={projectAvailability}
         onSave={(topology) => updateProject(active.id, { topology })}
         onRename={(name) => updateProject(active.id, { name })}
-        onCreateProject={(project) => setStore((current) => addProject(current, { ...project, topology: layoutTopology(project.topology, mobile ? "vertical" : "horizontal") }))}
+        onDraftChange={markDraft}
+        onCreateProject={(project) => { createLocalProject({ ...project, topology: layoutTopology(project.topology, mobile ? "vertical" : "horizontal") }); }}
       />
-      {libraryOpen && <ProjectLibrary store={store} close={() => setLibraryOpen(false)} change={changeLibrary} error={libraryError}
-        open={id => { setStore(current => ({ ...current, activeProjectId: id })); setLibraryOpen(false); }}
-        blank={blankProject} backup={project => download(`${safeName(project.name)}.json`, exportProject(project))} download={download}/>}
+      {libraryOpen && <DeferredPanel><ProjectLibrary store={store} close={() => setLibraryOpen(false)} change={changeLibrary} error={libraryError}
+        open={id => { if (switchProject(id)) setLibraryOpen(false); }}
+        blank={blankProject} backup={project => download(`${safeName(project.name)}.json`, exportProject(project))} download={download}/></DeferredPanel>}
       {screenshotOpen && <Modal title={language === "fr" ? "Importer un schéma depuis une image" : "Import diagram from an image"} close={() => setScreenshotOpen(false)} wide><DeferredPanel><ScreenshotImport create={project => { if (!changeLibrary(current => addProject(current, project))) throw new Error(language === "fr" ? "Impossible d’enregistrer le projet local." : "Could not save the local project."); setScreenshotOpen(false); }}/></DeferredPanel></Modal>}
       {backupOpen && <Modal title={language === "fr" ? "Sauvegarde chiffrée" : "Encrypted backup"} close={() => setBackupOpen(false)} wide><DeferredPanel><EncryptedBackup project={active} download={download} restore={project => { ensureVendors(project); if (!changeLibrary(current => addProject(current, { ...project, id: crypto.randomUUID() }))) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy."); setBackupOpen(false); }}/></DeferredPanel></Modal>}
       {projectDialog === "rename" && <Modal title={language === "fr" ? "Renommer le projet" : "Rename project"} close={() => setProjectDialog(null)}>
@@ -576,10 +601,8 @@ function App() {
       </Modal>}
       {quickOpen && (
         <Modal title={t("Configuration rapide")} close={() => setQuickOpen(false)} wide>
-          <QuickSwitch onCreate={(project) => {
-            setStore(current => addProject(current, project));
-            setQuickOpen(false);
-          }}/>
+          <DeferredPanel><QuickSwitch onCreate={project => { if (createLocalProject(project)) setQuickOpen(false); }}/></DeferredPanel>
+          {libraryError && <p className="error" role="alert">{libraryError}</p>}
         </Modal>
       )}
       {wizard && (
@@ -588,15 +611,15 @@ function App() {
           close={() => setWizard(false)}
           wide
         >
-          <ProjectWizard
+          <DeferredPanel><ProjectWizard
             create={(project) => {
               const topology = !mobile && sitesOf(project.topology).length > 1
                 ? project.topology
                 : layoutTopology(project.topology, mobile ? "vertical" : "horizontal");
-              setStore(current => addProject(current, { ...project, topology }));
-              setWizard(false);
+              if (createLocalProject({ ...project, topology })) setWizard(false);
             }}
-          />
+          /></DeferredPanel>
+          {libraryError && <p className="error" role="alert">{libraryError}</p>}
         </Modal>
       )}
       {cloudOpen && (
@@ -605,7 +628,7 @@ function App() {
           close={() => setCloudOpen(false)}
           onImport={(project) => {
             ensureVendors(project);
-            setStore((current) => addProject(current, project));
+            if (!createLocalProject(project)) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy.");
             setCloudOpen(false);
           }}
         /></DeferredPanel>
@@ -615,7 +638,7 @@ function App() {
           <DeferredPanel><NetBoxExchange topology={active.topology} onImport={(topology) => {
             const project = importProject(exportProject({ id: crypto.randomUUID(), name: t("Projet importé NetBox"), topology: layoutTopology(topology) }));
             ensureVendors(project);
-            setStore((current) => addProject(current, project));
+            if (!createLocalProject(project)) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy.");
             setNetboxOpen(false);
           }}/></DeferredPanel>
         </Modal>
@@ -633,6 +656,7 @@ function Workspace({
   onSave,
   onRename,
   onCreateProject,
+  onDraftChange,
   searchOpen,
   closeSearch,
   onProjectAction,
@@ -644,6 +668,7 @@ function Workspace({
   onSave: (topology: Topology) => void;
   onRename: (name: string) => void;
   onCreateProject: (project: Project) => void;
+  onDraftChange: (id: string, dirty: boolean) => void;
   searchOpen: boolean;
   closeSearch: () => void;
   onProjectAction: (id: ProjectActionId) => void;
@@ -743,6 +768,13 @@ function Workspace({
     [copied, setCopied] = useState(false);
   const scriptsStale = useMemo(() => workflowPages.includes("scripts") && preparedRevision !== exportProject({ ...project, topology: history.present }), [workflowPages, preparedRevision, project, history.present]);
   const dossierRequest = useRef(0);
+  const [cachedPreparation, setCachedPreparation] = useState<{ topology: Topology; result: ReturnType<typeof prepareDeployment> | null } | null>(null);
+  function prepareSnapshot(snapshot: Topology) {
+    if (cachedPreparation?.topology === snapshot && cachedPreparation.result) return cachedPreparation.result;
+    const result = prepareDeployment(snapshot);
+    setCachedPreparation({ topology: snapshot, result });
+    return result;
+  }
   useEffect(() => {
     return () => {
       if (dossierDownload) URL.revokeObjectURL(dossierDownload.url);
@@ -1078,7 +1110,7 @@ function Workspace({
         setQualificationEvidence({});
         setQualificationMode("lab");
       }
-      setPreparation(prepareDeployment(ref.current));
+      setPreparation(prepareSnapshot(historyRef.current.present));
       setPreparedRevision(revision);
       open("preparation");
     } catch (e) {
@@ -1537,14 +1569,23 @@ function Workspace({
     device: { disabled: !selected, reason: { fr: "Sélectionnez un équipement.", en: "Select a device." } },
     organize: { disabled: nodes.length === 0, reason: { fr: "Ajoutez un équipement.", en: "Add a device." } },
   };
+  // Opening the menu should not synchronously generate every device script.
+  // Reuse a completed check while the committed topology is unchanged.
+  useEffect(() => {
+    if (editorMenu !== "verify" || cachedPreparation?.topology === history.present) return;
+    const snapshot = history.present;
+    const timer = window.setTimeout(() => {
+      try { setCachedPreparation({ topology: snapshot, result: prepareDeployment(snapshot) }); }
+      catch { setCachedPreparation({ topology: snapshot, result: null }); }
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [editorMenu, history.present, cachedPreparation]);
   const verifySummary = useMemo(() => {
-    if (editorMenu !== "verify") return undefined;
-    try {
-      const checks = prepareDeployment(history.present).findings;
-      return { errors: checks.filter(item => item.severity === "error").length,
-        warnings: checks.filter(item => item.severity === "warning").length };
-    } catch { return undefined; }
-  }, [editorMenu, history.present]);
+    if (editorMenu !== "verify" || cachedPreparation?.topology !== history.present || !cachedPreparation.result) return;
+    const checks = cachedPreparation.result.findings;
+    return { errors: checks.filter(item => item.severity === "error").length,
+      warnings: checks.filter(item => item.severity === "warning").length };
+  }, [editorMenu, history.present, cachedPreparation]);
   function openTool(id: ActionId) {
     if (availability[id]?.disabled || availability[id]?.hidden) return;
     closeSearch();
@@ -1876,7 +1917,7 @@ function Workspace({
       )}
       {propertiesOpen && <PageScope id="properties"><Modal title={quickPort&&selectedDevice?selectedDevice.data.hostname+" · "+quickPort.name:selectedDevice?mobileText("Propriétés","Properties")+" · "+selectedDevice.data.hostname:mobileText("Propriétés","Properties")} close={()=>{setPropertiesOpen(false);setQuickPort(null);}} wide><div className="properties-document">{propertiesContent}</div></Modal></PageScope>}
       {searchOpen && <CommandPalette availability={availability} run={openTool} close={closeSearch} devices={nodes.map(node => ({ id: node.id, name: node.data.hostname, description: `${node.data.model ?? node.data.vendor} · ${siteFor(topology, node.data).name}`, keywords: [node.data.vendor, node.data.management?.address, ...node.data.ports.map(port => port.address)].join(" ") }))} openDevice={focusDevice}/>}
-      {cableInspectorIds && <PageScope id="cables"><CableInspector topology={history.present} edgeIds={cableInspectorIds} focusedId={focusedCable?.id} close={() => setCableInspectorIds(null)} focus={showCableOnCanvas}/></PageScope>}
+      {cableInspectorIds && <PageScope id="cables"><DeferredPanel><CableInspector topology={history.present} edgeIds={cableInspectorIds} focusedId={focusedCable?.id} close={() => setCableInspectorIds(null)} focus={showCableOnCanvas}/></DeferredPanel></PageScope>}
       {workspacePanel === "connect" && (
         <PageScope id="connect"><Modal title={language === "fr" ? "Relier deux ports" : "Connect two ports"} close={() => setWorkspacePanel(null)} wide>
           <ConnectionPicker key={connectOrigin?connectOrigin.id+":"+connectOrigin.name:"manual"} initialSource={connectOrigin?.id ?? (selectedIds.length === 1 ? selectedIds[0] : undefined)} initialSourceHandle={connectOrigin?.name} nodes={visibleConnectionNodes} edges={history.present.edges} physical={history.present.physical} onConnect={(connection, medium, autoTrunk) => {
@@ -1887,7 +1928,7 @@ function Workspace({
       )}
       {confirmRemove && <Modal title={language === "fr" ? "Supprimer les équipements" : "Delete devices"} close={() => setConfirmRemove(false)}><div className="project-management-form"><p>{selectedIds.length} {language === "fr" ? "équipements sélectionnés. Les liaisons associées seront supprimées. Cette opération peut être annulée." : "selected devices. Their links will be removed. This operation can be undone."}</p><button className="danger" onClick={() => { save(removeCanvasSelection(ref.current, selectedIds)); setSelection([]); setSelectedId(null); setConfirmRemove(false); }}>{language === "fr" ? "Confirmer" : "Confirm"}</button></div></Modal>}
       {bulkDevice && <PageScope id={"bulk:"+bulkDevice.id}><Modal title={`${mobileText("Modifier plusieurs ports", "Edit multiple ports")} · ${bulkDevice.data.hostname}`} close={()=>setBulkDeviceId(null)} wide><BulkPortEditor device={bulkDevice.data} lang={language} connectedPorts={graphIndex.occupied.get(bulkDevice.id)??[]} onApply={ports=>{const count=ports.filter((port,i)=>port!==bulkDevice.data.ports[i]).length;updateDeviceById(bulkDevice.id,{ports});setBulkDeviceId(null);setCanvasNotice(mobileText(`${count} ports modifiés.`,`${count} ports updated.`));}}/></Modal></PageScope>}
-      {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={history.present} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
+      {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={history.present} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} onDirtyChange={onDraftChange} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
       {toolPanels.map(panel => {
         const closePanel = () => setToolPanels(current=>current.filter(item=>item!==panel));
         return <PageScope key={panel} id={"tool:"+panel}>
@@ -1993,7 +2034,7 @@ function Workspace({
           simulation: "Simulation de connectivité",
         }[dialog])} close={() => closeWorkflow(dialog)}>
             {dialog === "preparation" && preparation && (
-              <DeploymentPreparation
+              <DeferredPanel><DeploymentPreparation
                 preparation={preparation}
                 topology={topology}
                 mode={qualificationMode}
@@ -2004,7 +2045,7 @@ function Workspace({
                 onEvidence={(id, value) => setQualificationEvidence((current) => ({ ...current, [id]: value }))}
                 onClose={() => closeWorkflow(dialog)}
                 onGenerate={generate}
-              />
+              /></DeferredPanel>
             )}
             {dialog === "scripts" && (
               <>

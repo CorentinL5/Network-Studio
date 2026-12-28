@@ -149,6 +149,8 @@ test("adjacent lanes preserve socket exits and avoid obstacles",()=>{
   const blocker={x:130,y:104,width:100,height:30};
   const lanes=cableLaneCandidates(points,a,b,"bottom","bottom",[blocker]);
   assert.ok(lanes.length>0);
+  assert.deepEqual(lanes,cableLaneCandidates(points,a,b,"bottom","bottom",[blocker,{x:900,y:900,width:100,height:100}]),
+    "distant chassis do not affect adjacent lanes");
   for(const lane of lanes) {
     assert.deepEqual(lane[0],points[0]);
     assert.deepEqual(lane.at(-1),points.at(-1));

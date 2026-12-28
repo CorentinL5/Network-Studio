@@ -9,8 +9,8 @@ import { Modal } from "./Modal";
 import { DeviceEditor } from "./DeviceEditor";
 import type { DeviceSection } from "./DeviceSettings";
 
-export function DeviceEditorDialog({ topology, id, initialPort, initialSection, initialPage, focus, close, save }: {
-  topology: Topology; id: string; initialPort?: string; initialSection?: Exclude<DeviceSection,"all">; initialPage?: string; focus?: () => void; close: () => void; save: (topology: Topology) => void;
+export function DeviceEditorDialog({ topology, id, initialPort, initialSection, initialPage, onDirtyChange, focus, close, save }: {
+  topology: Topology; id: string; initialPort?: string; initialSection?: Exclude<DeviceSection,"all">; initialPage?: string; onDirtyChange?: (id: string, dirty: boolean) => void; focus?: () => void; close: () => void; save: (topology: Topology) => void;
 }) {
   const { language } = useLanguage();
   const t = (fr: string, en: string) => language === "fr" ? fr : en;
@@ -27,6 +27,10 @@ export function DeviceEditorDialog({ topology, id, initialPort, initialSection, 
   }
   const otherAddresses=useMemo(()=>original.nodes.filter(item=>item.id!==id).flatMap(item=>[item.data.management?.address??"",...item.data.ports.flatMap(port=>[port.address,...(port.subinterfaces??[]).map(sub=>sub.address)])]),[original.nodes,id]);
   const connectedPorts=useMemo(()=>draft.edges.flatMap(edge=>[...(edge.source===id&&edge.sourceHandle?[edge.sourceHandle]:[]),...(edge.target===id&&edge.targetHandle?[edge.targetHandle]:[])]),[draft.edges,id]);
+  useEffect(() => {
+    onDirtyChange?.(id, dirty);
+    return () => onDirtyChange?.(id, false);
+  }, [id, dirty, onDirtyChange]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };

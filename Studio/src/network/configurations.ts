@@ -184,6 +184,7 @@ export function createConfigurationFiles(
   const expected = preparation.configurations;
   const expectedByName = new Map(expected.map((config) => [config.filename, config]));
   if (configs.length !== expected.length ||
+      new Set(configs.map((config) => config.filename)).size !== configs.length ||
       configs.some((config) => !expectedByName.has(config.filename)))
     throw new Error("Les fichiers ne correspondent plus au projet. Régénérez les configurations.");
   const edited = new Set(configs.filter((config) =>

@@ -121,12 +121,14 @@ function siteBounds(obstacles: CableObstacle[]) {
   return sites;
 }
 
-/** Local candidates stay inside the endpoint envelope plus the largest corridor offset. */
-function corridorObstacles(obstacles: CableObstacle[], a: Bounds, b: Bounds, offset: number) {
-  const padding = Math.max(84, offset) + 10;
-  const left = Math.min(a.x, b.x) - padding, top = Math.min(a.y, b.y) - padding;
-  const right = Math.max(a.x + a.width, b.x + b.width) + padding;
-  const bottom = Math.max(a.y + a.height, b.y + b.height) + padding;
+/** Include the socket buses, the largest corridor offset, the optional 24-unit
+ * exit shift and the expanded obstacle clearance. */
+function corridorObstacles(obstacles: CableObstacle[], a: Bounds, b: Bounds, start: Point, end: Point, offset: number) {
+  const padding = Math.max(84, offset) + 24 + 8;
+  const left = Math.min(a.x, b.x, start.x, end.x) - padding;
+  const top = Math.min(a.y, b.y, start.y, end.y) - padding;
+  const right = Math.max(a.x + a.width, b.x + b.width, start.x, end.x) + padding;
+  const bottom = Math.max(a.y + a.height, b.y + b.height, start.y, end.y) + padding;
   return obstacles.filter(box => box.x < right && box.x + box.width > left && box.y < bottom && box.y + box.height > top);
 }
 
@@ -278,7 +280,7 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     const unrelated = intersite ? [...sites].filter(([key])=>key!==sourceSite&&key!==targetSite).map(([,box])=>box) : [];
     const siteCorridors = intersite ? [sites.get(sourceSite),sites.get(targetSite),...unrelated].filter((box): box is Bounds => !!box) : [];
     const direct = request.manual?.length ? manualPortCable(start,end,a,b,sourceSide,targetSide,request.manual,other) : routePortCable(start,end,a,b,sourceSide,targetSide,offset,other);
-    const localObstacles = intersite ? other : corridorObstacles(other, a, b, offset);
+    const localObstacles = intersite ? other : corridorObstacles(other, a, b, start, end, offset);
     const candidates = request.manual?.length && direct ? [direct] : [...(direct ? [direct] : []),...cableCorridorCandidates(start,end,a,b,sourceSide,targetSide,offset,localObstacles,siteCorridors)];
     const directLength=direct ? segments(direct).reduce((sum,segment)=>sum+length(segment),0) : Infinity;
     const maxLength=directLength+Math.max(300,directLength*0.5);

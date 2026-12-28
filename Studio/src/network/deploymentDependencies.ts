@@ -127,7 +127,15 @@ export function buildDeploymentDependencies(topology: Topology) {
     }
     for (const route of device.routes ?? [])
       reference(node, route.nextHop, "Route statique", "verification");
-    for (const relay of [...(device.firewall?.relays ?? []), ...(device.vdoms ?? []).flatMap(scope => scope.firewall?.relays ?? [])])
+    for (const scope of device.vdoms ?? []) {
+      for (const route of scope.routes ?? [])
+        reference(node, route.nextHop, "Route statique — " + scope.name, "verification");
+      for (const pool of scope.dhcpPools ?? [])
+        reference(node, pool.dns, "DNS distribué par DHCP — " + scope.name, "verification");
+      for (const relay of scope.firewall?.relays ?? [])
+        reference(node, relay.server, "Relais DHCP — " + scope.name, "verification", providesDhcp);
+    }
+    for (const relay of device.firewall?.relays ?? [])
       reference(node, relay.server, "Relais DHCP", "verification", providesDhcp);
     for (const member of device.firewall?.sdwan?.members ?? [])
       reference(node, member.gateway, "Passerelle SD-WAN", "verification");

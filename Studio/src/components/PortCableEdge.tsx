@@ -14,16 +14,16 @@ type InternalNode = NonNullable<ReturnType<typeof useInternalNode>>;
 const branchPath=(segments:CableSegment[])=>segments.map(([a,b])=>`M ${a.x} ${a.y} L ${b.x} ${b.y}`).join(" ");
 const socketOffset=(value:number)=>Math.round(value+.02);
 
-function nodeBounds(node: InternalNode | undefined): Bounds | undefined {
-  return node && node.measured.width && node.measured.height
-    ? { ...node.internals.positionAbsolute, width: node.measured.width, height: node.measured.height } : undefined;
+function useNodeBounds(node: InternalNode | undefined): Bounds | undefined {
+  const x = node?.internals.positionAbsolute.x, y = node?.internals.positionAbsolute.y;
+  const width = node?.measured.width, height = node?.measured.height;
+  return useMemo(() => x !== undefined && y !== undefined && width && height ? { x, y, width, height } : undefined, [x, y, width, height]);
 }
 
 /** Fan out only inside the endpoint corridor, then use one shared trunk. */
-function bundleEndpoint(node: InternalNode | undefined, members: {id:string;name:string|null}[], side: SocketDirection, fallback: Point, lane: number) {
-  const bounds = nodeBounds(node);
-  if (!node || !bounds) return { point: fallback, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
-  const byId = new Map((node.internals.handleBounds?.source ?? []).map(handle => [handle.id, handle]));
+function bundleEndpoint(bounds: Bounds | undefined, handles: NonNullable<InternalNode["internals"]["handleBounds"]>["source"] | undefined, members: {id:string;name:string|null}[], side: SocketDirection, fallback: Point, lane: number) {
+  if (!bounds) return { point: fallback, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
+  const byId = new Map((handles ?? []).map(handle => [handle.id, handle]));
   const sockets = members.flatMap(({id,name}) => {
     const handle = byId.get(name);
     if (!handle) return [];
@@ -67,25 +67,25 @@ export function PortCableEdge(props: EdgeProps) {
   const members = Array.isArray(data?.members) ? data.members as CableMember[] : noMembers;
   const sourceSide = sourcePosition === "top" ? "top" : "bottom";
   const targetSide = targetPosition === "top" ? "top" : "bottom";
-  const aBounds = useMemo(() => nodeBounds(a), [a]);
-  const bBounds = useMemo(() => nodeBounds(b), [b]);
+  const aBounds = useNodeBounds(a), bBounds = useNodeBounds(b);
+  const aHandles = a?.internals.handleBounds?.source, bHandles = b?.internals.handleBounds?.source;
   const bundled = members.length > 1;
   const sourceLane = typeof data?.sourceLane === "number" ? data.sourceLane : 0;
   const targetLane = typeof data?.targetLane === "number" ? data.targetLane : 0;
   const start = useMemo(() => {
     const point = aBounds?{x:aBounds.x+socketOffset(sourceX-aBounds.x),y:aBounds.y+socketOffset(sourceY-aBounds.y)}:{x:sourceX,y:sourceY};
-    return bundled ? bundleEndpoint(a, members.map(member => ({id:member.id,name:member.sourceHandle})), sourceSide, point, sourceLane) : { point, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
-  }, [a,aBounds, members, sourceSide, sourceX, sourceY, sourceLane, bundled]);
+    return bundled ? bundleEndpoint(aBounds, aHandles, members.map(member => ({id:member.id,name:member.sourceHandle})), sourceSide, point, sourceLane) : { point, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
+  }, [aHandles,aBounds, members, sourceSide, sourceX, sourceY, sourceLane, bundled]);
   const end = useMemo(() => {
     const point = bBounds?{x:bBounds.x+socketOffset(targetX-bBounds.x),y:bBounds.y+socketOffset(targetY-bBounds.y)}:{x:targetX,y:targetY};
-    return bundled ? bundleEndpoint(b, members.map(member => ({id:member.id,name:member.targetHandle})), targetSide, point, targetLane) : { point, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
-  }, [b,bBounds, members, targetSide, targetX, targetY, targetLane, bundled]);
+    return bundled ? bundleEndpoint(bBounds, bHandles, members.map(member => ({id:member.id,name:member.targetHandle})), targetSide, point, targetLane) : { point, branch: "", segments: [] as CableSegment[], picks: [] as CablePickSegment[] };
+  }, [bHandles,bBounds, members, targetSide, targetX, targetY, targetLane, bundled]);
   const request = useMemo<CableRouteRequest | undefined>(()=>aBounds && bBounds ? {
     id, source, target, start:start.point, end:end.point, a:aBounds, b:bBounds, sourceSide,targetSide,
     offset:bundled ? 12 : offset, branches:[...start.segments,...end.segments], logical:Boolean(data?.logical),
     priority: data?.logical ? 2 : bundled ? 0 : 1, manual,
   } : undefined,[id,source,target,start,end,aBounds,bBounds,sourceSide,targetSide,bundled,offset,data?.logical,manual]);
-  const key = request ? JSON.stringify(request) : "";
+  const key = useMemo(() => request ? JSON.stringify(request) : "", [request]);
   useEffect(()=>{
     if (planner && request) planner.set(request,key,obstacles);
   },[planner,request,key,obstacles]);

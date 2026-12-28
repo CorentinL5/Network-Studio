@@ -1104,26 +1104,20 @@ export function isReadableProjectStore(source: string): boolean {
   }
 }
 
-export function loadProjectStore(
-  storageText: string | null,
-  legacyText: string | null,
-  fallback: Topology,
-): ProjectStore {
-  if (storageText) {
-    try {
-      return decodeProjectStore(storageText);
-    } catch {
-      /* Try the previous local format before using the example. */
-    }
+export function recoverProjectStore(storageText: string | null, legacyText: string | null, fallback: Topology): { store: ProjectStore; unreadable: string | null } {
+  if (storageText !== null) {
+    try { return { store: decodeProjectStore(storageText), unreadable: null }; }
+    catch { /* Preserve the unreadable save while loading the previous format or the example. */ }
   }
   if (legacyText) {
-    try {
-      return createProjectStore(readTopology(parseProjectJson(legacyText)));
-    } catch {
-      /* Use the example if the legacy data is invalid. */
-    }
+    try { return { store: createProjectStore(readTopology(parseProjectJson(legacyText))), unreadable: storageText }; }
+    catch { /* Use the example if the legacy data is invalid. */ }
   }
-  return createProjectStore(fallback);
+  return { store: createProjectStore(fallback), unreadable: storageText };
+}
+
+export function loadProjectStore(storageText: string | null, legacyText: string | null, fallback: Topology): ProjectStore {
+  return recoverProjectStore(storageText, legacyText, fallback).store;
 }
 
 export function serializeProjectStore(store: ProjectStore): string {

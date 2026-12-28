@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeProjectStore, ProjectStorageConflictError, createProjectStore, addProject, exportProject, importProject, loadProjectStore, serializeProjectStore, type Project } from "../src/network/projects.ts";
+import { writeProjectStore, ProjectStorageConflictError, createProjectStore, addProject, exportProject, importProject, loadProjectStore, recoverProjectStore, serializeProjectStore, type Project } from "../src/network/projects.ts";
 import { assignFolder, moveProject, purgeProject, removeProjectVersion, restoreProjectVersion, saveProjectVersion } from "../src/network/projectLibrary.ts";
 import { buildTemplate, defaultsFor } from "../src/network/templates.ts";
 
@@ -75,4 +75,21 @@ test("a stale session cannot overwrite a newer local save", () => {
   assert.throws(() => writeProjectStore(storage, "test", first, store), ProjectStorageConflictError);
   assert.equal(value, latest);
   assert.equal(writeProjectStore(storage, "test", first, newer), latest);
+});
+
+
+test("recover the previous save when storage is unavailable or malformed", () => {
+  const store = createProjectStore(original, "Office", "a");
+  const saved = serializeProjectStore(store);
+  const recovery = recoverProjectStore(saved, null, blank.topology);
+  assert.equal(recovery.unreadable, null);
+  assert.equal(recovery.store.activeProjectId, "a");
+  const corrupt = '{"version":3,"projects":[';
+  const fallback = recoverProjectStore(corrupt, JSON.stringify(original), blank.topology);
+  assert.equal(fallback.unreadable, corrupt);
+  assert.equal(fallback.store.projects[0].topology.nodes.length, original.nodes.length);
+  assert.equal(recoverProjectStore("", null, original).unreadable, "");
+  const storage = { getItem: () => saved, setItem: () => { throw new DOMException("Quota exceeded", "QuotaExceededError"); } };
+  assert.throws(() => writeProjectStore(storage, "test", saved, addProject(store, blank)), /Quota exceeded/);
+  assert.equal(storage.getItem(), saved);
 });

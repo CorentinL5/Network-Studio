@@ -249,11 +249,9 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
   // Endpoint exits can share a bus with a different cable even when the
   // interior lanes are clear. Offer independent exit depths so the collective
   // planner can move that first or last horizontal section off the bus.
-  const shortRoutes = [...candidates].sort((first, second) => {
-    const distance = (points: Point[]) => points.slice(1).reduce((sum, point, index) => sum + Math.abs(point.x - points[index].x) + Math.abs(point.y - points[index].y), 0);
-    return distance(first) - distance(second) || first.length - second.length;
-  }).slice(0, 8);
-  for (const original of shortRoutes) {
+  const shortRoutes = candidates.map(points => ({ points, distance: routeLength(points) }))
+    .sort((first, second) => first.distance - second.distance || first.points.length - second.points.length).slice(0, 8);
+  for (const { points: original } of shortRoutes) {
     if (original.length < 4) continue;
     for (const atSource of [true, false]) {
       const points = atSource ? original : [...original].reverse();
@@ -277,7 +275,12 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
  * stay fixed. Only orthogonal, obstacle-free routes are returned. */
 export function cableLaneCandidates(points: Point[], a: Bounds, b: Bounds,
   sourceSide: SocketDirection, targetSide: SocketDirection, obstacles: Bounds[]): Point[][] {
-  const other=obstacles.filter(box=>!sameBounds(box,a)&&!sameBounds(box,b)).map(box=>expand(box,8));
+  // Every candidate stays within 24 units of the original path. Ignore
+  // chassis outside that envelope before expanding obstacle bounds.
+  const left=Math.min(...points.map(p=>p.x))-32, right=Math.max(...points.map(p=>p.x))+32;
+  const top=Math.min(...points.map(p=>p.y))-32, bottom=Math.max(...points.map(p=>p.y))+32;
+  const other=obstacles.filter(box=>!sameBounds(box,a)&&!sameBounds(box,b)&&
+    box.x<right&&box.x+box.width>left&&box.y<bottom&&box.y+box.height>top).map(box=>expand(box,8));
   const sections=points.slice(1,-2).map((p,index)=>({
     index:index+1, length:Math.hypot(points[index+2].x-p.x,points[index+2].y-p.y),
   })).sort((u,v)=>v.length-u.length||u.index-v.index).slice(0,2);

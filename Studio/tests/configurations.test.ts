@@ -123,3 +123,34 @@ test("complete dossier binds its PDF, configurations and project to SHA-256 mani
   for (const entry of manifest.files)
     assert.equal(entry.sha256, await sha256(files[entry.name]));
 });
+
+test("archive rejects duplicate files that hide a missing device configuration", () => {
+  const topology: Topology = {
+    nodes: ["SW1", "SW2"].map((hostname) => ({
+      id: hostname, type: "device", position: { x: 0, y: 0 },
+      data: vendors.cisco.createDevice("switch", hostname),
+    })),
+    edges: [],
+  };
+  const project = { id: "p", name: "Lab", topology };
+  const configs = generateConfigurations(topology);
+  assert.throws(() => createConfigurationArchive([configs[0], configs[0]], project), /ne correspondent plus/);
+});
+
+test("deployment dependencies include VDOM routes and DHCP DNS", async () => {
+  const { buildDeploymentDependencies } = await import("../src/network/deploymentDependencies.ts");
+  const firewall = vendors.fortinet.createDevice("firewall", "FG1");
+  const dns = vendors.servers.createDevice("server", "DNS1", "windows2022");
+  Object.assign(dns.ports[0], { enabled: true, address: "10.10.0.2", prefix: 24 });
+  firewall.vdoms = [{
+    name: "app", interfaces: [],
+    routes: [{ network: "10.20.0.0", prefix: 24, nextHop: "10.10.0.2" }],
+    dhcpPools: [{ name: "clients", network: "10.30.0.0", prefix: 24, first: "10.30.0.10", last: "10.30.0.20", gateway: "10.30.0.1", dns: "10.10.0.2" }],
+  }];
+  const graph = buildDeploymentDependencies({
+    nodes: [firewall, dns].map((data, i) => ({ id: String(i), type: "device", position: { x: 0, y: 0 }, data })),
+    edges: [],
+  });
+  assert.ok(graph.dependencies.some(d => d.consumer === "0" && d.provider === "1" && d.reason === "Route statique — app"));
+  assert.ok(graph.dependencies.some(d => d.consumer === "0" && d.provider === "1" && d.reason === "DNS distribué par DHCP — app"));
+});
