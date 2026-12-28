@@ -222,6 +222,30 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
       }
     }
   }
+  // Endpoint exits can share a bus with a different cable even when the
+  // interior lanes are clear. Offer independent exit depths so the collective
+  // planner can move that first or last horizontal section off the bus.
+  const shortRoutes = [...candidates].sort((first, second) => {
+    const distance = (points: Point[]) => points.slice(1).reduce((sum, point, index) => sum + Math.abs(point.x - points[index].x) + Math.abs(point.y - points[index].y), 0);
+    return distance(first) - distance(second) || first.length - second.length;
+  }).slice(0, 8);
+  for (const original of shortRoutes) {
+    if (original.length < 4) continue;
+    for (const atSource of [true, false]) {
+      const points = atSource ? original : [...original].reverse();
+      const box = atSource ? a : b;
+      const side = atSource ? sourceSide : targetSide;
+      if (points[0].x !== points[1].x || points[1].y !== points[2].y) continue;
+      for (const delta of [-12, 12, 24]) {
+        const y = points[1].y + delta;
+        if (side === "top" ? y > Math.min(points[0].y, box.y) - 8 : y < Math.max(points[0].y, box.y + box.height) + 8) continue;
+        const shifted = points.map(point => ({ ...point }));
+        shifted[1].y = y;
+        shifted[2].y = y;
+        add(atSource ? shifted : shifted.reverse());
+      }
+    }
+  }
   return candidates;
 }
 

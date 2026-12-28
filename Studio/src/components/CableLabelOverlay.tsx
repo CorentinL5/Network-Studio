@@ -1,7 +1,8 @@
 import { useContext, useMemo, useSyncExternalStore } from "react";
-import { ViewportPortal, useReactFlow } from "@xyflow/react";
+import { Panel, ViewportPortal, useReactFlow } from "@xyflow/react";
 import { CableLabels, CableObstacles } from "./CableRouteContext";
 import { placeCanvasCableLabels, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
+import { useLanguage } from "../i18n/Language";
 
 const empty: CableLabelEntry[] = [];
 const noSubscribe = () => () => {};
@@ -10,10 +11,11 @@ const noSnapshot = () => empty;
 export function CableLabelOverlay({ onSelect,zoom,moving=false }: { onSelect: (ids: string[], logicalId?:string) => void; zoom:number; moving?:boolean }) {
   const registry = useContext(CableLabels), obstacles = useContext(CableObstacles);
   const flow=useReactFlow();
+  const { language } = useLanguage();
   const labels = useSyncExternalStore(registry?.subscribe ?? noSubscribe, registry?.snapshot ?? noSnapshot);
   const placed = useMemo(() => moving?[]:placeCanvasCableLabels(labels, obstacles), [labels, obstacles,moving]);
   if(moving)return null;
-  return <ViewportPortal><div className="cable-label-layer">
+  return <>{labels.some(label => label.pending) && <Panel position="top-right" className="cable-route-status" role="status">{language === "fr" ? "Calcul des liaisons…" : "Routing cables…"}</Panel>}<ViewportPortal><div className="cable-label-layer">
     <svg className="cable-branch-hits" width="1" height="1" aria-hidden="true" overflow="visible">
       {labels.flatMap(label=>(label.pickSegments??[]).flatMap((part,index)=>{
         if(zoom<.6||!part.members?.length)return [];
@@ -37,5 +39,5 @@ export function CableLabelOverlay({ onSelect,zoom,moving=false }: { onSelect: (i
       return label.members.length || label.logical ? <button type="button" className={`${className} nodrag nopan`} key={label.id} style={style} onClick={event => { event.stopPropagation(); onSelect(label.members,label.logical?label.id:undefined); }} title={label.text}>{label.text}</button>
         : <span className={className} key={label.id} style={style}>{label.text}</span>;
     })}
-  </div></ViewportPortal>;
+  </div></ViewportPortal></>;
 }

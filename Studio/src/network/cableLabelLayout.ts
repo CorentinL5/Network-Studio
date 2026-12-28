@@ -1,7 +1,21 @@
 import type { Bounds, Point } from "./portCableRoute.ts";
 
 export type CableSegment = [Point, Point];
-export const CABLE_GAP_RADIUS = 7.5;
+export const CABLE_GAP_RADIUS = 4.5;
+
+/** Split a socket bus at the selected socket and trunk junction. */
+export function splitCableBus(bus:CableSegment,socket:Point,junction:Point):{selected:CableSegment[];remaining:CableSegment[]} {
+  const y=bus[0].y;
+  const left=Math.min(bus[0].x,bus[1].x),right=Math.max(bus[0].x,bus[1].x);
+  const start=Math.max(left,Math.min(right,socket.x));
+  const end=Math.max(left,Math.min(right,junction.x));
+  const low=Math.min(start,end),high=Math.max(start,end);
+  const segment=(a:number,b:number):CableSegment=>[{x:a,y},{x:b,y}];
+  return {
+    selected:high>low?[segment(low,high)]:[],
+    remaining:[...(low>left?[segment(left,low)]:[]),...(right>high?[segment(high,right)]:[])],
+  };
+}
 
 /** Clip straight cable segments against the same circular gaps used on canvas.
  * This also handles gaps at corners and at the ends of a branch. */

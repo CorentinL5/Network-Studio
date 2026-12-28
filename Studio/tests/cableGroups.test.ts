@@ -26,6 +26,10 @@ test("eight parallel cables group without losing exact interface identities or m
   const bundle = groups.find(group => group.members.length === 7)!;
   assert.deepEqual(cableGroupVlans(bundle.members), [1, 20]);
   assert.equal(bundle.members.find(member => member.id === "e1")?.sourceHandle, a.data.ports[1].name);
+  const individual = groupPhysicalCables(topology, false);
+  assert.equal(individual.length, edges.length);
+  assert.ok(individual.every(group => group.members.length === 1));
+  assert.deepEqual(individual, groupPhysicalCables({...topology, edges: [...edges].reverse()}, false));
   assert.deepEqual(topology, before);
 });
 test("four hundred actual links on multiple sites collapse into fifty independent bundles", () => {

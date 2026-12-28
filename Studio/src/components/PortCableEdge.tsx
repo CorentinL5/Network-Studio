@@ -5,8 +5,8 @@ import type { CableMember } from "../network/cableGroups";
 import { useLanguage } from "../i18n/Language";
 
 import { CableLabels, CableObstacles, CableRoutes } from "./CableRouteContext";
-import { sameCableRequest, type CableRouteRequest } from "../network/cableRoutePlanner";
-import { CABLE_GAP_RADIUS, pickCableAtPoint, type CableSegment, type CablePickSegment } from "../network/cableLabelLayout";
+import { bundleJunctionX, sameCableRequest, type CableRouteRequest } from "../network/cableRoutePlanner";
+import { CABLE_GAP_RADIUS, pickCableAtPoint, splitCableBus, type CableSegment, type CablePickSegment } from "../network/cableLabelLayout";
 const noMembers: CableMember[] = [];
 const noGaps: Point[] = [];
 const noSubscribe = () => () => {};
@@ -40,7 +40,8 @@ function bundleEndpoint(node: InternalNode | undefined, members: {id:string;name
   const branch = branchPath(segments);
   const picks:CablePickSegment[]=sockets.map((socket,index)=>({segment:segments[index],members:[socket.id]}));
   picks.push({segment:segments.at(-1)!});
-  return { point: { x: (minX + maxX) / 2, y: busY }, branch, segments, picks };
+  const socketXs=[...byId.values()].map(handle=>bounds.x+socketOffset(handle.x+handle.width/2));
+  return { point: { x: bundleJunctionX(minX,maxX,socketXs), y: busY }, branch, segments, picks };
 }
 
 export function PortCableEdge(props: EdgeProps) {
@@ -94,8 +95,22 @@ export function PortCableEdge(props: EdgeProps) {
   const currentPlan = planned&&request&&(planned.key===key||sameCableRequest(planned.request,request)) ? planned.route : undefined;
   const branches=useMemo(()=>currentPlan&&planned?planned.request.branches:[...start.segments,...end.segments],[currentPlan,planned,start,end]);
   const branchPicks=useMemo(()=>[...start.picks,...end.picks].map((part,index)=>({...part,segment:branches[index]??part.segment})),[start,end,branches]);
-  const focusedBranches=bundled&&typeof data?.focusedMember==="string"?branchPicks.filter(part=>!part.members||part.members.includes(data.focusedMember as string)).map(part=>part.segment):[];
-  const remainingBranches=focusedBranches.length?branches.filter(segment=>!focusedBranches.includes(segment)):branches;
+  const focusedBranches:CableSegment[]=[];
+  const remainingBranches:CableSegment[]=[];
+  const focusedMember=typeof data?.focusedMember==="string"?data.focusedMember:undefined;
+  for(const [endpoint,offset] of [[start,0],[end,start.picks.length]] as const) {
+    const selected=endpoint.picks.findIndex(part=>part.members?.includes(focusedMember??""));
+    endpoint.picks.forEach((part,index)=>{
+      const segment=branches[offset+index]??part.segment;
+      if(selected<0||index<endpoint.picks.length-1&&index!==selected)remainingBranches.push(segment);
+      else if(index===selected)focusedBranches.push(segment);
+      else {
+        const split=splitCableBus(segment,(branches[offset+selected]??endpoint.picks[selected].segment)[0],endpoint.point);
+        focusedBranches.push(...split.selected);
+        remainingBranches.push(...split.remaining);
+      }
+    });
+  }
   const route = useMemo(() => {
     if(aBounds&&bBounds&&segmentDrag){const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,segmentWaypoints(segmentDrag.original,segmentDrag.index,segmentDrag.point),obstacles.filter(box=>box.id!==source&&box.id!==target));return {...roundedPortCable(points),points};}
     if (aBounds && bBounds && manual?.length && (dragged || !currentPlan)) {
@@ -143,7 +158,7 @@ export function PortCableEdge(props: EdgeProps) {
   return <>
     {conflict&&<title>{language==="fr"?"Trajet à corriger : aucun passage libre confirmé":"Route needs review: no clear path confirmed"}</title>}
     {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={CABLE_GAP_RADIUS} fill="black"/>)}</mask></defs>}
-    {bundled && <path d={branchPath(remainingBranches)} fill="none" style={{stroke:focusedBranches.length?String(data?.printColor??stroke):stroke,strokeWidth:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round",strokeDasharray:style?.strokeDasharray,opacity:focusedBranches.length ? .55 : Number(style?.opacity ?? 1)}} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-branch"/>}
+    {bundled && <path d={branchPath(remainingBranches)} fill="none" style={{stroke:focusedBranches.length?String(data?.printColor??stroke):stroke,strokeWidth:focusedBranches.length?1.65:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round",strokeDasharray:style?.strokeDasharray,opacity:focusedBranches.length ? .68 : Number(style?.opacity ?? 1)}} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-branch"/>}
     {!!focusedBranches.length&&<path d={branchPath(focusedBranches)} fill="none" style={{stroke,strokeWidth:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round"}} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-highlight"/>}
     <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={{...style,strokeWidth:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round",...(bounds?{mask:`url(#${maskId})`}:{}),...(conflict?{stroke:"#d57a59",strokeDasharray:"5 4"}:{})}} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
     {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={18} vectorEffect="non-scaling-stroke" className="cable-pick-path" pointerEvents="stroke"

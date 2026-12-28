@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useLanguage } from "../i18n/Language";
 export function Modal({
   title,
@@ -12,7 +12,7 @@ export function Modal({
   close: () => void;
   wide?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();
   useEffect(() => {
@@ -30,7 +30,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`studio-dialog ${wide ? "wide" : ""}`}
+      className={`studio-dialog ${wide ? "wide workspace-view" : ""}`}
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault();
@@ -41,15 +41,16 @@ export function Modal({
       }}
     >
       <header className="modal-header">
+          {wide && <button className="workspace-back" type="button" aria-label={language === "fr" ? "Retour au projet" : "Back to project"} onClick={close}><ArrowLeft size={18}/><span>{language === "fr" ? "Projet" : "Project"}</span></button>}
           <h2 id={id}>{title}</h2>
-          <button
+          {!wide && <button
             className="icon-button"
             type="button"
             aria-label={t("Fermer la fenêtre")}
             onClick={close}
           >
             <X size={21} />
-          </button>
+          </button>}
       </header>
       <div className="dialog-content">{children}</div>
     </dialog>

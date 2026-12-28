@@ -88,7 +88,7 @@ export function CloudProjects({
     setConfirmed(false);
   }
   return (
-    <Modal title="Projets cloud" close={close}>
+    <Modal title="Projets cloud" close={close} wide>
       {!cloudConfigured ? (
         <p>Le service cloud n’est pas configuré pour ce site.</p>
       ) : !signedIn ? (

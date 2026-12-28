@@ -59,6 +59,8 @@ export function createCableRouteStore() {
         for(const id of new Set([...previous.keys(),...next.keys()]))if(geometryChanged||previous.get(id)!==next.get(id))listeners.get(id)?.forEach(listener=>listener());
       };
       const recover=()=>publish(entries.length<=60?planCableRoutes(input.requests,input.obstacles):new Map(input.requests.map(request=>[request.id,unresolvedCable(request)])));
+      // Small diagrams finish locally before starting a worker would complete.
+      if (entries.length <= 24 && input.obstacles.length <= 60) { recover(); return; }
       // Routing a dense plan must not block pan, zoom or editing.
       try {
         const job=new Worker(new URL("../network/cableRouteWorker.ts",import.meta.url),{type:"module"});

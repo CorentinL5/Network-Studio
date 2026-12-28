@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeCableLabels, placeCanvasCableLabels, type CableLabelEntry, type CableSegment } from "../src/network/cableLabelLayout.ts";
+import { placeCableLabels, placeCanvasCableLabels, splitCableBus, type CableLabelEntry, type CableSegment } from "../src/network/cableLabelLayout.ts";
 
 function entry(id: string, text: string, y: number, priority = 1): CableLabelEntry {
   const path: CableSegment[] = [[{x:0,y},{x:240,y}]];
@@ -40,4 +40,12 @@ test("a bundle badge stays clear of its own trunk", () => {
   assert.ok(label);
   assert.ok(label.y - label.height / 2 > 0 || label.y + label.height / 2 < 0);
   assert.deepEqual(label.anchor, { x: 120, y: 0 });
+});
+
+test("only the selected socket-to-trunk section of a reversed bus is highlighted", () => {
+  const bus:CableSegment=[{x:332,y:228},{x:278,y:228}];
+  const split=splitCableBus(bus,{x:332,y:208},{x:291.5,y:228});
+  assert.deepEqual(split.selected,[[{x:291.5,y:228},{x:332,y:228}]]);
+  assert.deepEqual(split.remaining,[[{x:278,y:228},{x:291.5,y:228}]]);
+  assert.deepEqual(splitCableBus(bus,{x:278,y:208},{x:278,y:228}).selected,[]);
 });

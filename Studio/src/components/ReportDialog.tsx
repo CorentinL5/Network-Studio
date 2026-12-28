@@ -54,7 +54,7 @@ export function ReportDialog({
     stage: t("État du dossier", "Dossier stage"),
   };
   return (
-    <Modal title={t("Dossier technique PDF", "Technical PDF dossier")} close={close}>
+    <Modal title={t("Dossier technique PDF", "Technical PDF dossier")} close={close} wide>
       <p>{project.name} · {project.topology.nodes.length} {t("équipements", "devices")}.</p>
       <p className="muted">{t(
         "Personnalisez le dossier client. Ces informations sont enregistrées dans le projet et incluses dans le PDF et le ZIP. N’ajoutez aucun secret.",

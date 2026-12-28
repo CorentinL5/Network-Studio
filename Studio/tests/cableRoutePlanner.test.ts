@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cableCrossing, visualCableCrossing, planCableRoutes, markCableCrossings, sameCableRequest, type PlannedCable, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
+import { bundleJunctionX, cableCrossing, visualCableCrossing, planCableRoutes, markCableCrossings, sameCableRequest, type PlannedCable, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
 import { CABLE_GAP_RADIUS, splitCableSegments } from "../src/network/cableLabelLayout.ts";
 import { cableLaneCandidates, manualPortCable, routePortCable, type Point } from "../src/network/portCableRoute.ts";
 
@@ -20,21 +20,99 @@ test("zoom measurement jitter does not change a routing request, but real moves 
   assert.equal(sameCableRequest(original,{...original,manual:[{x:150,y:-100}]}),false);
 });
 
-test("unrelated cables at a bend receive a visible gap, including branch ends",()=>{
+test("only interior crossings receive gaps, preserving bends and branch ends",()=>{
   const horizontal:[Point,Point]=[{x:0,y:20},{x:40,y:20}];
   const vertical:[Point,Point]=[{x:40,y:0},{x:40,y:20}];
   assert.equal(cableCrossing(horizontal,vertical),undefined);
-  assert.deepEqual(visualCableCrossing(horizontal,vertical),{x:40,y:20});
+  assert.equal(visualCableCrossing(horizontal,vertical),undefined);
+  assert.deepEqual(visualCableCrossing(horizontal,[{x:20,y:0},{x:20,y:40}]),{x:20,y:20});
+  assert.equal(visualCableCrossing(horizontal,[{x:20,y:20},{x:50,y:20}]),undefined);
   const clipped=splitCableSegments([horizontal,vertical],[{x:40,y:20}]);
   assert.deepEqual(clipped,[
     [{x:0,y:20},{x:40-CABLE_GAP_RADIUS,y:20}],
     [{x:40,y:0},{x:40,y:20-CABLE_GAP_RADIUS}],
   ]);
   assert.equal(visualCableCrossing(horizontal,[{x:60,y:0},{x:60,y:20}]),undefined);
-  assert.deepEqual(splitCableSegments([horizontal],[{x:20,y:20},{x:22,y:20}]),[
+  const clippedUnion=splitCableSegments([horizontal],[{x:20,y:20},{x:22,y:20}]);
+  assert.deepEqual(clippedUnion.map(segment=>segment.map(point=>({...point,x:Math.round(point.x*1000)/1000}))),[
     [{x:0,y:20},{x:20-CABLE_GAP_RADIUS,y:20}],
     [{x:22+CABLE_GAP_RADIUS,y:20},{x:40,y:20}],
   ]);
+});
+
+test("a cable turning onto a bundle bus stays continuous at the junction",()=>{
+  const a={id:"a",x:0,y:0,width:20,height:20},b={id:"b",x:100,y:100,width:20,height:20};
+  const bundle=request("bundle",a,b,{x:50,y:40},{x:110,y:90});
+  bundle.branches=[[{x:30,y:40},{x:80,y:40}],[{x:50,y:20},{x:50,y:40}]];
+  const wire=request("wire",a,b,{x:10,y:20},{x:110,y:90});
+  const routes=new Map<string,PlannedCable>([
+    [bundle.id,{points:[bundle.start,bundle.end],gaps:[]}],
+    [wire.id,{points:[wire.start,{x:20,y:20},{x:20,y:40},{x:70,y:40},{x:70,y:90},wire.end],gaps:[]}],
+  ]);
+  markCableCrossings([bundle,wire],routes);
+  assert.deepEqual(routes.get(wire.id)?.gaps,[]);
+});
+
+test("a socket exit can leave the bundle bus on a separate lane",()=>{
+  const chassis={id:"switch",x:250,y:108,width:110,height:100};
+  const remote={id:"remote",x:560,y:248,width:70,height:60};
+  const left={id:"left",x:60,y:120,width:70,height:80};
+  const bundle={...request("bundle",chassis,left,{x:305,y:228},{x:95,y:228}),sourceSide:"bottom" as const,targetSide:"bottom" as const};
+  bundle.branches=[[{x:278,y:208},{x:278,y:228}],[{x:332,y:208},{x:332,y:228}],[{x:278,y:228},{x:332,y:228}]];
+  const wire={...request("wire",chassis,remote,{x:305,y:208},{x:595,y:248}),sourceSide:"bottom" as const};
+  const routes=planCableRoutes([bundle,wire],[chassis,remote,left]);
+  const points=routes.get("wire")!.points;
+  assert.deepEqual(points[0],wire.start);
+  assert.deepEqual(points.at(-1),wire.end);
+  for(const [a,b] of parts(points)) {
+    const shared=a.y===228&&b.y===228&&Math.min(Math.max(a.x,b.x),332)>Math.max(Math.min(a.x,b.x),278);
+    assert.equal(shared,false,"the wire must not run along the bundle bus");
+  }
+});
+
+test("bundle junction stays clear of the unrelated middle socket in the editor",()=>{
+  const router={id:"router",x:0,y:100,width:190,height:116};
+  const sw={id:"switch",x:250,y:100,width:246,height:116};
+  const pc={id:"pc",x:500,y:100,width:190,height:157};
+  const firewall={id:"firewall",x:140,y:300,width:190,height:131};
+  const x=bundleJunctionX(278,332,[278,305,332]);
+  assert.notEqual(x,305);
+  assert.ok([278,305,332].every(socket=>Math.abs(socket-x)>=12));
+  const bundle={...request("bundle",router,sw,{x:95,y:228},{x,y:228}),sourceSide:"bottom" as const,targetSide:"bottom" as const,priority:0,offset:12};
+  bundle.branches=[[{x:55,y:208},{x:55,y:228}],[{x:135,y:208},{x:135,y:228}],[{x:55,y:228},{x:135,y:228}],
+    [{x:278,y:208},{x:278,y:228}],[{x:332,y:208},{x:332,y:228}],[{x:278,y:228},{x:332,y:228}]];
+  const wire={...request("wire",pc,sw,{x:595,y:248},{x:305,y:208}),sourceSide:"bottom" as const,targetSide:"bottom" as const};
+  const routes=planCableRoutes([bundle,wire],[router,sw,pc,firewall]);
+  const trunk=routes.get("bundle")!.points, single=routes.get("wire")!.points;
+  assert.deepEqual(trunk.at(-1),bundle.end);
+  assert.equal(trunk.at(-2)!.x,x);
+  assert.ok(trunk.at(-2)!.y>=236);
+  for(const [a,b] of parts(single)) {
+    assert.equal(a.y===228&&b.y===228&&Math.min(Math.max(a.x,b.x),332)>Math.max(Math.min(a.x,b.x),278),false);
+    assert.equal(a.x===x&&b.x===x&&Math.min(Math.max(a.y,b.y),Math.max(trunk.at(-2)!.y,228))>Math.max(Math.min(a.y,b.y),228),false);
+  }
+});
+
+test("individual cables on the editor switch use separate interior lanes",()=>{
+  const router={id:"router",x:0,y:100,width:190,height:116};
+  const sw={id:"switch",x:250,y:100,width:246,height:116};
+  const pc={id:"pc",x:500,y:100,width:190,height:157};
+  const fw={id:"firewall",x:140,y:300,width:190,height:131};
+  const wires=[
+    {...request("one",router,sw,{x:135,y:208},{x:332,y:208}),offset:18},
+    {...request("two",router,sw,{x:55,y:208},{x:278,y:208}),offset:27},
+    {...request("three",pc,sw,{x:595,y:248},{x:305,y:208}),offset:18},
+  ].map(wire=>({...wire,sourceSide:"bottom" as const,targetSide:"bottom" as const}));
+  const routes=planCableRoutes(wires,[router,sw,pc,fw]);
+  for(let i=0;i<wires.length;i++)for(let j=i+1;j<wires.length;j++) {
+    for(const [a,b] of parts(routes.get(wires[i].id)!.points))for(const [c,d] of parts(routes.get(wires[j].id)!.points)) {
+      const horizontal=a.y===b.y&&c.y===d.y&&a.y===c.y;
+      const vertical=a.x===b.x&&c.x===d.x&&a.x===c.x;
+      const axis=horizontal?"x":"y";
+      const overlap=Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],d[axis]))-Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],d[axis]));
+      assert.ok(!(horizontal||vertical)||overlap<=0,"individual cables must not share a lane");
+    }
+  }
 });
 
 test("a cable keeps its own branch junctions continuous",()=>{
