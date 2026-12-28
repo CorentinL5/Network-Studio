@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Search } from "lucide-react";
 import { useLanguage } from "./i18n/Language";
 import { guideEnglish } from "./i18n/guideEnglish";
 import { glossary, guideTopicId } from "./network/guideTopics";
@@ -17,19 +17,18 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(() => validDocumentationTopic(embedded ? request.topic : location.hash.slice(1)));
   const [requestedTopic, setRequestedTopic] = useState(() => ({ id: active }));
-  const [expandedChapter, setExpandedChapter] = useState<string | null>(() => chapterForTopic(active).id === "start" ? null : chapterForTopic(active).id);
   const [previousRequest, setPreviousRequest] = useState(request);
   if (previousRequest !== request) {
     setPreviousRequest(request);
     const id = validDocumentationTopic(request?.topic);
     setActive(id);
     setRequestedTopic({ id });
-    setExpandedChapter(chapterForTopic(id).id === "start" ? null : chapterForTopic(id).id);
     setQuery("");
   }
   const activeRef = useRef(active);
   useEffect(() => { activeRef.current = active; }, [active]);
   const navRef = useRef<HTMLElement>(null);
+  const navListRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const chapter = chapterForTopic(active);
@@ -55,7 +54,6 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
     const id = validDocumentationTopic(topic);
     setActive(id);
     setRequestedTopic({ id });
-    setExpandedChapter(chapterForTopic(id).id === "start" ? null : chapterForTopic(id).id);
     setQuery("");
   }, []);
   const jump = useCallback((id: string) => {
@@ -109,7 +107,7 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
     return () => {cancelAnimationFrame(frame);scrollTarget?.removeEventListener("scroll",update);window.removeEventListener("resize",update);};
   }, [chapter.id, embedded]);
   useEffect(() => {
-    const nav = navRef.current;
+    const nav = navListRef.current;
     const item = nav?.querySelector<HTMLElement>('a[aria-current="location"]');
     if (!nav || !item || !item.getClientRects().length) return;
     const bounds = nav.getBoundingClientRect(), selected = item.getBoundingClientRect();
@@ -135,23 +133,17 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
   return <div ref={shellRef} className={`docs-shell${embedded ? " docs-embedded" : ""}`}>
     {!embedded&&<header className="docs-header"><a className="docs-brand" href="../"><BookOpen size={19}/>Network Studio <span>Documentation</span></a><a href="../" className="docs-back"><ArrowLeft size={16}/>{label("Retour au studio","Back to Studio")}</a><select aria-label={label("Langue","Language")} value={language} onChange={event=>setLanguage(event.target.value as "fr"|"en")}><option value="fr">FR</option><option value="en">EN</option></select></header>}
     <aside ref={navRef} className="docs-nav"><label className="docs-search"><Search size={16}/><input aria-label={label("Rechercher dans la documentation","Search documentation")} placeholder={label("Rechercher…","Search…")} value={query} onChange={event=>setQuery(event.target.value)}/></label>
-      <nav aria-label={label("Sommaire", "Contents")}>
+      <nav ref={navListRef} className="docs-contents-list" aria-label={label("Sommaire", "Contents")}>
         {groups.map(group => {
           if (group.id === "start") return <div key={group.id} className="docs-chapter-group">
             <a className="docs-chapter-direct" href={`${embedded ? "./docs/" : ""}#${group.entries[0].id}`}
               onClick={event => navigate(group.entries[0].id, event)} aria-current={chapter.id === "start" ? "location" : undefined}><BookOpen size={14} aria-hidden="true"/>{group[language]}</a>
           </div>;
-          const expanded = Boolean(search) || expandedChapter === group.id;
           return <div key={group.id} className="docs-chapter-group">
-            <button type="button" className="docs-chapter-button" aria-expanded={expanded} onClick={() => {
-              if (search || chapter.id !== group.id) navigate(group.entries[0].id);
-              else setExpandedChapter(current => current === group.id ? null : group.id);
-            }}>
-              <ChevronRight size={14} aria-hidden="true"/><span>{group[language]}</span>
-            </button>
-            {expanded && <div className="docs-chapter-links">{group.entries.map(topic => <a key={topic.id}
+            <h2 className="docs-category-heading">{group[language]}</h2>
+            <div className="docs-chapter-links">{group.entries.map(topic => <a key={topic.id}
               href={`${embedded ? "./docs/" : ""}#${topic.id}`} onClick={event => navigate(topic.id,event)}
-              aria-current={active === topic.id ? "location" : undefined}><TopicIcon id={topic.id}/>{topic.title}</a>)}</div>}
+              aria-current={active === topic.id ? "location" : undefined}><TopicIcon id={topic.id}/>{topic.title}</a>)}</div>
           </div>;
         })}
         {!groups.length && <p className="docs-empty">{label("Aucun résultat", "No results")}</p>}

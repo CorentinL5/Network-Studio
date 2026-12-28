@@ -47,12 +47,8 @@ body:has(.docs-shell:not(.docs-embedded)) { margin:0; } .docs-shell, .docs-shell
   .docs-embedded .docs-diagram svg.docs-diagram-mobile { display:block; }
 }
 /* A chapter is an independent reading page with its own local topic anchors. */
-.docs-chapter-group { border-bottom:1px solid var(--line); padding:3px 0; }
-.docs-chapter-button { display:flex; align-items:center; gap:7px; width:100%; min-width:0; text-align:left; font:600 12px/1.35 "Segoe UI", Inter, Arial, sans-serif; color:var(--text); background:transparent; border:0; border-radius:0; padding:9px 5px; cursor:pointer; }
-.docs-chapter-button svg { flex:none; color:var(--muted); }
-.docs-chapter-button[aria-expanded=true] svg { transform:rotate(90deg); color:var(--accent); }
-.docs-chapter-button:hover,.docs-chapter-button:focus-visible { background:var(--bg); color:var(--accent); }
-.docs-chapter-links { padding:0 0 5px 10px; }
+.docs-chapter-group { padding:3px 0; }
+.docs-chapter-links { padding:0 0 5px; }
 .docs-chapter-links a { min-height:32px; }
 .docs-chapter-title { padding-bottom:16px; border-bottom:1px solid var(--line); }
 .docs-empty { margin:12px 8px; color:var(--muted); font-size:13px; }
@@ -70,3 +66,9 @@ body:has(.docs-shell:not(.docs-embedded)) { margin:0; } .docs-shell, .docs-shell
 .docs-nav a.docs-chapter-direct { font:600 12px/1.35 "Segoe UI", Inter, Arial, sans-serif; gap:7px; padding:9px 5px; }
 .docs-nav a.docs-chapter-direct svg { color:var(--muted); }
 .docs-nav a.docs-chapter-direct[aria-current] svg { color:var(--accent); }
+
+/* Keep search visible while the complete table of contents scrolls independently. */
+.docs-shell .docs-nav { display:flex; flex-direction:column; overflow:hidden; min-height:0; }
+.docs-shell .docs-search { flex:none; }
+.docs-contents-list { min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.docs-nav .docs-category-heading { margin:13px 8px 4px; font-size:11px; font-weight:650; color:var(--muted); }
