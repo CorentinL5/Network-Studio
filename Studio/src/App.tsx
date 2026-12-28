@@ -1,3 +1,5 @@
+import { PageScope } from "./components/WorkspacePages";
+import { WorkspacePages, useWorkspacePages } from "./components/workspacePageState";
 import { useState, useRef, useEffect, useMemo, useCallback, lazy, Suspense, Component, type ReactNode, type DragEvent, type CSSProperties } from "react";
 import { version } from "../package.json";
 import {
@@ -633,6 +635,20 @@ function Workspace({
   projectAvailability: Availability;
 }) {
   const { t, language } = useLanguage();
+  const pages = useWorkspacePages();
+  const { activate: activatePage } = pages;
+  const [splitEditor, setSplitEditor] = useState(false);
+  const [splitRatio, setSplitRatio] = useState(50);
+  const splitActive = !mobile && splitEditor && !!pages.active;
+  const tabBar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const activeTab = tabBar.current?.querySelector('[aria-current="page"]');
+    if (activeTab && tabBar.current) {
+      const tabBounds=activeTab.getBoundingClientRect(), barBounds=tabBar.current.getBoundingClientRect();
+      if(tabBounds.right>barBounds.right) tabBar.current.scrollLeft+=tabBounds.right-barBounds.right+30;
+      else if(tabBounds.left<barBounds.left) tabBar.current.scrollLeft-=barBounds.left-tabBounds.left;
+    }
+  }, [pages.active, pages.pages.length]);
   const [workspacePanel, setWorkspacePanel] = useState<"catalog" | "connect" | null>(null);
   const [catalogExpanded, setCatalogExpanded] = useState(() => !mobile && matchMedia("(min-width: 1061px)").matches);
   const [dockView, setDockView] = useState<"catalog" | "outline">(() => project.topology.nodes.length ? "outline" : "catalog");
@@ -645,7 +661,6 @@ function Workspace({
   const [quickPort, setQuickPort] = useState<{id:string; name:string} | null>(null);
   const [connectOrigin, setConnectOrigin] = useState<{id:string;name:string}|null>(null);
   const [bulkDeviceId, setBulkDeviceId] = useState<string | null>(null);
-  const [editorTarget, setEditorTarget] = useState<DeviceAction | undefined>();
   const [canvasNotice, setCanvasNotice] = useState("");
   const [bundleCables, setBundleCables] = useState(() => {
     try { return localStorage.getItem("network-studio-bundle-cables") === "true"; } catch { return false; }
@@ -679,15 +694,13 @@ function Workspace({
   const [zoom, setZoom] = useState(()=>project.topology.nodes.length>150 ? .15 : 1);
   const [camera,setCamera]=useState<{x:number;y:number;zoom:number;width:number;height:number}|null>(null);
   const [selection, setSelection] = useState<string[]>([]);
-  const [initialPort, setInitialPort] = useState<string>();
   const [clipboard, setClipboard] = useState<string[]>([]);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  type WorkflowPage = "preparation" | "scripts" | "plan" | "simulation";
+  const [workflowPages, setWorkflowPages] = useState<WorkflowPage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null),
     [vendorFilter, setVendorFilter] = useState("cisco"),
     [search, setSearch] = useState(""),
-    [dialog, setDialog] = useState<"preparation" | "scripts" | "plan" | "simulation" | null>(
-      null,
-    ),
     [preparation, setPreparation] = useState<ReturnType<typeof prepareDeployment> | null>(null),
     [preparedRevision, setPreparedRevision] = useState(""),
     [qualificationMode, setQualificationMode] = useState<QualificationMode>("lab"),
@@ -698,6 +711,7 @@ function Workspace({
     [configIndex, setConfigIndex] = useState(0),
     [error, setError] = useState(""),
     [copied, setCopied] = useState(false);
+  const scriptsStale = useMemo(() => workflowPages.includes("scripts") && preparedRevision !== exportProject({ ...project, topology: history.present }), [workflowPages, preparedRevision, project, history.present]);
   const dossierRequest = useRef(0);
   useEffect(() => {
     return () => {
@@ -705,8 +719,7 @@ function Workspace({
     };
   }, [dossierDownload]);
   useEffect(() => () => { dossierRequest.current++; }, []);
-  const [panel, setPanel] = useState<
-    | "device"
+  type ToolPanel =
     | "sites"
     | "security"
     | "change"
@@ -723,9 +736,9 @@ function Workspace({
     | "learning"
     | "acceptance"
     | "agency"
-    | "productivity"
-    | null
-  >(null);
+    | "productivity";
+  const [toolPanels, setToolPanels] = useState<ToolPanel[]>([]);
+  const [devicePages, setDevicePages] = useState<{id:string; port?:string; target?:DeviceAction}[]>([]);
   const [siteFilter, setSiteFilter] = useState("all");
   const [base, setBase] = useState("192.168.1.0"),
     [prefix, setPrefix] = useState(24),
@@ -860,7 +873,6 @@ function Workspace({
     setSelectedId(null);
     setSelection([]);
     setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); setAlignmentGuides([]);
-    setPanel(null);
     setPlan(updated.present.plan ?? []);
     setSimulation(null);
     setBaseline(null);
@@ -935,7 +947,7 @@ function Workspace({
     save({ ...current, nodes: [...current.nodes, node] });
     setSelectedId(node.id);
     setSelection([node.id]);
-    setPanel(null); setQuickPort(null); setEditorTarget(undefined); setInitialPort(undefined);
+    activatePage(null); setQuickPort(null);
     setPropertyTab("summary");
     setError("");
   }
@@ -1004,16 +1016,25 @@ function Workspace({
       ),
     });
   }
-  function open(which: typeof dialog) {
-    dossierRequest.current++;
-    setDossierDownload(null);
-    setExportingDossier(false);
-    setPanel(null);
-    setDialog(which);
+  function closeWorkflow(which: WorkflowPage) {
+    setWorkflowPages(current => current.filter(page=>page!==which));
+    if (which==="preparation" || which==="scripts") {
+      dossierRequest.current++;
+      setDossierDownload(null);
+      setExportingDossier(false);
+    }
+  }
+  function open(which: WorkflowPage) {
+    if (which==="preparation" || which==="scripts") {
+      dossierRequest.current++;
+      setDossierDownload(null);
+      setExportingDossier(false);
+      setWorkflowPages(current=>[...current.filter(page=>page!=="preparation"&&page!=="scripts"),which]);
+    } else {
+      setWorkflowPages(current=>current.includes(which)?current:[...current,which]);
+    }
+    activatePage("workflow:"+which);
     setError("");
-    setSimulation(null);
-    setBaseline(null);
-    setFailureEdge("");
   }
   function reviewDeployment() {
     try {
@@ -1099,20 +1120,21 @@ function Workspace({
   }
   function applyPlan() {
     save({ ...ref.current, plan });
-    setDialog(null);
+    closeWorkflow("plan");
   }
   const selectDevice = useCallback((id: string, port?: string, target?: DeviceAction) => {
-    setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); setSelectedId(id); setSelection([id]); setInitialPort(port); setStageOpen(null); setWorkspacePanel(null);
-    setEditorTarget(target); setQuickPort(null); setMobilePropertiesOpen(false);
-    setDialog(null); setPanel("device"); setError("");
-  }, []);
+    setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); setSelectedId(id); setSelection([id]); setStageOpen(null); setWorkspacePanel(null);
+    setQuickPort(null); setMobilePropertiesOpen(false);
+    setDevicePages(current => current.some(page => page.id === id) ? current.map(page=>page.id===id&&(port||target)?{id,port,target}:page) : [...current, {id, port, target}]);
+    activatePage("device:"+id); setError("");
+  }, [activatePage]);
   const editPortQuickly = useCallback((id:string,name:string) => {
     const node=ref.current.nodes.find(item=>item.id===id);
     const port=node?.data.ports.find(item=>item.name===name);
     if(!node || !port || !supportsQuickPort(node.data) || port.mode==="routed"){selectDevice(id,name);return;}
-    setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false);setSelectedId(id);setSelection([id]);setStageOpen(null);setPanel(null);setQuickPort({id,name});
+    setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false);setSelectedId(id);setSelection([id]);setStageOpen(null);activatePage(null);setQuickPort({id,name});
     if(mobile)setMobilePropertiesOpen(true);else setPropertiesOpen(true);
-  },[mobile,selectDevice]);
+  },[mobile,selectDevice,activatePage]);
   function duplicateSelected(ids: string[]) {
     const result = duplicateCanvasSelection(ref.current, ids);
     if (!result.nodeIds.length) return;
@@ -1167,9 +1189,9 @@ function Workspace({
     const selectedSet = new Set(selectedIds);
     return nodes.map(node => ({ ...node, hidden: !visible(node.id), selected: selectedSet.has(node.id), data: nodePresentation.get(node.id) ?? node.data }));
   }, [nodes, visible, selectedIds, nodePresentation]);
-  function showPanel(next: typeof panel) {
-    setDialog(null);
-    setPanel(next);
+  function showPanel(next: ToolPanel) {
+    setToolPanels(current => current.includes(next) ? current : [...current,next]);
+    activatePage("tool:"+next);
     setError("");
   }
   const pickCable = useCallback((ids:string[],logicalId?:string,edit=false)=>{
@@ -1275,7 +1297,7 @@ function Workspace({
     if (!edge) return;
     const a=graphIndex.siteById.get(edge.source)?.id,b=graphIndex.siteById.get(edge.target)?.id;
     if (a!==b) setSiteFilter("all"); else if (!visible(edge.source)) setSiteFilter(a??"all");
-    setCanvasView("physical"); setFocusedLogicalId(null); setEditingCableRoute(false); setCableInspectorIds(null); setSelection([]); setSelectedId(null); setFocusedCableId(id);
+    activatePage(null); setCanvasView("physical"); setFocusedLogicalId(null); setEditingCableRoute(false); setCableInspectorIds(null); setSelection([]); setSelectedId(null); setFocusedCableId(id);
     window.setTimeout(() => void instance.current?.fitView({ ...fitOptions, nodes: [{ id: edge.source }, { id: edge.target }] }), 80);
   }
   const siteFrames = useMemo(() => {
@@ -1300,6 +1322,7 @@ function Workspace({
       frame.y < other.y + other.height && frame.y + frame.height > other.y));
   }, [history.present, nodes, graphIndex, visibleSite]);
   function openDock(view:"catalog"|"outline") {
+    activatePage(null);
     setStageOpen(null);
     setDockView(view);
     if(mobile)setWorkspacePanel("catalog");
@@ -1347,7 +1370,7 @@ function Workspace({
               pendingOutlineFocus.current=node.id;
               if(canvasView!=="physical"){instance.current=null;setCanvasView("physical");}
               if(mobile)setWorkspacePanel(null);
-              setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false); setSelectedId(node.id); setSelection([node.id]); setInitialPort(undefined);
+              setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false); setSelectedId(node.id); setSelection([node.id]);
               requestAnimationFrame(centerOutlineDevice);
             }} onDoubleClick={() => selectDevice(node.id)}>
               <Icon size={16}/><span><strong>{node.data.hostname}</strong><small>{node.data.model ?? t(kinds[node.data.kind].name)}</small></span>
@@ -1524,15 +1547,19 @@ function Workspace({
       setConnectOrigin(null);
       setWorkspacePanel(id);
     } else if (id === "prepare") {
-      reviewDeployment();
+      if (workflowPages.includes("scripts")) activatePage("workflow:scripts");
+      else if (workflowPages.includes("preparation")) activatePage("workflow:preparation");
+      else reviewDeployment();
     } else if (id === "organize") {
       save(layoutTopology(ref.current, mobile ? "vertical" : "horizontal"));
       setTimeout(() => void instance.current?.fitView(fitOptions), 50);
     } else if (id === "plan") {
-      setPlan(topology.plan ?? []);
+      if (!workflowPages.includes("plan")) setPlan(topology.plan ?? []);
       open("plan");
     } else if (id === "simulation") {
       open("simulation");
+    } else if (id === "device") {
+      if (selected) selectDevice(selected.id);
     } else {
       showPanel(id);
     }
@@ -1558,6 +1585,8 @@ function Workspace({
     </nav>
   );
   const switchView = (view: typeof canvasView) => {
+    activatePage(null);
+    if (canvasView === view) return;
     setCanvasView(view); setEditingCableRoute(false); setFocusedCableId(null); setFocusedLogicalId(null); setSelection([]); setSelectedId(null); setEditorMenu(null);
   };
   const changeCableGrouping = (grouped: boolean) => {
@@ -1571,7 +1600,7 @@ function Workspace({
   const selectedDevice = selectedIds.length === 1 ? graphIndex.byId.get(selectedIds[0]) : undefined;
   const bulkDevice = bulkDeviceId ? graphIndex.byId.get(bulkDeviceId) : undefined;
   const closeQuickPort = () => {setQuickPort(null);setPropertyTab("ports");setMobilePropertiesOpen(false);};
-  const openBulk = (id:string) => {setMobilePropertiesOpen(false);setQuickPort(null);setBulkDeviceId(id);};
+  const openBulk = (id:string) => {setMobilePropertiesOpen(false);setQuickPort(null);setBulkDeviceId(id);activatePage("bulk:"+id);};
   const showOutput = (tab: "diagnostics" | "scripts") => { setOutputTab(tab); setChecksOpen(true); };
   const documentViews = [
     {key:"physical", icon: Cable, name: mobileText("Physique", "Physical")},
@@ -1636,7 +1665,7 @@ function Workspace({
     </div>
   );
   return (
-    <>
+    <WorkspacePages.Provider value={pages}>
       <div className={`workspace workspace-popup ide-workspace ${mobile ? "" : "desktop-workspace"} ${dockedCatalog || stageDocked ? "catalog-open" : ""} ${!mobile && propertiesOpen ? "properties-open" : ""}`} style={{"--dock-width": `${dockWidth}px`, "--properties-width": `${propertiesWidth}px`} as CSSProperties}>
         {!mobile && <div className="ide-menubar">
           {editorMenus}
@@ -1668,24 +1697,23 @@ function Workspace({
           }
         }}>
           <div className="canvas-header">
-            {mobile ? <div className="project-heading">
-              <Network size={16} aria-hidden="true"/>
-              <input aria-label={t("Nom du projet")} title={project.name} value={project.name}
-                onChange={event => onRename(event.target.value.trim() ? event.target.value : project.name)} />
-            </div> : <nav className="ide-document-tabs" aria-label={mobileText("Vues du projet", "Project views")}>{documentViews.map(({key,name,icon:Icon})=><button key={key} type="button" aria-current={canvasView===key?"page":undefined} onClick={()=>switchView(key)}><Icon size={15}/>{name}</button>)}</nav>}
-            <div className="canvas-header-actions">{siteSelector}</div>
+            {mobile && <div className="mobile-project-strip"><input aria-label={t("Nom du projet")} title={project.name} value={project.name} onChange={event => onRename(event.target.value.trim() ? event.target.value : project.name)}/>{siteSelector}</div>}
+            <nav ref={tabBar} className="ide-document-tabs" aria-label={mobileText("Onglets du projet", "Project tabs")}>
+              {documentViews.map(({key,name,icon:Icon})=><button key={key} type="button" aria-current={!pages.active&&canvasView===key?"page":undefined} onClick={()=>switchView(key)}><Icon size={15}/>{name}</button>)}
+              {pages.pages.map(page=><div className="ide-page-tab" key={page.id} data-active={pages.active===page.id}><button type="button" aria-current={pages.active===page.id?"page":undefined} title={page.title} onClick={()=>activatePage(page.id)}>{page.title.split(" — ")[0]}</button><button type="button" className="ide-tab-close" title={mobileText("Fermer l’onglet", "Close tab")} aria-label={mobileText("Fermer", "Close")+" "+page.title} onClick={page.close}><X size={14}/></button></div>)}
+            </nav>
+            {!mobile && <div className="canvas-header-actions">{!pages.active || splitActive ? siteSelector : null}{pages.active && <button className="icon-button" aria-pressed={splitEditor} aria-label={mobileText("Diviser l’éditeur", "Split editor")} title={mobileText("Afficher le plan à côté de l’outil", "Show canvas beside tool")} onClick={()=>setSplitEditor(value=>!value)}><PanelRight size={17}/></button>}</div>}
           </div>
+          <div className="ide-document-body" data-split={splitActive} style={{"--editor-split":`${splitRatio}%`} as CSSProperties}>
+          <div className="ide-canvas-content" inert={!!pages.active&&!splitActive} data-hidden={!!pages.active&&!splitActive}>
           <div className="drawing-toolbar" role="toolbar" aria-label={language === "fr" ? "Outils du plan" : "Canvas tools"}>
-            {mobile && <select className="canvas-view-select" aria-label={language==="fr"?"Vue du plan":"Canvas view"} value={canvasView==="physical" && bundleCables ? "physical-grouped" : canvasView} onChange={event=>{const view=event.target.value;if(view==="physical"||view==="physical-grouped"){switchView("physical");changeCableGrouping(view==="physical-grouped");}else switchView(view as typeof canvasView);}}>
-              <option value="physical">{language==="fr"?"Physique":"Physical"}</option><option value="physical-grouped">{language==="fr"?"Câbles groupés":"Bundled cables"}</option><option value="logical">{language==="fr"?"Logique":"Logical"}</option><option value="sites">{language==="fr"?"Multisite":"Multisite"}</option>
-            </select>}
             {mobile&&canvasView!=="physical"&&<button aria-label={language==="fr"?"Ouvrir le panneau de navigation":"Open navigation panel"} title={language==="fr"?"Topologie":"Topology"} onClick={()=>openDock("outline")}><ListTree size={18}/></button>}
             {canvasView==="physical" && <><button className="drawing-add" aria-label={language==="fr"?"Équipement":"Device"} title={language==="fr"?"Ajouter un équipement":"Add device"} aria-expanded={mobile ? workspacePanel === "catalog" : dockedCatalog && dockView === "catalog"} onClick={()=>openDock("catalog")}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
             <button aria-label={language==="fr"?"Relier":"Connect"} title={language==="fr"?"Relier deux ports":"Connect ports"} onClick={() => openTool("connect")} disabled={!canStartConnection}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
             <span className="toolbar-divider" aria-hidden="true"/>
             <button aria-pressed={multiSelect} title={language === "fr" ? "Sélection multiple" : "Multi-select"} aria-label={language === "fr" ? "Sélection multiple" : "Multi-select"} onClick={() => setMultiSelect(value => !value)}><MousePointer2 size={17}/></button>
             </>}<div className="workspace-history">{historyButtons}</div>
-            {!mobile && canvasView==="physical" && <button aria-pressed={bundleCables} aria-label={mobileText("Regrouper les câbles", "Bundle cables")} title={mobileText("Regrouper les câbles", "Bundle cables")} onClick={()=>changeCableGrouping(!bundleCables)}><Layers3 size={17}/></button>}
+            {canvasView==="physical" && <button aria-pressed={bundleCables} aria-label={mobileText("Regrouper les câbles", "Bundle cables")} title={mobileText("Regrouper les câbles", "Bundle cables")} onClick={()=>changeCableGrouping(!bundleCables)}><Layers3 size={17}/></button>}
             <button aria-label={mobileText("Afficher les propriétés", "Show properties")} title={mobileText("Propriétés", "Properties")} aria-pressed={mobile ? mobilePropertiesOpen : propertiesOpen} onClick={() => mobile ? setMobilePropertiesOpen(true) : setPropertiesOpen(value => !value)}><PanelRight size={17}/></button>
           </div>
           {canvasView!=="physical" ? <DeferredPanel><ArchitectureView key={canvasView+"-"+visibleSite} project={architectureProject} mode={canvasView} site={visibleSite==="all"?undefined:visibleSite} language={language} onDevice={selectDevice} onSite={id=>{setSiteFilter(id);setCanvasView("physical");}} onLinks={setCableInspectorIds} onLogical={()=>openTool("sites")} onArrange={(positions:DiagramPosition[])=>{const view=canvasView==="sites"?"multisite":"routing";const site=canvasView==="logical"&&visibleSite!=="all"?visibleSite:undefined;const previous=(ref.current.diagramPositions??[]).filter(position=>position.view!==view||position.site!==site);save({...ref.current,diagramPositions:[...previous,...positions]});}}/></DeferredPanel> : <div
@@ -1729,7 +1757,7 @@ function Workspace({
               onNodeClick={(event, node) => {
                 flowViewport.current?.focus({preventScroll:true});
                 setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false);
-                setInitialPort(undefined);
+
                 if (selectedId !== node.id) { setQuickPort(null); setPropertyTab("summary"); }
                 setSelectedId(node.id);
                 setSelection(current => multiSelect || event.shiftKey || event.ctrlKey || event.metaKey ? current.includes(node.id) ? current.filter(id => id !== node.id) : [...current, node.id] : [node.id]);
@@ -1788,7 +1816,7 @@ function Workspace({
               </div>
             )}
           </div>}
-          {error && !dialog && (
+          {error && !pages.active?.startsWith("workflow:") && (
             <div role="alert" className="error canvas-error">
               {error}
               <button onClick={() => setError("")} aria-label={t("Fermer")}>
@@ -1797,6 +1825,13 @@ function Workspace({
             </div>
           )}
           {canvasNotice && <div className="canvas-notice" role="status"><span>{canvasNotice}</span><button className="icon-button" aria-label={t("Fermer")} onClick={()=>setCanvasNotice("")}><X size={15}/></button></div>}
+          </div>
+          {splitActive && <div className="ide-document-divider" role="separator" aria-label={mobileText("Redimensionner les éditeurs", "Resize editors")} aria-orientation="vertical" aria-valuemin={25} aria-valuemax={75} aria-valuenow={splitRatio} tabIndex={0}
+            onPointerDown={event=>event.currentTarget.setPointerCapture(event.pointerId)}
+            onPointerMove={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))return;const bounds=event.currentTarget.parentElement!.getBoundingClientRect();setSplitRatio(Math.max(25,Math.min(75,Math.round((event.clientX-bounds.left)/bounds.width*100))));}}
+            onKeyDown={event=>{if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();setSplitRatio(value=>Math.max(25,Math.min(75,value+(event.key==="ArrowRight"?5:-5))));}}}/>}
+          <div className="ide-page-host" ref={pages.setHost} hidden={!pages.active}/>
+          </div>
           {!mobile && checksOpen && <section className="ide-diagnostics" aria-label={mobileText("Sortie du projet", "Project output")} style={{height:outputHeight}}>
             <DockResize side="bottom" value={outputHeight} change={setOutputHeight} label={mobileText("Redimensionner le panneau de sortie", "Resize output panel")}/>
             <header><nav className="ide-output-tabs" aria-label={mobileText("Sortie", "Output")}><button aria-pressed={outputTab==="diagnostics"} onClick={()=>setOutputTab("diagnostics")}><AlertTriangle size={15}/>{mobileText("Diagnostics", "Diagnostics")} <b>{auditCount}</b></button><button aria-pressed={outputTab==="scripts"} onClick={()=>setOutputTab("scripts")}><Terminal size={15}/>{mobileText("Scripts", "Scripts")}</button></nav><button className="icon-button" aria-label={mobileText("Fermer le panneau de sortie", "Close output panel")} onClick={() => setChecksOpen(false)}><X size={15}/></button></header>
@@ -1819,30 +1854,33 @@ function Workspace({
         </Modal>
       )}
       {searchOpen && <CommandPalette availability={availability} run={openTool} close={closeSearch} devices={nodes.map(node => ({ id: node.id, name: node.data.hostname, description: `${node.data.model ?? node.data.vendor} · ${siteFor(topology, node.data).name}`, keywords: [node.data.vendor, node.data.management?.address, ...node.data.ports.map(port => port.address)].join(" ") }))} openDevice={focusDevice}/>}
-      {cableInspectorIds && <CableInspector topology={topology} edgeIds={cableInspectorIds} focusedId={focusedCable?.id} close={() => setCableInspectorIds(null)} focus={showCableOnCanvas}/>}
+      {cableInspectorIds && <PageScope id="cables"><CableInspector topology={topology} edgeIds={cableInspectorIds} focusedId={focusedCable?.id} close={() => setCableInspectorIds(null)} focus={showCableOnCanvas}/></PageScope>}
       {workspacePanel === "connect" && (
-        <Modal title={language === "fr" ? "Relier deux ports" : "Connect two ports"} close={() => setWorkspacePanel(null)} wide>
+        <PageScope id="connect"><Modal title={language === "fr" ? "Relier deux ports" : "Connect two ports"} close={() => setWorkspacePanel(null)} wide>
           <ConnectionPicker initialSource={connectOrigin?.id ?? (selectedIds.length === 1 ? selectedIds[0] : undefined)} initialSourceHandle={connectOrigin?.name} nodes={nodes.filter(node => visible(node.id))} edges={edges} physical={topology.physical} onConnect={(connection, medium, autoTrunk) => {
             connect(connection, medium, autoTrunk);
             setWorkspacePanel(null);
           }} />
-        </Modal>
+        </Modal></PageScope>
       )}
       {confirmRemove && <Modal title={language === "fr" ? "Supprimer les équipements" : "Delete devices"} close={() => setConfirmRemove(false)}><div className="project-management-form"><p>{selectedIds.length} {language === "fr" ? "équipements sélectionnés. Les liaisons associées seront supprimées. Cette opération peut être annulée." : "selected devices. Their links will be removed. This operation can be undone."}</p><button className="danger" onClick={() => { save(removeCanvasSelection(ref.current, selectedIds)); setSelection([]); setSelectedId(null); setConfirmRemove(false); }}>{language === "fr" ? "Confirmer" : "Confirm"}</button></div></Modal>}
-      {bulkDevice && <Modal title={`${mobileText("Modifier plusieurs ports", "Edit multiple ports")} · ${bulkDevice.data.hostname}`} close={()=>setBulkDeviceId(null)} wide><BulkPortEditor device={bulkDevice.data} lang={language} connectedPorts={graphIndex.occupied.get(bulkDevice.id)??[]} onApply={ports=>{const count=ports.filter((port,i)=>port!==bulkDevice.data.ports[i]).length;updateDeviceById(bulkDevice.id,{ports});setBulkDeviceId(null);setCanvasNotice(mobileText(`${count} ports modifiés.`,`${count} ports updated.`));}}/></Modal>}
-      {panel === "device" && selected && <DeferredPanel><DeviceEditorDialog key={`${selected.id}-${initialPort ?? ""}-${editorTarget?.section??""}-${editorTarget?.page??""}`} topology={topology} id={selected.id} initialPort={initialPort} initialSection={editorTarget?.section} initialPage={editorTarget?.page} close={() => setPanel(null)} save={save}/></DeferredPanel>}
+      {bulkDevice && <PageScope id={"bulk:"+bulkDevice.id}><Modal title={`${mobileText("Modifier plusieurs ports", "Edit multiple ports")} · ${bulkDevice.data.hostname}`} close={()=>setBulkDeviceId(null)} wide><BulkPortEditor device={bulkDevice.data} lang={language} connectedPorts={graphIndex.occupied.get(bulkDevice.id)??[]} onApply={ports=>{const count=ports.filter((port,i)=>port!==bulkDevice.data.ports[i]).length;updateDeviceById(bulkDevice.id,{ports});setBulkDeviceId(null);setCanvasNotice(mobileText(`${count} ports modifiés.`,`${count} ports updated.`));}}/></Modal></PageScope>}
+      {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={topology} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
+      {toolPanels.map(panel => {
+        const closePanel = () => setToolPanels(current=>current.filter(item=>item!==panel));
+        return <PageScope key={panel} id={"tool:"+panel}>
       {panel === "sites" && (
-        <Modal title={t("Gestion multisite")} close={() => setPanel(null)} wide>
+        <Modal title={t("Gestion multisite")} close={closePanel} wide>
           <DeferredPanel><SiteManager topology={topology} change={save} /></DeferredPanel>
         </Modal>
       )}
-      {panel === "agency" && <Modal title={language === "fr" ? "Recette des agences" : "Agency acceptance"} close={() => setPanel(null)} wide><DeferredPanel><AgencyAcceptance topology={topology} change={save} download={download} openDevice={selectDevice} open={id => { setPanel(null); openTool(id); }}/></DeferredPanel></Modal>}
-      {panel === "acceptance" && <Modal title={language === "fr" ? "Plan de recette et dépendances" : "Acceptance plan and dependencies"} close={() => setPanel(null)} wide><DeferredPanel><AcceptancePanel topology={topology} change={save} download={download}/></DeferredPanel></Modal>}
-      {panel === "productivity" && <Modal title={language === "fr" ? "Modèles et modifications groupées" : "Templates and batch changes"} close={() => setPanel(null)} wide><DeferredPanel><ProductivityPanel topology={topology} change={save} create={onCreateProject}/></DeferredPanel></Modal>}
+      {panel === "agency" && <Modal title={language === "fr" ? "Recette des agences" : "Agency acceptance"} close={closePanel} wide><DeferredPanel><AgencyAcceptance topology={topology} change={save} download={download} openDevice={selectDevice} open={openTool}/></DeferredPanel></Modal>}
+      {panel === "acceptance" && <Modal title={language === "fr" ? "Plan de recette et dépendances" : "Acceptance plan and dependencies"} close={closePanel} wide><DeferredPanel><AcceptancePanel topology={topology} change={save} download={download}/></DeferredPanel></Modal>}
+      {panel === "productivity" && <Modal title={language === "fr" ? "Modèles et modifications groupées" : "Templates and batch changes"} close={closePanel} wide><DeferredPanel><ProductivityPanel topology={topology} change={save} create={onCreateProject}/></DeferredPanel></Modal>}
       {panel === "ipam" && (
         <Modal
           title={t("IPAM — inventaire des adresses IPv4")}
-          close={() => setPanel(null)}
+          close={closePanel}
           wide
         >
           <DeferredPanel><IpamInventoryPanel topology={topology} /></DeferredPanel>
@@ -1851,21 +1889,21 @@ function Workspace({
       {panel === "physical" && (
         <Modal
           title={t("Infrastructure physique")}
-          close={() => setPanel(null)}
+          close={closePanel}
           wide
         >
           <DeferredPanel><PhysicalRackPanel topology={topology} change={save} /></DeferredPanel>
         </Modal>
       )}
       {panel === "monitor" && (
-        <Modal title={t("Supervision réseau")} close={() => setPanel(null)} wide>
+        <Modal title={t("Supervision réseau")} close={closePanel} wide>
           <DeferredPanel><MonitorPanel nodes={topology.nodes} onDependenciesChange={(id, upstreamIds) => updateDeviceById(id, { monitorUpstreamIds: upstreamIds })} /></DeferredPanel>
         </Modal>
       )}
       {(panel === "security" || panel === "change") && (
         <Modal
           title={t(panel === "change" ? "Modifier un réseau existant" : "Centre de sécurité et vérifications")}
-          close={() => setPanel(null)}
+          close={closePanel}
           wide
         >
           <DeferredPanel><SecurityCenter
@@ -1878,59 +1916,60 @@ function Workspace({
         </Modal>
       )}
       {panel === "diagrams" && (
-        <Modal title={t("Schémas réseau L1 / L2 / L3")} close={() => setPanel(null)} wide>
+        <Modal title={t("Schémas réseau L1 / L2 / L3")} close={closePanel} wide>
           <DeferredPanel><DiagramExport project={{ ...project, topology }} initialView={canvasView==="logical"?"routing":canvasView==="sites"?"multisite":"physical"} initialSite={visibleSite==="all"?undefined:visibleSite} canvasSource={canvasView==="physical"?{getDevices:printDevices,subscribe:cableLabelStore.subscribe,snapshot:cableLabelStore.snapshot}:undefined}/></DeferredPanel>
         </Modal>
       )}
       {panel === "flow-policies" && (
-        <Modal title={t("Matrice des flux")} close={() => setPanel(null)} wide>
+        <Modal title={t("Matrice des flux")} close={closePanel} wide>
           <DeferredPanel><FlowPolicyPanel topology={topology} update={updateDeviceById} download={download}/></DeferredPanel>
         </Modal>
       )}
       {panel === "ipv6" && (
-        <Modal title={t("Planification IPv6")} close={() => setPanel(null)} wide>
+        <Modal title={t("Planification IPv6")} close={closePanel} wide>
           <DeferredPanel><Ipv6Planner topology={topology} onChange={save}/></DeferredPanel>
         </Modal>
       )}
       {panel === "lab" && (
-        <Modal title={t("Laboratoires et validation externe")} close={() => setPanel(null)} wide>
+        <Modal title={t("Laboratoires et validation externe")} close={closePanel} wide>
           <DeferredPanel><LabExchange project={{ ...project, topology }}/></DeferredPanel>
         </Modal>
       )}
       {panel === "inventory-export" && (
-        <Modal title={t("Inventaire et exports CSV")} close={() => setPanel(null)} wide>
+        <Modal title={t("Inventaire et exports CSV")} close={closePanel} wide>
           <DeferredPanel><InventoryExport topology={topology}/></DeferredPanel>
         </Modal>
       )}
       {panel === "materials" && (
-        <Modal title={t("Nomenclature et budget")} close={() => setPanel(null)} wide>
+        <Modal title={t("Nomenclature et budget")} close={closePanel} wide>
           <DeferredPanel><MaterialBudget topology={topology}/></DeferredPanel>
         </Modal>
       )}
       {panel === "learning" && (
-        <Modal title={t("Exercices pratiques")} close={() => setPanel(null)} wide>
+        <Modal title={t("Exercices pratiques")} close={closePanel} wide>
           <DeferredPanel><LearningLabs project={{ ...project, topology }} onCreate={(exercise) => {
-            setPanel(null);
-            onCreateProject(exercise);
+                    onCreateProject(exercise);
           }}/></DeferredPanel>
         </Modal>
       )}
       {panel === "guide" && (
         <Modal
           title={t("Guide réseau pour débutants")}
-          close={() => setPanel(null)}
+          close={closePanel}
           wide
         >
           <DeferredPanel><TechnologyGuide /></DeferredPanel>
         </Modal>
       )}
-      {dialog && (
-        <Modal key={dialog} wide title={t({
+        </PageScope>;
+      })}
+      {workflowPages.map(dialog => (
+        <PageScope id={"workflow:"+dialog} key={dialog}><Modal key={dialog} wide title={t({
           preparation: "Préparer la mise en service",
           scripts: "Scripts et guides réseau",
           plan: "Plan d’adressage VLSM",
           simulation: "Simulation de connectivité",
-        }[dialog])} close={() => open(null)}>
+        }[dialog])} close={() => closeWorkflow(dialog)}>
             {dialog === "preparation" && preparation && (
               <DeploymentPreparation
                 preparation={preparation}
@@ -1941,12 +1980,13 @@ function Workspace({
                 onEvidenceImport={setQualificationEvidence}
                 onMode={setQualificationMode}
                 onEvidence={(id, value) => setQualificationEvidence((current) => ({ ...current, [id]: value }))}
-                onClose={() => open(null)}
+                onClose={() => closeWorkflow(dialog)}
                 onGenerate={generate}
               />
             )}
             {dialog === "scripts" && (
               <>
+                {scriptsStale && <p className="error" role="alert">{language==="fr"?"Le projet a changé. Relancez les contrôles avant d’utiliser ces scripts.":"The project changed. Run the checks again before using these scripts."}</p>}
                 <div className="script-workbench-header">
                   <label>{language === "fr" ? "Fichier de configuration" : "Configuration file"}
                     <select value={configIndex} onChange={(event) => { setConfigIndex(Number(event.target.value)); setCopied(false); }}>
@@ -1961,7 +2001,7 @@ function Workspace({
                 <textarea
                   className="script-editor"
                   aria-label={language === "fr" ? "Configuration générée" : "Generated configuration"}
-                  readOnly={qualificationMode === "intervention" || exportingDossier}
+                  readOnly={qualificationMode === "intervention" || exportingDossier || scriptsStale}
                   value={configs[configIndex]?.text ?? ""}
                   onChange={(e) => {
                     setDossierDownload(null);
@@ -1979,11 +2019,12 @@ function Workspace({
                     <p>{configs[configIndex].instructions}</p>
                   </details>
                 )}
-                {configs[configIndex]?.attachments?.map(attachment => <details className="settings-card" key={attachment.filename}><summary>{language === "fr" ? "Candidat à qualifier" : "Candidate to qualify"} · {attachment.filename}</summary><textarea className="script-editor" aria-label={attachment.filename} readOnly value={attachment.text}/><button className="secondary" onClick={() => download(attachment.filename, attachment.text)}>{language === "fr" ? "Télécharger" : "Download"}</button></details>)}
+                {configs[configIndex]?.attachments?.map(attachment => <details className="settings-card" key={attachment.filename}><summary>{language === "fr" ? "Candidat à qualifier" : "Candidate to qualify"} · {attachment.filename}</summary><textarea className="script-editor" aria-label={attachment.filename} readOnly value={attachment.text}/><button className="secondary" disabled={scriptsStale} onClick={() => download(attachment.filename, attachment.text)}>{language === "fr" ? "Télécharger" : "Download"}</button></details>)}
                 <div className="modal-actions script-actions">
                   <button className="secondary" onClick={reviewDeployment}>{t("Retour aux contrôles")}</button>
                   <button
                     className="secondary"
+                    disabled={scriptsStale}
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(
@@ -1999,6 +2040,7 @@ function Workspace({
                   </button>
                   <button
                     className="secondary"
+                    disabled={scriptsStale}
                     onClick={() =>
                       download(
                         configs[configIndex].filename,
@@ -2009,12 +2051,12 @@ function Workspace({
                     <Download size={16} />
                     {language === "fr" ? "Fichier" : "File"}
                   </button>
-                  {dossierDownload ? (
+                  {dossierDownload && !scriptsStale ? (
                     <a className="primary report-download" href={dossierDownload.url} download={dossierDownload.filename}>
                       <Download size={16} /> {t("Télécharger le ZIP")}
                     </a>
                   ) : (
-                    <button className="primary" onClick={zip} disabled={exportingDossier || !configs.length}>
+                    <button className="primary" onClick={zip} disabled={scriptsStale || exportingDossier || !configs.length}>
                       <Download size={16} />
                       {t(exportingDossier ? "Préparation du dossier…" : qualificationMode === "lab" ? "Préparer le ZIP laboratoire" : "Préparer le ZIP intervention")}
                     </button>
@@ -2250,7 +2292,7 @@ function Workspace({
                     {simulation.reachable && !baseline && (
                       <button
                         className="secondary"
-                        onClick={() => setDialog(null)}
+                        onClick={() => closeWorkflow("simulation")}
                       >
                         Afficher le chemin
                       </button>
@@ -2290,9 +2332,9 @@ function Workspace({
                 {error}
               </p>
             )}
-        </Modal>
-      )}
-    </>
+        </Modal></PageScope>
+      ))}
+    </WorkspacePages.Provider>
   );
 }
 export default App;

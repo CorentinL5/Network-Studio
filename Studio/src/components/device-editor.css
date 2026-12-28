@@ -410,11 +410,11 @@
 }
 .device-editor .settings-page > details:not([open]) { padding-bottom: 0; }
 .device-editor .settings-page > details summary { padding: 10px 0; }
-.studio-dialog:has(.device-editor).wide {
+dialog.studio-dialog:has(.device-editor).wide {
   width: min(1120px, calc(100vw - 48px));
 }
 @media (max-width: 700px) {
-  .studio-dialog:has(.device-editor).wide {
+  dialog.studio-dialog:has(.device-editor).wide {
     width: 100vw;
     max-width: 100vw;
     height: calc(100dvh - 8px);

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
+import { DockedPage } from "./WorkspacePages";
+import { usePageScope } from "./workspacePageState";
 import { useLanguage } from "../i18n/Language";
 export function Modal({
   title,
@@ -12,6 +14,12 @@ export function Modal({
   close: () => void;
   wide?: boolean;
 }) {
+  const page = usePageScope();
+  if (wide && page) return <DockedPage {...page} title={title} close={close}>{children}</DockedPage>;
+  return <NativeModal title={title} close={close} wide={wide}>{children}</NativeModal>;
+}
+
+function NativeModal({ title, children, close, wide }: { title: string; children: ReactNode; close: () => void; wide: boolean }) {
   const { t, language } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();

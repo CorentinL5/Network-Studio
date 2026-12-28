@@ -1,4 +1,4 @@
-# Network Studio 0.8.27
+# Network Studio 0.8.28
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -14,6 +14,10 @@ npm run dev
 ```
 
 Node.js 24 est recommandé.
+
+## Espace de travail à onglets
+
+Les vues Physique, Logique et Multisite restent disponibles en haut de l’éditeur. Les outils et configurations s’ouvrent dans des onglets fermables. Sur ordinateur, Diviser l’éditeur affiche le plan à gauche et l’outil courant à droite. Glissez la séparation pour redimensionner les deux zones. Les panneaux latéraux et la sortie restent ajustables. Sur téléphone, la barre d’onglets défile horizontalement. Les brouillons de configuration sont conservés pendant la navigation et vérifiés à l’enregistrement.
 
 ## Édition rapide des équipements
 

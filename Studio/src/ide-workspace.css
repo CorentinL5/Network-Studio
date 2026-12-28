@@ -243,3 +243,58 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 @media (max-width:700px) { .device-shortcuts nav button,.device-shortcut-list button,.device-shortcut-bulk { min-height:44px; font-size:14px; } }
 .property-details { margin-top:8px; border-top:1px solid var(--line); }
 .property-details summary { padding:9px 12px; color:var(--subtle); font-size:12px; cursor:pointer; }
+/* Each open document occupies the central editor. Keep the viewport mounted
+   while a tool is active so zoom, selection and cable routing stay stable. */
+.ide-document-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
+.ide-canvas-content { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; position: relative; }
+.ide-canvas-content[data-hidden=true] { visibility: hidden; pointer-events: none; }
+.ide-page-host { position: absolute; inset: 0; min-height: 0; min-width: 0; background: var(--surface); }
+.ide-page-host[hidden], .docked-page[hidden] { display: none; }
+.studio-dialog.docked-page:not([hidden]) { display: flex; flex-direction: column; width: 100%; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; margin: 0; }
+.docked-page .modal-header { min-height: 38px; padding: 6px 12px; }
+.docked-page .modal-header h2 { font-size: 13px; font-weight: 600; }
+.docked-page .dialog-content { padding: 14px; }
+.ide-page-tab { display: flex; align-items: stretch; flex: 0 0 auto; max-width: 265px; border-right: 1px solid var(--line); }
+.ide-document-tabs .ide-page-tab > button:first-child { border-right: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; min-width: 0; padding-inline: 12px 4px; }
+.ide-document-tabs .ide-page-tab > .ide-tab-close { border: 0; padding: 0 8px; }
+.ide-document-tabs .ide-page-tab[data-active=true] > .ide-tab-close { background: var(--surface); border-top: 2px solid var(--accent); }
+.ide-document-tabs .ide-page-tab > .ide-tab-close:hover { background: var(--panel); color: var(--ink); }
+.ide-document-tabs .ide-page-tab > .ide-tab-close svg { display: block; }
+@media (max-width: 700px) {
+  .ide-workspace .canvas-header { display: flex; flex-direction: column; align-items: stretch; padding: 0; gap: 0; }
+  .ide-document-tabs { flex: 0 0 42px; min-height: 42px; border-bottom: 1px solid var(--line); }
+  .ide-document-tabs > button { padding: 0 11px; font-size: 12px; }
+  .ide-workspace .canvas-header-actions { padding: 4px 8px; justify-content: flex-end; }
+  .ide-document-tabs .ide-page-tab { max-width: 205px; }
+  .ide-document-tabs .ide-page-tab > .ide-tab-close { min-width: 34px; }
+  .docked-page .dialog-content { padding: 10px; }
+}
+.ide-document-body[data-split=true] .ide-canvas-content { flex: 0 0 calc(var(--editor-split) - 3px); }
+.ide-document-body[data-split=true] .ide-page-host { position: relative; inset: auto; flex: 1 1 0; overflow: hidden; }
+.ide-document-divider { flex: 0 0 6px; cursor: col-resize; touch-action: none; background: var(--line); z-index: 4; }
+.ide-document-divider:hover, .ide-document-divider:focus-visible { background: var(--accent); }
+.ide-document-tabs { scrollbar-width: thin; }
+.ide-document-tabs .ide-page-tab > button:first-child { max-width: 190px; }
+.mobile-project-strip { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.mobile-project-strip > input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 6px 4px; font-size: 15px; }
+.mobile-project-strip .site-select { flex: 0 1 48%; min-width: 0; }
+@media (max-width: 700px) {
+  .ide-workspace .drawing-toolbar { padding-inline: 5px; }
+  .ide-document-tabs .ide-page-tab > button:first-child { max-width: 160px; }
+}
+.ide-page-host { overflow: hidden; container-type: inline-size; }
+.ide-page-host .studio-dialog.docked-page:has(.device-editor).wide { width: 100%; max-width: 100%; height: 100%; max-height: 100%; }
+@container (max-width: 620px) {
+  .docked-page .device-editor { display: block; overflow: auto; }
+  .docked-page .device-editor .editor-sidebar { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; height: auto; max-height: none; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .docked-page .device-editor .editor-sections, .docked-page .device-editor .editor-actions { grid-column: 1/-1; }
+  .docked-page .device-editor .editor-section-select { display: block; width: 100%; }
+  .docked-page .device-editor .editor-sections button { display: none; }
+  .docked-page .device-editor .editor-actions { flex-direction: row; flex-wrap: wrap; }
+  .docked-page .device-editor .editor-actions button { width: auto; flex: 1; }
+  .docked-page .device-editor .editor-main { overflow: visible; padding: 12px; }
+  .docked-page .device-editor .editor-section-header { position: static; }
+  .docked-page .device-editor .settings-grid { grid-template-columns: minmax(0,1fr); }
+  .docked-page .device-save-bar { flex-wrap: wrap; padding: 8px; }
+  .docked-page .device-save-bar span { flex-basis: 100%; }
+}
