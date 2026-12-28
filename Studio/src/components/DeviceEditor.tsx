@@ -103,7 +103,7 @@ export function DeviceEditor({
         : element.querySelector<HTMLElement>("h3, select, input") ?? element;
       if (!focus.matches("button, input, select, summary, a[href]")) focus.tabIndex = -1;
       focus.focus({ preventScroll: true });
-      if (mode === "guided" && !target.port && root.querySelector(".settings-guidance")) {
+      if (mode === "guided" && !target.port && target.technology !== "firmware" && root.querySelector(".settings-guidance")) {
         root.querySelector<HTMLElement>(".editor-main")?.scrollTo({ top: 0 });
       } else focus.scrollIntoView({ block: "center", inline: "nearest" });
     });
@@ -187,7 +187,7 @@ export function DeviceEditor({
           <label>{t("Site")}<select value={siteId} onChange={e => change({ siteId: e.target.value })}>
             {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
           </select></label>
-          <label>{t("Version / firmware")}<input value={device.firmware ?? ""}
+          <label data-technology="firmware">{t("Version / firmware")}<input value={device.firmware ?? ""}
             onChange={e => change({ firmware: e.target.value, cpe: undefined })}
             placeholder={t("Version exacte, ex. 17.9.4")} /></label>
         </div>

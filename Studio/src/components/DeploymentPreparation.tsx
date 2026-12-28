@@ -2,13 +2,13 @@ import "./DeploymentPreparation.css";
 import { useLanguage } from "../i18n/Language";
 import { Code2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { prepareDeployment } from "../network/configurations";
+import type { prepareDeployment, PreparationFinding } from "../network/configurations";
 import { coverageLabels, versionLabels, interventionDesignBlockers, interventionEvidenceBlockers, type QualificationMode, type TestEvidence } from "../network/qualification";
 import { exportFieldEvidence, importFieldEvidence } from "../network/fieldEvidence";
 import type { Project, Topology } from "../network/projects";
 
 export function DeploymentPreparation({
-  preparation, topology, project, mode, evidence, onMode, onEvidence, onEvidenceImport, onClose, onGenerate,
+  preparation, topology, project, mode, evidence, onMode, onEvidence, onEvidenceImport, onClose, onGenerate, onFinding, stale, onRefresh,
 }: {
   preparation: ReturnType<typeof prepareDeployment>;
   topology: Topology;
@@ -20,6 +20,9 @@ export function DeploymentPreparation({
   onEvidenceImport: (value: Record<string, TestEvidence>) => void;
   onClose: () => void;
   onGenerate: () => void;
+  onFinding: (issue: PreparationFinding) => void;
+  stale: boolean;
+  onRefresh: () => void;
 }) {
   const { t, language } = useLanguage();
   const tr = (fr: string, en: string) => language === "fr" ? fr : en;
@@ -60,6 +63,7 @@ export function DeploymentPreparation({
         </label>
       </fieldset>
       {mode === "intervention" && <section className="settings-card"><h3>{tr("Compte rendu de qualification", "Qualification report")}</h3><p>{tr("Importez un compte rendu lié aux mêmes scripts et à la même révision, ou exportez votre travail en cours. Renseignez uniquement des références et résultats sans secrets.", "Import a report for the same revision and generated scripts, or export your progress. Enter references and results without secrets.")}</p><div className="modal-actions"><button className="secondary" onClick={() => void exportEvidence()}>{tr("Exporter les essais", "Export field tests")}</button><label>{tr("Importer les essais", "Import field tests")}<input type="file" accept=".json,application/json" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; try { if (file.size > 500_000) throw new Error(tr("Fichier trop volumineux", "File too large")); onEvidenceImport(await importFieldEvidence(await file.text(), project)); setFileError(""); } catch (error) { setFileError((error as Error).message); } }}/></label></div>{fileError && <p className="error" role="alert">{fileError}</p>}</section>}
+      {stale && <div className="guide-note" role="status">{tr("Le projet a changé. Relancez les contrôles pour actualiser les alertes et les scripts.","The project changed. Run checks again to refresh alerts and scripts.")} <button type="button" className="secondary" onClick={onRefresh}>{tr("Relancer les contrôles", "Run checks again")}</button></div>}
       <section className="preparation-checks">
       <div className="preparation-summary">
         <strong>{preparation.devices.length} {t("équipements")}</strong>
@@ -72,7 +76,7 @@ export function DeploymentPreparation({
           {errors.length > 0 && (
             <ul className="preparation-findings">
               {errors.map((issue, index) => (
-                <li key={index} className="error">{issue.message}</li>
+                <li key={index} className="error">{issue.target?<button type="button" className="preparation-finding-action" onClick={()=>onFinding(issue)}>{issue.message}</button>:issue.message}</li>
               ))}
             </ul>
           )}
@@ -81,7 +85,7 @@ export function DeploymentPreparation({
               <summary>{warnings.length} {t("avertissements à examiner")}</summary>
               <ul className="preparation-findings">
                 {warnings.map((issue, index) => (
-                  <li key={index}>{issue.message}</li>
+                  <li key={index}>{issue.target?<button type="button" className="preparation-finding-action" onClick={()=>onFinding(issue)}>{issue.message}</button>:issue.message}</li>
                 ))}
               </ul>
             </details>
@@ -155,7 +159,7 @@ export function DeploymentPreparation({
         : t("Les références d’essais sont déclarées par le technicien. Le studio ne vérifie pas les preuves physiques. Vérifiez aussi les CVE et les dépendances externes avant intervention.")}</p>
       <div className="modal-actions">
         <button className="secondary" onClick={onClose}>{t("Retour au projet")}</button>
-        <button className="primary" onClick={onGenerate} disabled={errors.length > 0 || blockers.length > 0}>
+        <button className="primary" onClick={onGenerate} disabled={stale || errors.length > 0 || blockers.length > 0}>
           <Code2 size={16}/> {t("Générer scripts et guides")}
         </button>
       </div>

@@ -77,7 +77,11 @@ export function validateDhcp(device: Device) {
       ipv4ToNumber(pool.gateway) <= ipv4ToNumber(pool.last)
     )
       throw new Error(`La passerelle est dans la plage DHCP ${pool.name}.`);
-    if (pool.dns) ipv4ToNumber(pool.dns);
+    if (pool.dns) {
+      const dns = ipv4ToNumber(pool.dns);
+      if ((device.vendor === "fortinet" || device.vendor === "servers") && dns >= ipv4ToNumber(pool.first) && dns <= ipv4ToNumber(pool.last))
+        throw new Error(`Pool ${pool.name} : l’adresse DNS ${pool.dns} est dans la plage DHCP.`);
+    }
     if (
       pools.some(
         (other) =>

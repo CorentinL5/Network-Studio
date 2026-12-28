@@ -48,7 +48,7 @@
 .ide-editor-menu kbd { font-size: 10px; color: var(--subtle); }
 .ide-diagnostics { display: flex; flex-direction: column; min-height: 85px; max-height: 28%; background: var(--surface); border-top: 1px solid var(--line); flex-shrink: 0; }
 .diagnostic-rows { overflow: auto; min-height: 0; flex: 1; padding-inline: 8px; }
-.diagnostic-rows > div { display: grid; grid-template-columns: 58px minmax(90px, 1fr) minmax(160px, 2fr); gap: 10px; align-items: baseline; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.diagnostic-rows > :is(div,button) { display: grid; grid-template-columns: 58px minmax(90px, 1fr) minmax(160px, 2fr); gap: 10px; align-items: baseline; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .diagnostic-rows strong { font-weight: 550; }
 .diagnostic-severity { color: var(--warning-fg); }
 .diagnostic-severity.critical { color: var(--error-fg); }
@@ -551,3 +551,8 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 @media (max-width:700px) {
   .mobile-catalog .catalog-item { touch-action:pan-y; }
 }
+
+.diagnostic-rows > .diagnostic-action { width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+.diagnostic-action:hover,.diagnostic-action:focus-visible { background:var(--accent-soft); }
+.finding-action { display:flex; align-items:center; gap:6px; margin-top:8px; width:fit-content; }
+@container (max-width:480px) { .diagnostic-rows > :is(div,button) { grid-template-columns:58px minmax(0,1fr); } .diagnostic-rows > :is(div,button) > :last-child { grid-column:2; } }

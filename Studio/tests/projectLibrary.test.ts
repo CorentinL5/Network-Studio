@@ -103,3 +103,22 @@ test("a concurrent replacement during a save is detected before marking it saved
   assert.throws(() => writeProjectStore(storage, "test", saved, addProject(store, blank)), ProjectStorageConflictError);
   assert.equal(value, concurrent);
 });
+
+test("saving after a temporary quota failure preserves the latest recoverable project version", () => {
+  const initial = createProjectStore(original, "Office", "a");
+  const withVersion = saveProjectVersion(initial, "a", "before", "Baseline", date);
+  const saved = serializeProjectStore(withVersion);
+  let value = saved, available = false;
+  const storage = { getItem:()=>value,setItem:(_key:string,next:string)=>{if(!available)throw new DOMException("Quota exceeded","QuotaExceededError");value=next;} };
+  const edited = addProject(withVersion, blank);
+  assert.throws(()=>writeProjectStore(storage,"test",saved,edited),/Quota exceeded/);
+  assert.equal(value,saved);
+  available = true;
+  const latest = writeProjectStore(storage,"test",saved,edited);
+  assert.notEqual(latest,saved);
+  const recovered=loadProjectStore(latest,null,original);
+  assert.equal(recovered.activeProjectId,"blank");
+  assert.equal(recovered.projects.find(project=>project.id==="a")?.versions?.[0].id,"before");
+  assert.throws(()=>writeProjectStore(storage,"test",saved,withVersion),ProjectStorageConflictError);
+  assert.equal(value,latest);
+});

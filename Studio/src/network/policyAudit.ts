@@ -12,13 +12,13 @@ function covers(container: Address, item: Address) {
 /** Detect complete shadowing under the modeled first-match IPv4 rule semantics. */
 export function auditPolicyCoverage(topology: Topology): AuditFinding[] {
   const findings: AuditFinding[] = [];
-  const devices = topology.nodes.flatMap(({data})=>{
-    if(!data.vdoms?.length)return [data];
-    try {return data.vdoms.map(scope=>({...projectVdomDevice(data,scope.name),hostname:`${data.hostname}/${scope.name}`}));}
-    catch {return [data];}
+  const devices = topology.nodes.flatMap(({id,data})=>{
+    if(!data.vdoms?.length)return [{id,data,vdom:false}];
+    try {return data.vdoms.map(scope=>({id,data:{...projectVdomDevice(data,scope.name),hostname:`${data.hostname}/${scope.name}`},vdom:true}));}
+    catch {return [{id,data,vdom:false}];}
   });
-  for (const data of devices) {
-    const warn = (title: string, explanation: string) => { if (findings.length < 500) findings.push({ severity: "warning", device: data.hostname, title, explanation }); };
+  for (const {id,data,vdom} of devices) {
+    const warn = (title: string, explanation: string) => { if (findings.length < 500) findings.push({ severity: "warning", device: data.hostname, title, explanation, target:{kind:"device",id,page:data.vendor==="fortinet"?(vdom?"objects":"policies"):"security"} }); };
     for (const acl of data.acls ?? []) {
       if (!data.ports.some(port => port.enabled && port.aclIn === acl.name)) warn("ACL non appliquée", `${acl.name} : aucune interface active ne référence cette ACL en entrée.`);
       for (let index = 1; index < acl.rules.length; index++) {

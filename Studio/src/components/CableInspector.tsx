@@ -12,9 +12,10 @@ type Props = {
   close: () => void;
   focusedId?: string;
   focus: (id: string) => void;
+  editPort: (id:string, port:string) => void;
 };
 
-export function CableInspector({ topology, edgeIds, close, focusedId, focus }: Props) {
+export function CableInspector({ topology, edgeIds, close, focusedId, focus, editPort }: Props) {
   const { language } = useLanguage();
   const tr = (fr: string, en: string) => language === "fr" ? fr : en;
   const [selectedId, setSelectedId] = useState(focusedId);
@@ -27,7 +28,7 @@ export function CableInspector({ topology, edgeIds, close, focusedId, focus }: P
     const endpoint = (id: string, handle: string | null | undefined) => {
       const node = nodes.get(id);
       const port = node?.data.ports.find(item => item.name === handle);
-      return { host: node?.data.hostname || id, name: handle || "", port };
+      return { id, host: node?.data.hostname || id, name: handle || "", port };
     };
     return [...new Set(edgeIds)].flatMap(id => {
       const edge = edges.get(id);
@@ -50,7 +51,7 @@ export function CableInspector({ topology, edgeIds, close, focusedId, focus }: P
   const currentPage = Math.min(page, lastPage);
   const visible = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   const selected = visible.find(row => row.id === selectedId) ?? visible[0];
-  const endpointDetails = (endpoint: { host: string; name: string; port?: Port }) => {
+  const endpointDetails = (endpoint: { id:string; host: string; name: string; port?: Port }) => {
     const port = endpoint.port;
     const mode = port?.mode === "access" ? tr("Accès", "Access") :
       port?.mode === "trunk" ? "Trunk" : port?.mode === "routed" ? tr("Routé", "Routed") : tr("Inconnu", "Unknown");
@@ -66,6 +67,7 @@ export function CableInspector({ topology, edgeIds, close, focusedId, focus }: P
           {port.nativeVlan != null && <><dt>VLAN {tr("natif", "native")}</dt><dd>{port.nativeVlan}</dd></>}</>}
         {port?.mode === "routed" && port.address && <><dt>IPv4</dt><dd>{port.address}/{port.prefix}</dd></>}
       </dl>
+      {port && <button className="secondary" type="button" onClick={()=>editPort(endpoint.id,endpoint.name)}>{tr("Modifier ce port", "Edit this port")}</button>}
     </section>;
   };
   return <Modal title={tr("Liaisons réseau", "Network links")} close={close} wide>

@@ -29,3 +29,6 @@
 @media (max-width: 650px) {
   .studio-dialog .preparation-content .preparation-modes, .studio-dialog .preparation-content .qualification-evidence { grid-template-columns: minmax(0,1fr); }
 }
+
+.studio-dialog .preparation-finding-action { display:block; width:100%; text-align:left; color:inherit; border:0; background:transparent; padding:4px 2px; cursor:pointer; }
+.studio-dialog .preparation-finding-action:hover,.studio-dialog .preparation-finding-action:focus-visible { text-decoration:underline; }

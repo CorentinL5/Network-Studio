@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Cable, MapPin, X } from "lucide-react";
-import { sitesOf, siteFor } from "../network/audit";
+import { sitesOf, siteFor, type AuditTarget } from "../network/audit";
 import { type Topology, type Site, type SiteLink } from "../network/projects";
 import { validateNetwork } from "../network/validation";
 import { ipv4ToNumber } from "../network/model";
@@ -20,10 +20,10 @@ function SiteRow({site,count,language,commit}:{site:Site;count:number;language:"
   if(!draft.name.trim())error=tr("Indiquez un nom.","Enter a name.");
   else if(!/^\d{1,2}$/.test(draft.prefix)||!Number.isInteger(prefix)||prefix<0||prefix>32)error=tr("Le préfixe CIDR doit être compris entre 0 et 32.","CIDR prefix must be between 0 and 32.");
   else if(draft.network.trim())try{validateNetwork(draft.network.trim(),prefix);}catch{error=tr("Saisissez une adresse réseau IPv4 alignée sur le préfixe.","Enter an IPv4 network address aligned to the prefix.");}
-  return <article className="site-row">
+  return <article className="site-row" data-site-id={site.id}>
     <div className="site-row-heading"><MapPin size={16}/><span>{count} {tr("équipements","devices")}</span></div>
     <label>{tr("Nom du site","Site name")}<input value={draft.name} maxLength={120} onChange={event=>setDraft({...draft,name:event.target.value})}/></label>
-    <label>{tr("Réseau prévu","Planned network")}<input value={draft.network} placeholder="10.2.0.0" maxLength={120} onChange={event=>setDraft({...draft,network:event.target.value})}/></label>
+    <label>{tr("Réseau prévu","Planned network")}<input data-site-network value={draft.network} placeholder="10.2.0.0" maxLength={120} onChange={event=>setDraft({...draft,network:event.target.value})}/></label>
     <label>CIDR<input type="number" min={0} max={32} inputMode="numeric" value={draft.prefix} onChange={event=>setDraft({...draft,prefix:event.target.value})}/></label>
     {dirty&&<div className="site-row-feedback">
       {!same?<p role="alert">{tr("Le site a été modifié. Rechargez ses données.","The site changed. Reload its values.")}</p>:error&&<p role="alert">{error}</p>}
@@ -35,11 +35,25 @@ function SiteRow({site,count,language,commit}:{site:Site;count:number;language:"
 export function SiteManager({
   topology,
   change,
+  focusTarget,
 }: {
   topology: Topology;
   change: (next: Topology) => void;
+  focusTarget?: Extract<AuditTarget,{kind:"sites"}>;
 }) {
   const { language } = useLanguage();
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (!focusTarget) return;
+    const frame = requestAnimationFrame(()=>{
+      const selector = focusTarget.siteId ? `[data-site-id="${CSS.escape(focusTarget.siteId)}"]` : focusTarget.linkId ? `[data-site-link-id="${CSS.escape(focusTarget.linkId)}"]` : "[data-site-id]";
+      const row = root.current?.querySelector<HTMLElement>(selector);
+      row?.scrollIntoView({block:"center",inline:"nearest"});
+      if (focusTarget.linkId) row?.focus({preventScroll:true});
+      else row?.querySelector<HTMLElement>("[data-site-network]")?.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[focusTarget]);
   const tr = (fr: string, en: string) => language === "fr" ? fr : en;
   const [copySource, setCopySource] = useState("");
   const [copyName, setCopyName] = useState("");
@@ -119,7 +133,7 @@ export function SiteManager({
     setError("");
   }
   return (
-    <div className="site-manager">
+    <div ref={root} className="site-manager">
       <details className="site-help"><summary>{tr("À propos des sites", "About sites")}</summary>
         <p className="muted">{tr("Chaque agence ou bâtiment possède sa plage d’adresses. Les liens WAN, Internet et VPN logiques complètent le câblage physique.", "Each branch or building has its own address range. Logical WAN, Internet and VPN links complement physical wiring.")}</p>
       </details>
@@ -133,7 +147,7 @@ export function SiteManager({
       <details className="settings-card"><summary>{tr("Dupliquer un site", "Duplicate a site")}</summary><p className="muted">{tr("Copie les équipements, liaisons internes, baies et paramètres. Les IPv4 locales sont transposées dans la nouvelle plage de même taille. Reconfigurez les interfaces WAN, vérifiez l’IPv6 et recréez les VPN.", "Copies devices, internal links, racks and settings. Local IPv4 values are translated into the new range of the same size. Reconfigure WAN interfaces, check IPv6 and recreate VPNs.")}</p><div className="settings-grid"><label>{tr("Site d’origine", "Source site")}<select value={copySource} onChange={event => setCopySource(event.target.value)}><option value="">{tr("Choisir", "Choose")}</option>{sites.filter(site => site.network).map(site => <option key={site.id} value={site.id}>{site.name} · {site.network}/{site.prefix}</option>)}</select></label><label>{tr("Nom du nouveau site", "New site name")}<input value={copyName} maxLength={120} onChange={event => setCopyName(event.target.value)}/></label><label>{tr("Nouvelle plage IPv4 (réseau)", "New IPv4 range (network)")}<input placeholder="10.20.0.0" value={copyNetwork} onChange={event => setCopyNetwork(event.target.value)}/></label></div><button className="primary" disabled={!copySource || !copyName.trim() || !copyNetwork} onClick={() => { try { const result = duplicateSite(topology, copySource, copyName, copyNetwork); change(result.topology); setCopyWarnings(result.warnings); setError(""); setCopyName(""); setCopyNetwork(""); } catch (e) { setError((e as Error).message); } }}>{tr("Créer la copie", "Create copy")}</button>{copyWarnings.map((warning, index) => <p className="muted" key={index}>{warning}</p>)}</details>
       <h3 className="section-title">{tr("Liaisons intersites", "Intersite links")} </h3>
       {links.map((l) => (
-        <div className="site-link" key={l.id}>
+        <div className="site-link" key={l.id} data-site-link-id={l.id} tabIndex={-1}>
           <Cable size={17} />
           <span>
             {topology.nodes.find((n) => n.id === l.source)?.data.hostname} ↔{" "}

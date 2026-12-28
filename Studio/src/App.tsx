@@ -67,7 +67,7 @@ import { QuickPortEditor } from "./components/QuickPortEditor";
 import { canBulkEditPorts } from "./network/bulkPorts";
 import { supportsQuickPort } from "./network/quickPortVlan";
 import { BulkPortEditor } from "./components/BulkPortEditor";
-import type { DeviceAction } from "./components/deviceActionCatalog";
+import { deviceActions, type DeviceAction } from "./components/deviceActionCatalog";
 import { PortCableEdge } from "./components/PortCableEdge";
 import { CableObstacles, CableLabels, CableRoutes, createCableRouteStore, createCableLabelStore } from "./components/CableRouteContext";
 import { CableLabelOverlay } from "./components/CableLabelOverlay";
@@ -106,7 +106,7 @@ import {
 import { moveProject } from "./network/projectLibrary";
 import { Modal } from "./components/Modal";
 import { PopupMenu } from "./components/PopupMenu";
-import { auditTopology, sitesOf, siteFor } from "./network/audit";
+import { auditTopology, sitesOf, siteFor, type AuditTarget } from "./network/audit";
 import { vendors } from "./vendors";
 import { LanguageSelector, useLanguage } from "./i18n/Language";
 import { ConnectionPicker } from "./components/ConnectionPicker";
@@ -769,6 +769,7 @@ function Workspace({
     [configIndex, setConfigIndex] = useState(0),
     [error, setError] = useState(""),
     [copied, setCopied] = useState(false);
+  const preparationStale = useMemo(() => workflowPages.includes("preparation") && preparedRevision !== exportProject({ ...project, topology: history.present }), [workflowPages, preparedRevision, project, history.present]);
   const scriptsStale = useMemo(() => workflowPages.includes("scripts") && preparedRevision !== exportProject({ ...project, topology: history.present }), [workflowPages, preparedRevision, project, history.present]);
   const dossierRequest = useRef(0);
   const [cachedPreparation, setCachedPreparation] = useState<{ topology: Topology; result: ReturnType<typeof prepareDeployment> | null } | null>(null);
@@ -804,7 +805,8 @@ function Workspace({
   const [toolPanels, setToolPanels] = useState<ToolPanel[]>([]);
   const [documentation, setDocumentation] = useState<{topic?:string}|null>(null);
   const openDocumentation = useCallback((topic?:string) => { setDocumentation(current => topic === undefined && current ? current : {topic}); activatePage("documentation"); }, [activatePage]);
-  const [devicePages, setDevicePages] = useState<{id:string; port?:string; target?:DeviceAction}[]>([]);
+  const [devicePages, setDevicePages] = useState<{id:string; port?:string; target?:DeviceAction; navigation?:number}[]>([]);
+  const [siteFocus,setSiteFocus] = useState<Extract<AuditTarget,{kind:"sites"}>|undefined>();
   const [siteFilter, setSiteFilter] = useState("all");
   const [base, setBase] = useState("192.168.1.0"),
     [prefix, setPrefix] = useState(24),
@@ -1197,7 +1199,7 @@ function Workspace({
     setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); setSelectedId(id); setSelection([id]); setWorkspacePanel(current=>current==="catalog"?null:current);
     setQuickPort(null);
     setPropertiesOpen(false);
-    setDevicePages(current => current.some(page => page.id === id) ? current.map(page=>page.id===id&&(port||target)?{id,port,target}:page) : [...current, {id, port, target}]);
+    setDevicePages(current => current.some(page => page.id === id) ? current.map(page=>page.id===id&&(port||target)?{id,port,target,navigation:(page.navigation??0)+1}:page) : [...current, {id, port, target}]);
     activatePage("device:"+id); setError("");
   }, [activatePage]);
   const editPortQuickly = useCallback((id:string,name:string) => {
@@ -1222,6 +1224,29 @@ function Workspace({
   const issues = useMemo(() => diagnose(history.present), [history.present]);
   const auditFindings = useMemo(() => auditTopology(history.present, issues).filter(item => item.severity !== "info"), [history.present, issues]);
   const auditCount = auditFindings.length;
+  function followFinding(finding: {target?:AuditTarget}) {
+    const target = finding.target;
+    if (!target) return;
+    if (target.kind === "sites") { setSiteFocus({...target}); showPanel("sites"); return; }
+    if (target.kind === "link") {
+      if (!ref.current.edges.some(edge => edge.id === target.id)) return;
+      setCableInspectorIds([target.id]);
+      activatePage("cables");
+      return;
+    }
+    const node = ref.current.nodes.find(item => item.id === target.id);
+    if (!node) return;
+    setSiteFilter(siteFor(ref.current, node.data).id);
+    const port = node.data.ports.find(item => item.name === target.port);
+    if (port) { selectDevice(node.id, port.name); return; }
+    const actions = deviceActions(node.data);
+    if (target.page === "vpn" && !actions.some(action=>action.page === "vpn")) { setSiteFocus({kind:"sites"}); showPanel("sites"); return; }
+    const general = actions.find(item => item.section === "general" && item.page === undefined);
+    const action = target.page === "firmware" && general ? {...general,page:"firmware"} :
+      actions.find(item => item.page === target.page && (target.page || item.section === "general")) ?? general;
+    selectDevice(node.id, undefined, action);
+  }
+
   const catalogEntries = useMemo(()=>{
     const normalize=(text:string)=>text.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
     const tokens=normalize(search).trim().split(/\s+/).filter(Boolean);
@@ -1282,6 +1307,7 @@ function Workspace({
     else if(candidates.length){ setFocusedCableId(null);setEditingCableRoute(false);setCableInspectorIds(candidates); }
   },[focusedCableId]);
   const linkOverview = zoom < 0.55;
+  const denseLabels = zoom < 1.25 && (visibleCableIds.length > 20 || (visibleCableIds.length >= 8 && visibleCableIds.length > visibleConnectionNodes.length * 1.5));
   const overviewLabelSize = zoom < 0.23 ? 0 : zoom < 0.35 ? 26 : zoom < 0.55 ? 20 : 12;
   const coloredEdges = useMemo(() => {
     const activePairs = new Set(simulation?.reachable ? simulation.path.slice(1).map((id, i) => JSON.stringify([id, simulation.path[i]].sort())) : []);
@@ -1300,7 +1326,7 @@ function Workspace({
       const selectedMember = focused ? members.find(member=>member.id===focusedCable?.id) : undefined;
       const selectedVlans = selectedMember ? cableGroupVlans([selectedMember]) : [];
       const selectedLabel = [mediumLabel, selectedVlans.length ? `VLAN ${selectedVlans.join(", ")}` : undefined, selectedMember?.trunk ? "Trunk" : undefined].filter(Boolean).join(" · ");
-      const label = (focusedCable || activeLogicalId) && !focused ? undefined : linkOverview && !focused ? count > 1 && overviewLabelSize ? `×${count}` : undefined : (selectedMember && count > 1 ? selectedLabel || (language === "fr" ? "Liaison" : "Link") : compactLabel) || undefined;
+      const label = (focusedCable || activeLogicalId) && !focused ? undefined : linkOverview && !focused ? count > 1 && overviewLabelSize ? `×${count}` : undefined : denseLabels && !focused ? count > 1 ? `×${count}` : undefined : (selectedMember && count > 1 ? selectedLabel || (language === "fr" ? "Liaison" : "Link") : compactLabel) || undefined;
       const printColor = members.every(member => !member.enabled) ? "#aab2bd"
         : medium === "fiber" ? "#e59b36" : medium === "wireless" ? "#a78bfa" : medium === "dac" ? "#5fb8ce" : medium === "copper" ? "#6eace9"
           : vlans.length === 1 ? vlanColor(vlans[0]) : "#7891ad";
@@ -1314,7 +1340,7 @@ function Workspace({
         zIndex: 0,
         style: { stroke, strokeWidth: focused || active ? 2.8 : count > 1 ? 2.45 : medium === "fiber" ? 2 : 1.65,
           strokeDasharray: medium === "wireless" ? "2 5" : medium === "fiber" ? "12 3 2 3" : medium === "dac" ? "10 3" : undefined,
-          opacity: (focusedCable||activeLogicalId) && !focused ? 0.68 : 1 },
+          opacity: (focusedCable||activeLogicalId) && !focused ? 0.35 : 1 },
         labelStyle: { fontWeight: count > 1 || focused ? 650 : 500, fontSize: focused ? 12 : overviewLabelSize || 12 },
         labelBgPadding: [5, 3], labelBgBorderRadius: 2,
       };
@@ -1324,7 +1350,7 @@ function Workspace({
       const focused = Boolean(focusedCable&&group.members.some(member=>member.id===focusedCable.id));
       return [drawGroup(group, group.members, focused)];
     });
-  }, [graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable]);
+  }, [graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, denseLabels, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable]);
   const logicalEdges: Edge[] = useMemo(() => {
     const groups = new Map<string, { link: NonNullable<Topology["siteLinks"]>[number]; count: number }>();
     for (const link of history.present.siteLinks ?? []) {
@@ -1598,7 +1624,7 @@ function Workspace({
       activatePage("connect");
     } else if (id === "prepare") {
       if (workflowPages.includes("scripts")) activatePage("workflow:scripts");
-      else if (workflowPages.includes("preparation")) activatePage("workflow:preparation");
+      else if (workflowPages.includes("preparation") && !preparationStale) activatePage("workflow:preparation");
       else reviewDeployment();
     } else if (id === "organize") {
       save(layoutTopology(ref.current, mobile ? "vertical" : "horizontal"));
@@ -1608,6 +1634,8 @@ function Workspace({
       open("plan");
     } else if (id === "simulation") {
       open("simulation");
+    } else if (id === "sites") {
+      setSiteFocus(undefined); showPanel("sites");
     } else if (id === "guide") {
       openDocumentation();
     } else if (id === "device") {
@@ -1907,7 +1935,7 @@ function Workspace({
       </div>
       {checksOpen && <PageScope id="output"><Modal wide title={mobileText("Sortie du projet","Project output")} close={()=>setChecksOpen(false)}><section className="ide-diagnostics output-document" aria-label={mobileText("Sortie du projet","Project output")}>
             <header><nav className="ide-output-tabs" aria-label={mobileText("Sortie", "Output")}><button aria-pressed={outputTab==="diagnostics"} onClick={()=>setOutputTab("diagnostics")}><AlertTriangle size={15}/>{mobileText("Diagnostics", "Diagnostics")} <b>{auditCount}</b></button><button aria-pressed={outputTab==="scripts"} onClick={()=>setOutputTab("scripts")}><Terminal size={15}/>{mobileText("Scripts", "Scripts")}</button></nav><button className="icon-button" aria-label={mobileText("Fermer le panneau de sortie", "Close output panel")} onClick={() => setChecksOpen(false)}><X size={15}/></button></header>
-            {outputTab === "diagnostics" ? <><div className="diagnostic-rows">{auditFindings.length ? auditFindings.map((item,index) => <div key={index}><span className={`diagnostic-severity ${item.severity}`}>{item.severity === "critical" ? mobileText("Erreur", "Error") : mobileText("Alerte", "Warning")}</span><strong>{item.title}</strong><span>{item.explanation}</span></div>) : <p>{mobileText("Aucune alerte détectée.", "No alerts detected.")}</p>}</div>
+            {outputTab === "diagnostics" ? <><div className="diagnostic-rows">{auditFindings.length ? auditFindings.map((item,index) => {const content=<><span className={`diagnostic-severity ${item.severity}`}>{item.severity === "critical" ? mobileText("Erreur", "Error") : mobileText("Alerte", "Warning")}</span><strong>{item.title}{item.device?` · ${item.device}`:""}</strong><span>{item.explanation}</span></>;return item.target?<button type="button" className="diagnostic-action" key={index} onClick={()=>followFinding(item)} title={mobileText("Ouvrir le réglage concerné","Open affected setting")}>{content}</button>:<div key={index}>{content}</div>;}) : <p>{mobileText("Aucune alerte détectée.", "No alerts detected.")}</p>}</div>
             <button className="diagnostic-details" onClick={() => openTool("security")}>{mobileText("Ouvrir l’audit de sécurité", "Open security audit")}</button></> : <ScriptOutputPanel device={selectedDevice?.data} prepare={()=>openTool("prepare")}/>}
           </section></Modal></PageScope>}
       {mobile && workspacePanel === "catalog" && (
@@ -1915,7 +1943,7 @@ function Workspace({
       )}
       {propertiesOpen && <PageScope id="properties"><Modal title={quickPort&&selectedDevice?selectedDevice.data.hostname+" · "+quickPort.name:selectedDevice?mobileText("Propriétés","Properties")+" · "+selectedDevice.data.hostname:mobileText("Propriétés","Properties")} close={()=>{setPropertiesOpen(false);setQuickPort(null);}} wide><div className="properties-document">{propertiesContent}</div></Modal></PageScope>}
       {searchOpen && <CommandPalette availability={availability} run={openTool} close={closeSearch} devices={nodes.map(node => ({ id: node.id, name: node.data.hostname, description: `${node.data.model ?? node.data.vendor} · ${siteFor(topology, node.data).name}`, keywords: [node.data.vendor, node.data.management?.address, ...node.data.ports.map(port => port.address)].join(" ") }))} openDevice={focusDevice}/>}
-      {cableInspectorIds && <PageScope id="cables"><DeferredPanel><CableInspector topology={history.present} edgeIds={cableInspectorIds} focusedId={focusedCable?.id} close={() => setCableInspectorIds(null)} focus={showCableOnCanvas}/></DeferredPanel></PageScope>}
+      {cableInspectorIds && <PageScope id="cables"><DeferredPanel><CableInspector key={cableInspectorIds.join("\0")} topology={history.present} edgeIds={cableInspectorIds} focusedId={focusedCable?.id} close={() => setCableInspectorIds(null)} focus={showCableOnCanvas} editPort={(id,port)=>selectDevice(id,port)}/></DeferredPanel></PageScope>}
       {workspacePanel === "connect" && (
         <PageScope id="connect"><Modal title={language === "fr" ? "Relier deux ports" : "Connect two ports"} close={() => setWorkspacePanel(null)} wide>
           <ConnectionPicker key={connectOrigin?connectOrigin.id+":"+connectOrigin.name:"manual"} initialSource={connectOrigin?.id ?? (selectedIds.length === 1 ? selectedIds[0] : undefined)} initialSourceHandle={connectOrigin?.name} nodes={visibleConnectionNodes} edges={history.present.edges} physical={history.present.physical} onConnect={(connection, medium, autoTrunk) => {
@@ -1926,14 +1954,14 @@ function Workspace({
       )}
       {confirmRemove && <Modal title={language === "fr" ? "Supprimer les équipements" : "Delete devices"} close={() => setConfirmRemove(false)}><div className="project-management-form"><p>{selectedIds.length} {language === "fr" ? "équipements sélectionnés. Les liaisons associées seront supprimées. Cette opération peut être annulée." : "selected devices. Their links will be removed. This operation can be undone."}</p><button className="danger" onClick={() => { save(removeCanvasSelection(ref.current, selectedIds)); setSelection([]); setSelectedId(null); setConfirmRemove(false); }}>{language === "fr" ? "Confirmer" : "Confirm"}</button></div></Modal>}
       {bulkDevice && <PageScope id={"bulk:"+bulkDevice.id}><Modal title={`${mobileText("Modifier plusieurs ports", "Edit multiple ports")} · ${bulkDevice.data.hostname}`} close={()=>setBulkDeviceId(null)} wide><BulkPortEditor device={bulkDevice.data} lang={language} connectedPorts={graphIndex.occupied.get(bulkDevice.id)??[]} onApply={ports=>{const count=ports.filter((port,i)=>port!==bulkDevice.data.ports[i]).length;updateDeviceById(bulkDevice.id,{ports});setBulkDeviceId(null);setCanvasNotice(mobileText(`${count} ports modifiés.`,`${count} ports updated.`));}}/></Modal></PageScope>}
-      {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={history.present} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} onDirtyChange={onDraftChange} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
+      {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={history.present} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} navigation={page.navigation} onDirtyChange={onDraftChange} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
       {documentation && <PageScope id="documentation"><Modal wide title="Documentation" close={()=>setDocumentation(null)}><DeferredPanel><Documentation request={documentation}/></DeferredPanel></Modal></PageScope>}
       {toolPanels.map(panel => {
         const closePanel = () => setToolPanels(current=>current.filter(item=>item!==panel));
         return <PageScope key={panel} id={"tool:"+panel}>
       {panel === "sites" && (
         <Modal title={t("Gestion multisite")} close={closePanel} wide>
-          <DeferredPanel><SiteManager topology={history.present} change={save} /></DeferredPanel>
+          <DeferredPanel><SiteManager topology={history.present} change={save} focusTarget={siteFocus}/></DeferredPanel>
         </Modal>
       )}
       {panel === "agency" && <Modal title={language === "fr" ? "Recette des agences" : "Agency acceptance"} close={closePanel} wide><DeferredPanel><AgencyAcceptance topology={history.present} change={save} download={download} openDevice={selectDevice} open={openTool}/></DeferredPanel></Modal>}
@@ -1970,7 +1998,8 @@ function Workspace({
         >
           <DeferredPanel><SecurityCenter
             initialTab={panel === "change" ? "verify" : "audit"}
-            topology={topology}
+            topology={history.present}
+            onFinding={followFinding}
             onUpdate={updateDeviceById}
             change={save}
             download={download}
@@ -2035,6 +2064,9 @@ function Workspace({
                 onEvidence={(id, value) => setQualificationEvidence((current) => ({ ...current, [id]: value }))}
                 onClose={() => closeWorkflow(dialog)}
                 onGenerate={generate}
+                onFinding={followFinding}
+                stale={preparationStale}
+                onRefresh={reviewDeployment}
               /></DeferredPanel>
             )}
             {dialog === "scripts" && (

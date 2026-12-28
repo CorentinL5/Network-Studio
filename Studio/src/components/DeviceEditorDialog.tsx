@@ -9,8 +9,8 @@ import { Modal } from "./Modal";
 import { DeviceEditor } from "./DeviceEditor";
 import type { DeviceSection } from "./DeviceSettings";
 
-export function DeviceEditorDialog({ topology, id, initialPort, initialSection, initialPage, onDirtyChange, focus, close, save }: {
-  topology: Topology; id: string; initialPort?: string; initialSection?: Exclude<DeviceSection,"all">; initialPage?: string; onDirtyChange?: (id: string, dirty: boolean) => void; focus?: () => void; close: () => void; save: (topology: Topology) => void;
+export function DeviceEditorDialog({ topology, id, initialPort, initialSection, initialPage, navigation, onDirtyChange, focus, close, save }: {
+  topology: Topology; id: string; initialPort?: string; initialSection?: Exclude<DeviceSection,"all">; initialPage?: string; navigation?: number; onDirtyChange?: (id: string, dirty: boolean) => void; focus?: () => void; close: () => void; save: (topology: Topology) => void;
 }) {
   const { language } = useLanguage();
   const t = (fr: string, en: string) => language === "fr" ? fr : en;
@@ -55,7 +55,7 @@ export function DeviceEditorDialog({ topology, id, initialPort, initialSection, 
   }
   return <Modal title={`${node.data.hostname}${dirty?" *":""}`} close={requestClose} wide>
     <div className="device-document" onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"){event.preventDefault();event.stopPropagation();commitDraft();}}}>
-    <DeviceEditor key={`${id}-${initialPort??""}-${initialSection??""}-${initialPage??""}`} device={node.data} originalDevice={topology.nodes.find(item => item.id === id)?.data} initialPort={initialPort} initialSection={initialSection} initialPage={initialPage} sites={sitesOf(draft)} siteId={siteFor(draft, node.data).id}
+    <DeviceEditor key={`${id}-${initialPort??""}-${initialSection??""}-${initialPage??""}-${navigation??0}`} device={node.data} originalDevice={topology.nodes.find(item => item.id === id)?.data} initialPort={initialPort} initialSection={initialSection} initialPage={initialPage} sites={sitesOf(draft)} siteId={siteFor(draft, node.data).id}
       plan={draft.plan ?? []} occupied={[...otherAddresses,node.data.management?.address??"",...node.data.ports.flatMap(port=>[port.address,...(port.subinterfaces??[]).map(sub=>sub.address)])]}
       connectedPorts={connectedPorts}
       change={patch => setDraft(current => ({ ...current, nodes: current.nodes.map(item => item.id === id ? { ...item, data: { ...item.data, ...patch } } : item) }))}

@@ -1,6 +1,6 @@
 import { FortiGateReview } from "./FortiGateReview";
-import { useState, useRef, useEffect } from "react";
-import { ShieldCheck, Search, FileText, AlertTriangle } from "lucide-react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { ShieldCheck, Search, FileText, AlertTriangle, ArrowRight } from "lucide-react";
 import {
   auditTopology,
   inspectConfiguration,
@@ -29,8 +29,10 @@ import { AgentReportPanel } from "./AgentReportPanel";
 import { BackupPanel } from "./BackupPanel";
 import { SecurityPaths } from "./SecurityPaths";
 import { CveHistoryPanel } from "./CveHistoryPanel";
+import { useLanguage } from "../i18n/Language";
 import { appendCveObservation, loadCveHistory, observeCve, saveCveHistory } from "../network/cveHistory";
-function FindingList({ findings }: { findings: AuditFinding[] }) {
+function FindingList({ findings, onFinding }: { findings: AuditFinding[]; onFinding?: (finding: AuditFinding) => void }) {
+  const { language } = useLanguage();
   return findings.length ? (
     <div className="findings-list">
       {findings.map((item, i) => (
@@ -51,6 +53,7 @@ function FindingList({ findings }: { findings: AuditFinding[] }) {
                 }[item.severity]
               }
             </small>
+            {item.target && onFinding && <button type="button" className="secondary finding-action" onClick={()=>onFinding(item)}>{language==="fr"?"Ouvrir le réglage":"Open setting"}<ArrowRight size={14}/></button>}
           </div>
         </article>
       ))}
@@ -68,12 +71,14 @@ export function SecurityCenter({
   change,
   download,
   initialTab = "audit",
+  onFinding,
 }: {
   topology: Topology;
   onUpdate: (id: string, patch: Partial<Device>) => void;
   change: (topology: Topology) => void;
   download: (name: string, content: string) => void;
   initialTab?: "audit" | "verify";
+  onFinding?: (finding: AuditFinding) => void;
 }) {
   const [tab, setTab] = useState<
       "audit" | "cve" | "verify" | "agent" | "backup"
@@ -105,14 +110,15 @@ export function SecurityCenter({
     },
     [],
   );
+  const allFindings = useMemo(()=>auditTopology(topology),[topology]);
   const node = topology.nodes.find((n) => n.id === deviceId),
-    findings = auditTopology(topology).filter(
+    findings = allFindings.filter(
       (f) =>
         site === "all" ||
         !f.device ||
         topology.nodes.some(
           (n) =>
-            n.data.hostname === f.device &&
+            (f.target?.kind === "device" ? n.id === f.target.id : n.data.hostname === f.device) &&
             siteFor(topology, n.data).id === site,
         ),
     );
@@ -283,7 +289,7 @@ export function SecurityCenter({
               ))}
             </select>
           </label>
-          <FindingList findings={findings} />
+          <FindingList findings={findings} onFinding={onFinding}/>
           <SecurityPaths topology={topology}/>
           <button className="secondary" onClick={report}>
             Exporter le rapport

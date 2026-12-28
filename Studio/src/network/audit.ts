@@ -4,11 +4,16 @@ import { ipv4ToNumber, firewallInterfaces, type Device } from "./model.ts";
 import { type Topology, type Site } from "./projects.ts";
 import { diagnose, type Diagnostic } from "./simulation.ts";
 import { contains, validateNetwork } from "./validation.ts";
+export type AuditTarget =
+  | { kind: "device"; id: string; page?: string; port?: string }
+  | { kind: "link"; id: string }
+  | { kind: "sites"; siteId?: string; linkId?: string };
 export interface AuditFinding {
   severity: "critical" | "warning" | "info";
   title: string;
   explanation: string;
   device?: string;
+  target?: AuditTarget;
 }
 export const defaultSite: Site = {
   id: "site-default",
@@ -59,6 +64,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
     severity: issue.severity === "error" ? "critical" : "warning",
     title: "Cohérence réseau",
     explanation: issue.message,
+    target: issue.target,
   }));
   findings.push(...auditInteroperability(topology));
   findings.push(...auditPolicyCoverage(topology));
@@ -67,9 +73,22 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
     title: string,
     explanation: string,
     device?: string,
-  ) => findings.push({ severity, title, explanation, device });
+    target?: AuditTarget,
+  ) => findings.push({ severity, title, explanation, device, target });
   const sites = sitesOf(topology),
+    sitesById = new Map(sites.map(site=>[site.id,site])),
+    nodesById = new Map(topology.nodes.map(node=>[node.id,node])),
     ranges: { name: string; start: number; end: number }[] = [];
+  const assignedSite = (device: Device) => sitesById.get(device.siteId ?? "") ?? sites[0];
+  const radiusAddresses = new Set(topology.nodes.flatMap(({data})=>data.services?.radius ? data.ports.map(port=>port.address) : []));
+  const linksByPort = new Map<string,string[]>();
+  for (const edge of topology.edges) {
+    for (const [id,port,peer] of [[edge.source,edge.sourceHandle,edge.target],[edge.target,edge.targetHandle,edge.source]] as const) {
+      const key = JSON.stringify([id,port]);
+      const peers = linksByPort.get(key) ?? [];
+      peers.push(peer); linksByPort.set(key,peers);
+    }
+  }
   // Address declarations identify candidate providers; the relay path still needs verification.
   const dhcpProviders = new Set(topology.nodes.flatMap(({ data }) => [...dhcpProviderAddresses(data)]));
   for (const site of sites) {
@@ -82,6 +101,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
             "critical",
             "Chevauchement des sites",
             `${site.name} et ${existing.name} utilisent des plages IPv4 qui se recouvrent. Attribuez des réseaux différents.`,
+        undefined, {kind:"sites",siteId:site.id},
           );
       ranges.push({ name: site.name, start, end });
     } catch (e) {
@@ -89,25 +109,28 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
         "critical",
         "Réseau de site invalide",
         `${site.name} : ${(e as Error).message}`,
+        undefined, {kind:"sites",siteId:site.id},
       );
     }
   }
   for (const link of topology.siteLinks ?? []) {
-    const a = topology.nodes.find((n) => n.id === link.source),
-      b = topology.nodes.find((n) => n.id === link.target);
+    const a = nodesById.get(link.source),
+      b = nodesById.get(link.target);
     if (!a || !b) {
       push(
         "critical",
         "Liaison intersite invalide",
         "Une passerelle est absente.",
+        undefined, {kind:"sites",linkId:link.id},
       );
       continue;
     }
-    if (siteFor(topology, a.data).id === siteFor(topology, b.data).id)
+    if (assignedSite(a.data).id === assignedSite(b.data).id)
       push(
         "warning",
         "Liaison intersite locale",
         "Les deux passerelles sont dans le même site.",
+        undefined, {kind:"sites",linkId:link.id},
       );
     if (
       link.transport === "vpn" &&
@@ -117,23 +140,24 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
         "warning",
         "VPN à configurer",
         `Complétez les paramètres du tunnel aux deux extrémités ${a.data.hostname} et ${b.data.hostname}.`,
+        undefined, {kind:"device",id:!a.data.firewall?.vpn.length?a.id:b.id,page:"vpn"},
       );
   }
   for (const { id, data: d } of topology.nodes) {
     const name = d.hostname,
-      site = siteFor(topology, d);
+      site = assignedSite(d);
     if (d.ciscoTelemetry?.span) {
       const capture = d.ciscoTelemetry.span.destination;
-      const links = topology.edges.filter(edge => (edge.source === id && edge.sourceHandle === capture) || (edge.target === id && edge.targetHandle === capture));
-      if (links.some(edge => topology.nodes.find(node => node.id === (edge.source === id ? edge.target : edge.source))?.data.kind !== "pc"))
-        push("critical", "Port de capture SPAN utilisé", `${capture} est relié à un équipement autre qu'un poste de capture. Réservez ce port à la capture.`, name);
+      const peers = linksByPort.get(JSON.stringify([id,capture])) ?? [];
+      if (peers.some(peer => nodesById.get(peer)?.data.kind !== "pc"))
+        push("critical", "Port de capture SPAN utilisé", `${capture} est relié à un équipement autre qu'un poste de capture. Réservez ce port à la capture.`, name, {kind:"device",id,page:"qos"});
     }
     if (d.kind !== "pc" && !d.firmware)
       push(
         "warning",
         "Version inconnue",
         "Renseignez le système et la version exacte avant une recherche de CVE.",
-        name,
+        name, {kind:"device",id,page:"firmware"},
       );
     for (const port of d.ports) {
       if (
@@ -145,14 +169,14 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           "warning",
           "Adresse WAN d’exemple",
           `${port.address} appartient à un réseau réservé à la documentation. Remplacez-le par l’adresse et la passerelle communiquées par votre opérateur.`,
-          name,
+          name, {kind:"device",id,port:port.name},
         );
       if (port.zone === "wan" && port.enabled && d.services?.snmp)
         push(
           "warning",
           "Supervision et WAN",
           "Vérifiez que SNMP est accessible uniquement depuis le réseau de gestion et le collecteur autorisé.",
-          name,
+          name, {kind:"device",id,page:"management"},
         );
       if (port.address && site.network && port.zone !== "wan")
         try {
@@ -166,7 +190,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
               "warning",
               "Adresse hors plan de site",
               `${port.name} (${port.address}) n’appartient pas à ${site.name}. Vérifiez les réseaux de transit.`,
-              name,
+              name, {kind:"device",id,port:port.name},
             );
         } catch {
           /* input already checked */
@@ -179,7 +203,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           "warning",
           "Politique de pare-feu absente",
           "Définissez explicitement les flux autorisés. Les autres flux doivent être bloqués.",
-          name,
+          name, {kind:"device",id,page:d.vdoms?.length?"objects":"policies"},
         );
       if (d.vdoms?.length) for (const scope of d.vdoms) {
         if (!scope.firewall?.policies.length) push("info", "VDOM sans flux autorisé", `${scope.name} : aucun passage explicite n'est configuré.`, name);
@@ -194,7 +218,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
             "warning",
             "Règle trop large",
             `${rule.name} autorise tous les services entre tous les objets. Limitez les services et adresses au besoin.`,
-            name,
+            name, {kind:"device",id,page:d.vdoms?.length?"objects":"policies"},
           );
         if (
           rule.from !== rule.to &&
@@ -205,7 +229,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
             "critical",
             "Flux WAN vers LAN",
             `${rule.name} permet une entrée Internet vers le réseau interne. Vérifiez la destination et préférez une zone DMZ.`,
-            name,
+            name, {kind:"device",id,page:d.vdoms?.length?"objects":"policies"},
           );
       }
       if (
@@ -220,7 +244,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           "info",
           "DMZ isolée",
           "Aucun flux entrant explicite n’est configuré vers la DMZ.",
-          name,
+          name, {kind:"device",id,page:d.vdoms?.length?"objects":"policies"},
         );
     }
     for (const ssid of d.ssids ?? []) {
@@ -229,36 +253,32 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           "warning",
           "Sécurité Wi-Fi à préciser",
           `Choisissez WPA2/WPA3 pour ${ssid.name}.`,
-          name,
+          name, {kind:"device",id,page:"wifi"},
         );
       if (ssid.security?.endsWith("enterprise") && !ssid.radius)
         push(
           "critical",
           "RADIUS manquant",
           `Le SSID ${ssid.name} requiert un serveur RADIUS.`,
-          name,
+          name, {kind:"device",id,page:"wifi"},
         );
       if (
         ssid.security?.endsWith("enterprise") &&
         ssid.radius &&
-        !topology.nodes.some(
-          (n) =>
-            n.data.services?.radius &&
-            n.data.ports.some((p) => p.address === ssid.radius),
-        )
+        !radiusAddresses.has(ssid.radius)
       )
         push(
           "warning",
           "Serveur RADIUS externe ou absent",
           `${ssid.name} utilise ${ssid.radius}. Confirmez que le serveur répond et autorise cette borne.`,
-          name,
+          name, {kind:"device",id,page:"wifi"},
         );
       if (ssid.guest && ssid.vlan === 1)
         push(
           "warning",
           "Invités sur VLAN par défaut",
           `Attribuez à ${ssid.name} un VLAN isolé.`,
-          name,
+          name, {kind:"device",id,page:"wifi"},
         );
     }
     const relayTargets = new Set([
@@ -272,19 +292,20 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           "warning",
           "Relais DHCP",
           `Le serveur DHCP ${target} correspondant au relais n’est pas identifié sur une interface active du projet.`,
-          name,
+          name, {kind:"device",id,page:d.vdoms?.length?"dhcp":d.kind==="firewall"?"publication":undefined,port:d.ports.find(port=>port.dhcpRelay===target)?.name},
         );
     }
   }
   const pools = topology.nodes.flatMap((node) =>
     (node.data.dhcpPools ?? []).map((pool) => ({
       name: node.data.hostname,
+      id: node.id,
       pool,
     })),
   );
   for (const [index, a] of pools.entries())
     for (const b of pools.slice(index + 1)) {
-      if (a.name === b.name) continue;
+      if (a.id === b.id) continue;
       try {
         if (
           contains(a.pool, b.pool.address) ||
@@ -294,6 +315,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
             "warning",
             "Pools DHCP de réseaux communs",
             `${a.name} et ${b.name} distribuent des adresses sur des réseaux qui se recouvrent. Vérifiez le relais ou la configuration de redondance DHCP.`,
+            a.name, {kind:"device",id:a.id,page:"dhcp"},
           );
       } catch {
         /* validation already reports invalid pools */

@@ -2,6 +2,26 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { roundedPortCable, routePortCable, cableCorridorCandidates } from "../src/network/portCableRoute.ts";
 
+test("automatic corridors never double back or intersect themselves",()=>{
+  const a={x:0,y:0,width:160,height:80},b={x:540,y:180,width:160,height:80};
+  const blockers=[{x:210,y:-30,width:120,height:180},{x:350,y:130,width:100,height:100}];
+  const routes=cableCorridorCandidates({x:60,y:70},{x:600,y:250},a,b,"bottom","bottom",18,blockers);
+  assert.ok(routes.length>0);
+  const intersects=(a:number,b:number,c:number,d:number)=>Math.max(Math.min(a,b),Math.min(c,d))<=Math.min(Math.max(a,b),Math.max(c,d));
+  for(const points of routes)for(let i=1;i<points.length;i++) {
+    const p=points[i-1],q=points[i];
+    if(i>1) {
+      const prev=points[i-2];
+      assert.ok(!((prev.x===p.x&&p.x===q.x&&(p.y-prev.y)*(q.y-p.y)<0)||
+        (prev.y===p.y&&p.y===q.y&&(p.x-prev.x)*(q.x-p.x)<0)));
+    }
+    for(let j=1;j<i-1;j++) {
+      const c=points[j-1],d=points[j];
+      assert.equal(intersects(p.x,q.x,c.x,d.x)&&intersects(p.y,q.y,c.y,d.y),false);
+    }
+  }
+});
+
 test("distinct sockets on one chassis route outside all four side combinations",()=>{
   const chassis={x:100,y:100,width:240,height:100};
   for(const sourceSide of ["top","bottom"] as const)for(const targetSide of ["top","bottom"] as const) {

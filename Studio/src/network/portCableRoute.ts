@@ -133,6 +133,25 @@ function compact(points: Point[]) {
   return result;
 }
 
+/** Reject doubled-back segments and self-intersections. They produce visible
+ * loops even when every individual segment clears the equipment. */
+function simpleRoute(points:Point[]) {
+  for(let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i];
+    if(i>1) {
+      const prev=points[i-2];
+      if((prev.x===a.x&&a.x===b.x&&(a.y-prev.y)*(b.y-a.y)<0)||
+        (prev.y===a.y&&a.y===b.y&&(a.x-prev.x)*(b.x-a.x)<0))return false;
+    }
+    for(let j=1;j<i-1;j++) {
+      const c=points[j-1],d=points[j];
+      const overlap=(u:number,v:number,w:number,z:number)=>Math.max(Math.min(u,v),Math.min(w,z))<=Math.min(Math.max(u,v),Math.max(w,z));
+      if(overlap(a.x,b.x,c.x,d.x)&&overlap(a.y,b.y,c.y,d.y))return false;
+    }
+  }
+  return true;
+}
+
 /** Route orthogonal cables. Obstacles are chassis bounds in canvas coordinates.
  * The bounded search returns undefined if no safe path is found. */
 export function routePortCable(source: Point, target: Point, a: Bounds, b: Bounds,
@@ -251,6 +270,7 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
     attempted.add(rawKey);
     if (!clearRoute(points,a,b,other,hitsObstacle)) return;
     const compacted = compact(points);
+    if(!simpleRoute(compacted))return;
     const key = JSON.stringify(compacted);
     if (!seen.has(key)) { seen.add(key); candidates.push(compacted); }
   };
@@ -278,6 +298,23 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
         add([source,start,{x,y:start.y},{x,y},{x:end.x,y},end,target]);
       }
     }
+  }
+  // Follow the closest obstacle boundaries as well as the endpoint bounds.
+  // This avoids sending a short cable around an entire site when one chassis
+  // blocks the direct corridor.
+  const lineLeft=Math.min(source.x,target.x),lineRight=Math.max(source.x,target.x);
+  const lineTop=Math.min(source.y,target.y),lineBottom=Math.max(source.y,target.y);
+  const distanceToLine=(box:Bounds)=>Math.max(0,lineLeft-box.x-box.width,box.x-lineRight)+
+    Math.max(0,lineTop-box.y-box.height,box.y-lineBottom);
+  const nearby=other.map(box=>({box,distance:distanceToLine(box)}))
+    .filter(item=>item.distance<=Math.min(240,Math.abs(source.x-target.x)+Math.abs(source.y-target.y)))
+    .sort((u,v)=>u.distance-v.distance||u.box.x-v.box.x||u.box.y-v.box.y).slice(0,4);
+  const start=exits(source,a,sourceSide,Math.max(12,offset)),end=exits(target,b,targetSide,Math.max(12,offset));
+  for(const {box} of nearby) {
+    for(const x of [box.x-2,box.x+box.width+2])
+      add([source,start,{x,y:start.y},{x,y:end.y},end,target]);
+    for(const y of [box.y-2,box.y+box.height+2])
+      add([source,start,{x:start.x,y},{x:end.x,y},end,target]);
   }
   // Endpoint exits can share a bus with a different cable even when the
   // interior lanes are clear. Offer independent exit depths so the collective

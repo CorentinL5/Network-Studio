@@ -1,4 +1,4 @@
-import type { AuditFinding } from "./audit.ts";
+import type { AuditFinding, AuditTarget } from "./audit.ts";
 import type { Device, Port } from "./model.ts";
 import type { Topology } from "./projects.ts";
 import { contains, networkOf } from "./validation.ts";
@@ -22,29 +22,30 @@ function switchport(device: Device, port: Port): boolean {
  */
 export function auditInteroperability(topology: Topology): AuditFinding[] {
   const findings: AuditFinding[] = [];
-  const warn = (title: string, explanation: string, device?: string) =>
-    findings.push({ severity: "warning", title, explanation, ...(device ? { device } : {}) });
+  const warn = (title: string, explanation: string, device?: string, target?: AuditTarget) =>
+    findings.push({ severity: "warning", title, explanation, ...(device ? { device } : {}), target });
   const nodes = new Map(topology.nodes.map(node => [node.id, node]));
   const ospfRouters = topology.nodes.filter(node => node.data.ospf);
   const routerIds = new Map<string, string>();
   const areas = new Set<number>();
   for (const node of ospfRouters) {
     const id = node.data.ospf!.routerId;
-    if (routerIds.has(id)) warn("Identifiant OSPF dupliqué", `${node.data.hostname} et ${routerIds.get(id)} partagent ${id}. Vérifiez les domaines de routage.`, node.data.hostname);
+    if (routerIds.has(id)) warn("Identifiant OSPF dupliqué", `${node.data.hostname} et ${routerIds.get(id)} partagent ${id}. Vérifiez les domaines de routage.`, node.data.hostname, {kind:"device",id:node.id,page:"ospf"});
     else routerIds.set(id, node.data.hostname);
     for (const port of node.data.ports) if (port.enabled && port.ospfArea !== undefined) areas.add(port.ospfArea);
   }
-  if (areas.size > 1 && !areas.has(0)) warn("Backbone OSPF absent", "Plusieurs aires actives sont déclarées sans aire 0. Vérifiez la conception du backbone et des ABR.");
-  for (const { data } of topology.nodes) for (const route of data.routes ?? []) {
+  if (areas.size > 1 && !areas.has(0)) warn("Backbone OSPF absent", "Plusieurs aires actives sont déclarées sans aire 0. Vérifiez la conception du backbone et des ABR.", ospfRouters[0]?.data.hostname, ospfRouters[0] ? {kind:"device",id:ospfRouters[0].id,page:"ospf"}:undefined);
+  for (const { id, data } of topology.nodes) for (const route of data.routes ?? []) {
     try {
       const addresses = data.ports.filter(port => port.enabled).flatMap(port => [port, ...(port.subinterfaces ?? []).filter(sub => sub.enabled)]);
       if (!addresses.some(address => address.address && contains(address, route.nextHop)))
-        warn("Prochain saut à vérifier", `${data.hostname} : ${route.network}/${route.prefix} via ${route.nextHop}. Le prochain saut n’est pas directement connecté dans le modèle; vérifiez la résolution récursive.`, data.hostname);
+        warn("Prochain saut à vérifier", `${data.hostname} : ${route.network}/${route.prefix} via ${route.nextHop}. Le prochain saut n’est pas directement connecté dans le modèle; vérifiez la résolution récursive.`, data.hostname, {kind:"device",id,page:"routes"});
     } catch { /* malformed input is reported by the generator */ }
   }
-  const parallel = new Map<string, { a: Device; b: Device; links: number }>();
+  const parallel = new Map<string, { a: Device; b: Device; links: number; edgeId:string }>();
   for (const edge of topology.edges) {
     const a = nodes.get(edge.source)?.data, b = nodes.get(edge.target)?.data;
+    const warnLink = (title:string, explanation:string, device?:string) => warn(title,explanation,device,{kind:"link",id:edge.id});
     const p = a?.ports.find(port => port.name === edge.sourceHandle);
     const q = b?.ports.find(port => port.name === edge.targetHandle);
     if (!a || !b || !p?.enabled || !q?.enabled) continue;
@@ -55,60 +56,60 @@ export function auditInteroperability(topology: Topology): AuditFinding[] {
       const active = routed.subinterfaces.filter(sub => sub.enabled).map(sub => sub.vlan);
       const allowed = vlanSet(switchPort);
       const missing = active.filter(vlan => switchPort.mode !== "trunk" || !allowed.has(vlan) || (switchPort.nativeVlan ?? 1) === vlan);
-      if (missing.length) warn("VLAN routés non transportés", `${label} : les VLAN marqués [${missing.join(", ")}] requièrent un trunk qui les transporte sans les convertir en VLAN natif.`);
+      if (missing.length) warnLink("VLAN routés non transportés", `${label} : les VLAN marqués [${missing.join(", ")}] requièrent un trunk qui les transporte sans les convertir en VLAN natif.`);
     }
     if (aSwitch && bSwitch) {
       if (p.mode === "access" && q.mode === "access" && p.vlan !== q.vlan)
-        warn("VLAN access différents", label + " : les trames non marquées passent entre deux VLAN distincts. Vérifiez si ce raccordement est voulu.");
+        warnLink("VLAN access différents", label + " : les trames non marquées passent entre deux VLAN distincts. Vérifiez si ce raccordement est voulu.");
       if (p.mode === "trunk" && q.mode === "trunk") {
         const pn = p.nativeVlan ?? 1, qn = q.nativeVlan ?? 1;
         const pv = vlanSet(p), qv = vlanSet(q);
-        if (pn !== qn) warn("VLAN natifs différents", label + ` : VLAN natifs ${pn} et ${qn}. Vérifiez les deux extrémités.`);
-        if (!pv.has(pn) || !qv.has(qn)) warn("VLAN natif non autorisé", label + " : le VLAN natif doit figurer dans la liste autorisée de chaque port.");
+        if (pn !== qn) warnLink("VLAN natifs différents", label + ` : VLAN natifs ${pn} et ${qn}. Vérifiez les deux extrémités.`);
+        if (!pv.has(pn) || !qv.has(qn)) warnLink("VLAN natif non autorisé", label + " : le VLAN natif doit figurer dans la liste autorisée de chaque port.");
         const onlyA = [...pv].filter(id => !qv.has(id)), onlyB = [...qv].filter(id => !pv.has(id));
-        if (onlyA.length || onlyB.length) warn("VLAN trunk asymétriques", label + ` : uniquement côté A [${onlyA.join(", ")}], côté B [${onlyB.join(", ")}]. Vérifiez les VLAN attendus.`);
+        if (onlyA.length || onlyB.length) warnLink("VLAN trunk asymétriques", label + ` : uniquement côté A [${onlyA.join(", ")}], côté B [${onlyB.join(", ")}]. Vérifiez les VLAN attendus.`);
       } else if (p.mode !== q.mode) {
         const access = p.mode === "access" ? p : q;
-        warn("Modes access et trunk différents", label + ` : le port access VLAN ${access.vlan} ne transporte que les trames non marquées. Vérifiez le VLAN natif du trunk.`);
+        warnLink("Modes access et trunk différents", label + ` : le port access VLAN ${access.vlan} ne transporte que les trames non marquées. Vérifiez le VLAN natif du trunk.`);
       }
       const key = [edge.source, edge.target].sort().join("\0");
       const entry = parallel.get(key);
       if (entry) entry.links++;
-      else parallel.set(key, { a, b, links: 1 });
+      else parallel.set(key, { a, b, links: 1, edgeId:edge.id });
     }
     if (p.address && q.address && !aSwitch && !bSwitch) {
       if (!sameSubnet(p, q)) {
-        warn("Sous-réseaux de liaison différents", label + " : vérifiez les adresses et préfixes des interfaces directement reliées.");
+        warnLink("Sous-réseaux de liaison différents", label + " : vérifiez les adresses et préfixes des interfaces directement reliées.");
         continue;
       }
-      if (p.address === q.address) warn("Adresse de liaison dupliquée", label + " : les deux interfaces utilisent la même adresse IPv4.");
+      if (p.address === q.address) warnLink("Adresse de liaison dupliquée", label + " : les deux interfaces utilisent la même adresse IPv4.");
       if (a.ospf && b.ospf && p.ospfArea !== undefined && q.ospfArea !== undefined && p.ospfArea !== q.ospfArea)
-        warn("Aires OSPF différentes", label + ` : aire ${p.ospfArea} et aire ${q.ospfArea}. Une adjacence directe demande la même aire.`);
+        warnLink("Aires OSPF différentes", label + ` : aire ${p.ospfArea} et aire ${q.ospfArea}. Une adjacence directe demande la même aire.`);
       if (a.ospf && b.ospf && p.ospfArea !== undefined && q.ospfArea !== undefined && a.ospf.routerId && a.ospf.routerId === b.ospf.routerId)
-        warn("Identifiant OSPF dupliqué", label + " : les deux routeurs utilisent le même identifiant OSPF.");
-      const checkBgp = (local: Device, remote: Device, remotePort: Port) => {
+        warnLink("Identifiant OSPF dupliqué", label + " : les deux routeurs utilisent le même identifiant OSPF.");
+      const checkBgp = (local: Device, remote: Device, remotePort: Port, id:string) => {
         const neighbor = local.bgp?.neighbors.find(item => item.address === remotePort.address);
-        if (neighbor && !remote.bgp) warn("Pair BGP sans configuration visible", `${local.hostname} référence ${remote.hostname}, qui ne présente pas de configuration BGP. Vérifiez le pair ou une configuration externe.`, local.hostname);
+        if (neighbor && !remote.bgp) warn("Pair BGP sans configuration visible", `${local.hostname} référence ${remote.hostname}, qui ne présente pas de configuration BGP. Vérifiez le pair ou une configuration externe.`, local.hostname,{kind:"device",id,page:"routing"});
         if (neighbor && remote.bgp && neighbor.asn !== remote.bgp.asn)
-          warn("ASN BGP incohérent", `${local.hostname} attend l’ASN ${neighbor.asn} pour ${remote.hostname}, configuré avec ${remote.bgp.asn}.`, local.hostname);
+          warn("ASN BGP incohérent", `${local.hostname} attend l’ASN ${neighbor.asn} pour ${remote.hostname}, configuré avec ${remote.bgp.asn}.`, local.hostname,{kind:"device",id,page:"routing"});
       };
-      checkBgp(a, b, q);
-      checkBgp(b, a, p);
+      checkBgp(a, b, q, edge.source);
+      checkBgp(b, a, p, edge.target);
       for (const va of (a.vrrp ?? []).filter(item => item.interface === p.name))
         for (const vb of (b.vrrp ?? []).filter(item => item.interface === q.name && item.group === va.group)) {
           if (va.virtualIp !== vb.virtualIp)
-            warn("Adresse virtuelle VRRP différente", label + ` : le groupe ${va.group} utilise deux adresses virtuelles différentes.`);
+            warnLink("Adresse virtuelle VRRP différente", label + ` : le groupe ${va.group} utilise deux adresses virtuelles différentes.`);
           else {
             try {
-              if (!contains(p, va.virtualIp)) warn("Adresse virtuelle VRRP hors liaison", label + " : vérifiez le sous-réseau de l’adresse virtuelle.");
-            } catch { warn("Adresse virtuelle VRRP invalide", label + " : vérifiez l’adresse virtuelle."); }
+              if (!contains(p, va.virtualIp)) warnLink("Adresse virtuelle VRRP hors liaison", label + " : vérifiez le sous-réseau de l’adresse virtuelle.");
+            } catch { warnLink("Adresse virtuelle VRRP invalide", label + " : vérifiez l’adresse virtuelle."); }
           }
         }
     }
   }
-  for (const { a, b, links } of parallel.values())
+  for (const { a, b, links, edgeId } of parallel.values())
     if (links > 1 && (!a.stp || !b.stp) && !a.bundles?.length && !b.bundles?.length)
-      warn("Liaisons de commutation parallèles", `${a.hostname} et ${b.hostname} ont ${links} liaisons L2. Vérifiez STP ou l’agrégation des liens avant déploiement.`);
+      warn("Liaisons de commutation parallèles", `${a.hostname} et ${b.hostname} ont ${links} liaisons L2. Vérifiez STP ou l’agrégation des liens avant déploiement.`,undefined,{kind:"link",id:edgeId});
 
   for (const link of topology.siteLinks ?? []) {
     if (link.transport !== "vpn") continue;
@@ -119,7 +120,7 @@ export function auditInteroperability(topology: Topology): AuditFinding[] {
     const aTunnels = a.firewall.vpn.filter(tunnel => bAddresses.has(tunnel.remoteGateway));
     const bTunnels = b.firewall.vpn.filter(tunnel => aAddresses.has(tunnel.remoteGateway));
     if (!aTunnels.length || !bTunnels.length) {
-      warn("Passerelles VPN à vérifier", `${a.hostname} ↔ ${b.hostname} : aucune paire de passerelles réciproques n’est identifiable dans les interfaces actives. Vérifiez aussi une éventuelle traduction NAT.`);
+      warn("Passerelles VPN à vérifier", `${a.hostname} ↔ ${b.hostname} : aucune paire de passerelles réciproques n’est identifiable dans les interfaces actives. Vérifiez aussi une éventuelle traduction NAT.`,a.hostname,{kind:"device",id:link.source,page:"vpn"});
       continue;
     }
     const sameNetwork = (address: string, prefix: number, other: string, otherPrefix: number) =>
@@ -129,17 +130,17 @@ export function auditInteroperability(topology: Topology): AuditFinding[] {
       first.remoteGateway === tunnelAddress(b, second.interface) && second.remoteGateway === tunnelAddress(a, first.interface);
     for (const tunnel of aTunnels) {
       if (!bTunnels.some(peer => reciprocal(tunnel, peer)))
-        warn("Passerelles VPN à vérifier", `${a.hostname} / ${tunnel.name} : aucune interface de tunnel réciproque ne correspond aux adresses déclarées. Vérifiez le choix des WAN et le NAT éventuel.`, a.hostname);
+        warn("Passerelles VPN à vérifier", `${a.hostname} / ${tunnel.name} : aucune interface de tunnel réciproque ne correspond aux adresses déclarées. Vérifiez le choix des WAN et le NAT éventuel.`, a.hostname,{kind:"device",id:link.source,page:"vpn"});
       else if (!bTunnels.some(peer => reciprocal(tunnel, peer) && sameNetwork(tunnel.localNetwork, tunnel.localPrefix, peer.remoteNetwork, peer.remotePrefix) &&
         sameNetwork(tunnel.remoteNetwork, tunnel.remotePrefix, peer.localNetwork, peer.localPrefix)))
-        warn("Sélecteurs VPN différents", `${a.hostname} / ${tunnel.name} ↔ ${b.hostname} : vérifiez que les réseaux locaux et distants sont inversés côté pair.`, a.hostname);
+        warn("Sélecteurs VPN différents", `${a.hostname} / ${tunnel.name} ↔ ${b.hostname} : vérifiez que les réseaux locaux et distants sont inversés côté pair.`, a.hostname,{kind:"device",id:link.source,page:"vpn"});
     }
     for (const tunnel of bTunnels) {
       if (!aTunnels.some(peer => reciprocal(peer, tunnel)))
-        warn("Passerelles VPN à vérifier", `${b.hostname} / ${tunnel.name} : aucune interface de tunnel réciproque ne correspond aux adresses déclarées. Vérifiez le choix des WAN et le NAT éventuel.`, b.hostname);
+        warn("Passerelles VPN à vérifier", `${b.hostname} / ${tunnel.name} : aucune interface de tunnel réciproque ne correspond aux adresses déclarées. Vérifiez le choix des WAN et le NAT éventuel.`, b.hostname,{kind:"device",id:link.target,page:"vpn"});
       else if (!aTunnels.some(peer => reciprocal(peer, tunnel) && sameNetwork(tunnel.localNetwork, tunnel.localPrefix, peer.remoteNetwork, peer.remotePrefix) &&
         sameNetwork(tunnel.remoteNetwork, tunnel.remotePrefix, peer.localNetwork, peer.localPrefix)))
-        warn("Sélecteurs VPN différents", `${b.hostname} / ${tunnel.name} ↔ ${a.hostname} : vérifiez que les réseaux locaux et distants sont inversés côté pair.`, b.hostname);
+        warn("Sélecteurs VPN différents", `${b.hostname} / ${tunnel.name} ↔ ${a.hostname} : vérifiez que les réseaux locaux et distants sont inversés côté pair.`, b.hostname,{kind:"device",id:link.target,page:"vpn"});
     }
   }
   return findings;

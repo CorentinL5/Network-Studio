@@ -7,6 +7,7 @@ import {
   type DhcpPool,
 } from "./model.ts";
 import { type Topology, type NetworkNode } from "./projects.ts";
+import type { AuditTarget } from "./audit.ts";
 import { ipv6Inventory, ipv6Network, parseIpv6, parseIpv6Cidr } from "./ipv6.ts";
 import { expandVdomTopology } from "./vdomSimulation.ts";
 import {
@@ -19,6 +20,7 @@ import {
 export interface Diagnostic {
   severity: "error" | "warning";
   message: string;
+  target?: AuditTarget;
 }
 interface Endpoint {
   node: NetworkNode;
@@ -379,13 +381,13 @@ export function simulateIpv6(
 }
 export function diagnose(topology: Topology): Diagnostic[] {
   const issues: Diagnostic[] = [];
-  const error = (message: string) =>
-    issues.push({ severity: "error", message });
-  const warn = (message: string) =>
-    issues.push({ severity: "warning", message });
+  const error = (message: string, target?: AuditTarget) =>
+    issues.push({ severity: "error", message, target });
+  const warn = (message: string, target?: AuditTarget) =>
+    issues.push({ severity: "warning", message, target });
   for (const entry of ipv6Inventory(topology)) {
-    if (entry.error) error(`${entry.device} ${entry.port} : ${entry.error}`);
-    if (entry.duplicate) error(`${entry.device} ${entry.port} : IPv6 déjà utilisée par ${entry.duplicate}.`);
+    if (entry.error) error(`${entry.device} ${entry.port} : ${entry.error}`, {kind:"device",id:entry.nodeId,port:entry.port});
+    if (entry.duplicate) error(`${entry.device} ${entry.port} : IPv6 déjà utilisée par ${entry.duplicate}.`, {kind:"device",id:entry.nodeId,port:entry.port});
   }
   const addresses = new Map<string, string>();
   const names = new Set<string>();
@@ -395,39 +397,39 @@ export function diagnose(topology: Topology): Diagnostic[] {
     const d = node.data,
       name = d.hostname || node.id;
     if (!d.hostname.trim() || names.has(name.toLowerCase()))
-      error(`${name} : nom vide ou dupliqué.`);
+      error(`${name} : nom vide ou dupliqué.`, {kind:"device",id:node.id});
     names.add(name.toLowerCase());
-    const recordAddress = (address: string, prefix: number, port: string) => {
+    const recordAddress = (address: string, prefix: number, port: string, physicalPort = port) => {
       if (!address) return;
       try {
         validateHost(address, prefix);
         const canonical = numberToIpv4(ipv4ToNumber(address));
         if (addresses.has(canonical))
           error(
-            `${name} : IPv4 ${canonical} déjà utilisée par ${addresses.get(canonical)}.`,
+            `${name} : IPv4 ${canonical} déjà utilisée par ${addresses.get(canonical)}.`, {kind:"device",id:node.id,port:physicalPort},
           );
         else addresses.set(canonical, `${name} ${port}`);
       } catch (e) {
-        error(`${name} ${port} : ${(e as Error).message}`);
+        error(`${name} ${port} : ${(e as Error).message}`, {kind:"device",id:node.id,port:physicalPort});
       }
     };
     const portNames = new Set<string>();
     for (const p of d.ports) {
-      if (portNames.has(p.name)) error(`${name} : interface ${p.name} en double.`);
+      if (portNames.has(p.name)) error(`${name} : interface ${p.name} en double.`, {kind:"device",id:node.id,port:p.name});
       portNames.add(p.name);
       recordAddress(p.address, p.prefix, p.name);
       for (const sub of p.subinterfaces ?? [])
-        recordAddress(sub.address, sub.prefix, `${p.name}.${sub.vlan}`);
+        recordAddress(sub.address, sub.prefix, `${p.name}.${sub.vlan}`, p.name);
       if (p.gateway)
         try {
           const gateway = ipv4ToNumber(p.gateway);
           if (p.address) {
             validateHost(p.gateway, p.prefix);
-            if (gateway === ipv4ToNumber(p.address)) error(`${name} ${p.name} : la passerelle ne peut pas être sa propre adresse.`);
-            else if (!contains(p, p.gateway)) error(`${name} ${p.name} : passerelle hors du sous-réseau.`);
+            if (gateway === ipv4ToNumber(p.address)) error(`${name} ${p.name} : la passerelle ne peut pas être sa propre adresse.`, {kind:"device",id:node.id,port:p.name});
+            else if (!contains(p, p.gateway)) error(`${name} ${p.name} : passerelle hors du sous-réseau.`, {kind:"device",id:node.id,port:p.name});
           }
         } catch (e) {
-          error((e as Error).message);
+          error(`${name} ${p.name} : ${(e as Error).message}`, {kind:"device",id:node.id,port:p.name});
         }
     }
     if (d.management?.address) {
@@ -436,16 +438,16 @@ export function diagnose(topology: Topology): Diagnostic[] {
         const address = numberToIpv4(ipv4ToNumber(d.management.address));
         if (addresses.has(address))
           error(
-            `${name} : IPv4 de gestion ${address} déjà utilisée par ${addresses.get(address)}.`,
+            `${name} : IPv4 de gestion ${address} déjà utilisée par ${addresses.get(address)}.`, {kind:"device",id:node.id,page:d.kind==="ap"?"wifi":undefined},
           );
         else addresses.set(address, `${name} gestion`);
         if (d.management.gateway) {
           validateHost(d.management.gateway, d.management.prefix);
-          if (ipv4ToNumber(d.management.gateway) === ipv4ToNumber(d.management.address)) error(`${name} : la passerelle de gestion ne peut pas être sa propre adresse.`);
-          else if (!contains(d.management, d.management.gateway)) error(`${name} : passerelle de gestion hors du sous-réseau.`);
+          if (ipv4ToNumber(d.management.gateway) === ipv4ToNumber(d.management.address)) error(`${name} : la passerelle de gestion ne peut pas être sa propre adresse.`, {kind:"device",id:node.id,page:d.kind==="ap"?"wifi":undefined});
+          else if (!contains(d.management, d.management.gateway)) error(`${name} : passerelle de gestion hors du sous-réseau.`, {kind:"device",id:node.id,page:d.kind==="ap"?"wifi":undefined});
         }
       } catch (e) {
-        error(`${name} : ${(e as Error).message}`);
+        error(`${name} : ${(e as Error).message}`, {kind:"device",id:node.id,page:d.kind==="ap"?"wifi":undefined});
       }
     }
     for (const route of d.routes ?? [])
@@ -453,21 +455,21 @@ export function diagnose(topology: Topology): Diagnostic[] {
         validateNetwork(route.network, route.prefix);
         ipv4ToNumber(route.nextHop);
       } catch (e) {
-        error(`${name} : ${(e as Error).message}`);
+        error(`${name} : ${(e as Error).message}`, {kind:"device",id:node.id,page:"routes"});
       }
     try {
       validateDhcp(d);
     } catch (e) {
-      error(`${name} : ${(e as Error).message}`);
+      error(`${name} : ${(e as Error).message}`, {kind:"device",id:node.id,page:"dhcp"});
     }
   }
   const usedPorts = new Set<string>(), edgeIds = new Set<string>();
   for (const edge of topology.edges) {
-    if (edgeIds.has(edge.id)) error(`Lien ${edge.id} : identifiant en double.`);
+    if (edgeIds.has(edge.id)) error(`Lien ${edge.id} : identifiant en double.`, {kind:"link",id:edge.id});
     edgeIds.add(edge.id);
     for (const [id, handle] of [[edge.source, edge.sourceHandle], [edge.target, edge.targetHandle]] as const) {
       const key = JSON.stringify([id, handle]);
-      if (usedPorts.has(key)) error(`${nodesById.get(id)?.data.hostname ?? id} ${handle} : plusieurs câbles sur le même port.`);
+      if (usedPorts.has(key)) error(`${nodesById.get(id)?.data.hostname ?? id} ${handle} : plusieurs câbles sur le même port.`, {kind:"link",id:edge.id});
       usedPorts.add(key);
     }
     const a = nodesById.get(edge.source),
@@ -475,15 +477,15 @@ export function diagnose(topology: Topology): Diagnostic[] {
       p = a?.data.ports.find((p) => p.name === edge.sourceHandle),
       q = b?.data.ports.find((p) => p.name === edge.targetHandle);
     if (!a || !b || !p || !q) {
-      error(`Lien ${edge.id} : port introuvable.`);
+      error(`Lien ${edge.id} : port introuvable.`, {kind:"link",id:edge.id});
       continue;
     }
     if (edge.source === edge.target) {
-      if (a.data.kind !== "switch" || p.name === q.name) error(`Lien ${edge.id} : choisissez deux ports distincts du même switch.`);
-      else if (p.enabled && q.enabled) warn(`${a.data.hostname} (${p.name} ↔ ${q.name}) : raccordement local. Vérifiez le risque de boucle L2, les VLAN et STP sur le matériel réel.`);
+      if (a.data.kind !== "switch" || p.name === q.name) error(`Lien ${edge.id} : choisissez deux ports distincts du même switch.`, {kind:"link",id:edge.id});
+      else if (p.enabled && q.enabled) warn(`${a.data.hostname} (${p.name} ↔ ${q.name}) : raccordement local. Vérifiez le risque de boucle L2, les VLAN et STP sur le matériel réel.`, {kind:"link",id:edge.id});
     }
     if (!p.enabled || !q.enabled)
-      warn(`${a.data.hostname} ↔ ${b.data.hostname} : interface désactivée.`);
+      warn(`${a.data.hostname} ↔ ${b.data.hostname} : interface désactivée.`, {kind:"device",id:!p.enabled?a.id:b.id,port:!p.enabled?p.name:q.name});
     if (
       switching(a.data) &&
       switching(b.data) &&
@@ -493,14 +495,14 @@ export function diagnose(topology: Topology): Diagnostic[] {
       q.mode === "access" &&
       p.vlan !== q.vlan
     )
-      warn(`${a.data.hostname} ↔ ${b.data.hostname} : VLAN access différents.`);
+      warn(`${a.data.hostname} ↔ ${b.data.hostname} : VLAN access différents.`, {kind:"link",id:edge.id});
     if (
       p.mode === "trunk" &&
       q.mode === "trunk" &&
       !tags(p).some((vlan) => tags(q).includes(vlan))
     )
       error(
-        `${a.data.hostname} ↔ ${b.data.hostname} : aucun VLAN trunk commun.`,
+        `${a.data.hostname} ↔ ${b.data.hostname} : aucun VLAN trunk commun.`, {kind:"link",id:edge.id},
       );
   }
   return issues;

@@ -161,6 +161,17 @@ export function generateServer(device: Device) {
     if (!device.dhcpPools?.length)
       throw new Error("Ajoutez au moins une plage DHCP.");
     validateDhcp(device);
+    // Both Windows scopes and ISC ranges can lease the server's own address.
+    // Reject the overlap before producing a configuration for either platform.
+    for (const pool of device.dhcpPools) {
+      const first = ipv4ToNumber(pool.first);
+      const last = ipv4ToNumber(pool.last);
+      for (const port of active.filter((entry) => !entry.dhcp)) {
+        const address = ipv4ToNumber(port.address);
+        if (address >= first && address <= last)
+          throw new Error(`Pool ${pool.name} : l’adresse du serveur ${port.address} est dans la plage DHCP.`);
+      }
+    }
     if (windows) {
       lines.push(
         "Install-WindowsFeature DHCP -IncludeManagementTools",
@@ -169,14 +180,14 @@ export function generateServer(device: Device) {
       );
       for (const p of device.dhcpPools) {
         lines.push(
-          `Add-DhcpServerv4Scope -Name '${label(p.name)}' -StartRange ${ip(p.first)} -EndRange ${ip(p.last)} -SubnetMask ${subnetMask(p.prefix)}`,
+          `Add-DhcpServerv4Scope -Name '${label(p.name)}' -StartRange ${ip(p.first)} -EndRange ${ip(p.last)} -SubnetMask ${subnetMask(p.prefix)} -State InActive`,
         );
         lines.push(
           `Set-DhcpServerv4OptionValue -ScopeId ${ip(p.address)} -Router ${ip(p.gateway)}${p.dns ? " -DnsServer " + ip(p.dns) : ""}`,
         );
       }
       notes.push(
-        "Dans un domaine AD, autorisez le serveur DHCP dans Active Directory avant de distribuer les baux.",
+        "Les étendues DHCP sont créées inactives. Dans un domaine AD, autorisez le serveur dans Active Directory. Vérifiez les options et activez ensuite chaque étendue avec Set-DhcpServerv4Scope -ScopeId ADRESSE_RESEAU -State Active.",
       );
     } else {
       lines.push("# /etc/dhcp/dhcpd.conf — paquet isc-dhcp-server");

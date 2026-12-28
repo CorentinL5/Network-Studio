@@ -11,7 +11,7 @@ import { ensureAdvancedSupport } from "./validation.ts";
 import { exportProject, type Project, type Topology } from "./projects.ts";
 import { vendors } from "../vendors/index.ts";
 import { verificationCommands } from "./verification.ts";
-import { siteFor, sitesOf, auditTopology } from "./audit.ts";
+import { siteFor, sitesOf, auditTopology, type AuditTarget } from "./audit.ts";
 
 const configurationFilename = /^[a-zA-Z][a-zA-Z0-9_-]*\.[a-zA-Z0-9]+$/;
 function portableFilename(value: string) {
@@ -61,6 +61,7 @@ function clientConfig(device: Device): Configuration {
 export interface PreparationFinding {
   severity: "error" | "warning";
   message: string;
+  target?: AuditTarget;
 }
 
 export interface PreparedDevice {
@@ -81,6 +82,7 @@ export function prepareDeployment(topology: Topology) {
     .map((issue) => ({
       severity: issue.severity === "critical" ? "error" : "warning",
       message: [issue.device, issue.title, issue.explanation].filter(Boolean).join(" — "),
+      target: issue.target,
     }));
   for (const issue of buildIpamInventory(topology).issues)
     findings.push({ severity: issue.severity, message: `${issue.site} — ${issue.message}` });
@@ -130,12 +132,13 @@ export function prepareDeployment(topology: Topology) {
         configuration = adapter.generate(data);
       }
     } catch (e) {
-      findings.push({ severity: "error", message: `${data.hostname} — ${(e as Error).message}` });
+      findings.push({ severity: "error", message: `${data.hostname} — ${(e as Error).message}`, target:{kind:"device",id} });
     }
     if (data.kind !== "pc")
       findings.push({
         severity: "warning",
         message: `${data.hostname} — ${compatibility.messages.join(" ")}`,
+        target:{kind:"device",id,page:"firmware"},
       });
     return { id, device: data, site: siteFor(topology, data).name, compatibility,
       configuration, prerequisites, checks: verificationCommands(data),
@@ -145,16 +148,16 @@ export function prepareDeployment(topology: Topology) {
   });
   const filenames = new Set(["deploiement.md", "verification.md", "inventaire.md", "topologie.json", "dossier.pdf", "manifeste.json", "recette.csv", "cablage.csv", "qualification.md", "intervention.md", "dependances.csv", "matrice-flux.csv", "inventaire-ipv6.csv", "nomenclature.csv", "schema-l1.pdf", "schema-l1.svg", "schema-l2.svg", "schema-l3.svg", "schema-l3.pdf", "schema-multisite.svg", "schema-multisite.pdf", "qualification.csv", "recette-flux.csv", "recette-materiel.json", "dependances-services.csv", "informations-client.json"]);
   const candidateNames = new Set<string>();
-  for (const { configuration } of devices) {
+  for (const { id, configuration } of devices) {
     if (!configuration) continue;
     const filename = configuration.filename.toLowerCase();
     if (!portableFilename(configuration.filename) || filenames.has(filename))
-      findings.push({ severity: "error", message: `Nom de fichier invalide ou en double : ${configuration.filename}` });
+      findings.push({ severity: "error", message: `Nom de fichier invalide ou en double : ${configuration.filename}`,target:{kind:"device",id} });
     filenames.add(filename);
     for (const attachment of configuration.attachments ?? []) {
       const candidate = attachment.filename.toLowerCase();
       if (!portableFilename(attachment.filename) || candidateNames.has(candidate))
-        findings.push({ severity: "error", message: `Nom de fichier candidat invalide ou en double : ${attachment.filename}` });
+        findings.push({ severity: "error", message: `Nom de fichier candidat invalide ou en double : ${attachment.filename}`,target:{kind:"device",id} });
       candidateNames.add(candidate);
     }
   }
