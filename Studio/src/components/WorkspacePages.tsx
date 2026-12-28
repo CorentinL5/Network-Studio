@@ -17,7 +17,7 @@ export function DockedPage({ id, workspace, title, close, children }: {
   if (!workspace.host) return null;
   return createPortal(
     <PageId.Provider value={null}>
-      <section className="studio-dialog wide workspace-view docked-page" aria-label={title} hidden={workspace.active !== id}>
+      <section className="studio-dialog wide workspace-view docked-page" aria-label={title} data-editor-group={workspace.group(id)} onPointerDownCapture={()=>workspace.activate(id)} hidden={!workspace.isVisible(id)}>
         <header className="modal-header"><h2>{title}</h2></header>
         <div className="dialog-content">{children}</div>
       </section>
