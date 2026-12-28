@@ -1,4 +1,4 @@
-# Network Studio 0.8.30
+# Network Studio 0.8.31
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -18,6 +18,10 @@ Node.js 24 est recommandé.
 ## Espace de travail à onglets
 
 Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordinateur, glissez un onglet dans la barre pour changer son ordre, ou dans les zones de dépôt à droite et en dessous pour créer deux groupes indépendants. Glissez la séparation pour redimensionner les zones. Le menu Affichage propose aussi les deux orientations et la réunion des groupes. L’explorateur et le catalogue partagent un panneau latéral à droite, que vous pouvez masquer et redimensionner. Les propriétés, l’édition des ports et les autres outils s’ouvrent dans des onglets de la zone centrale. Sur téléphone, le catalogue et l’explorateur sont aussi accessibles depuis un onglet Navigation. Les menus Réseau, Outils et Production s’ouvrent directement sous leur commande sur ordinateur et téléphone. La barre d’état donne les informations du projet et ouvre les diagnostics. Les brouillons de configuration sont conservés pendant la navigation et vérifiés à l’enregistrement.
+
+## Ergonomie de l’éditeur
+
+La configuration d’un équipement s’ouvre directement dans son onglet. Recherchez une fonction par nom ou sélectionnez sa rubrique. Les contrôles, le script et l’aide restent accessibles dans le même document. L’enregistrement (Ctrl+S) conserve l’onglet ouvert. Les commandes de sélection sont intégrées à la barre du plan, le catalogue recherche parmi les constructeurs et les préférences générales disposent de leur propre menu. Consultez l’[analyse UI/UX de la V0.8.31](docs/ui-ux-0.8.31.md).
 
 ## Édition rapide des équipements
 

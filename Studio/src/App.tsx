@@ -62,9 +62,10 @@ import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
 import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
 import { DeviceNode } from "./components/DeviceNode";
 import { QuickPortEditor } from "./components/QuickPortEditor";
+import { canBulkEditPorts } from "./network/bulkPorts";
 import { supportsQuickPort } from "./network/quickPortVlan";
 import { BulkPortEditor } from "./components/BulkPortEditor";
-import { DeviceActions, type DeviceAction } from "./components/DeviceActions";
+import type { DeviceAction } from "./components/deviceActionCatalog";
 import { PortCableEdge } from "./components/PortCableEdge";
 import { CableObstacles, CableLabels, CableRoutes, createCableRouteStore, createCableLabelStore } from "./components/CableRouteContext";
 import { CableLabelOverlay } from "./components/CableLabelOverlay";
@@ -302,6 +303,8 @@ function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("network-studio-theme", theme); } catch { /* optional preference */ } }, [theme]);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const projectMenuAnchor = useRef<HTMLDivElement>(null);
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const settingsAnchor=useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -315,7 +318,7 @@ function App() {
   }, []);
   useEffect(() => {
     const query = matchMedia("(max-width: 700px)");
-    const update = () => { setMobile(query.matches); setProjectMenuOpen(false); };
+    const update = () => { setMobile(query.matches); setProjectMenuOpen(false);setSettingsOpen(false); };
     update();
     query.addEventListener("change", update);
     window.addEventListener("resize", update);
@@ -456,7 +459,6 @@ function App() {
   }
   const projectControls = (
     <div className="project-menu-actions">
-      <LanguageSelector />
       <label className="project-menu-switch" htmlFor="projects">{t("Projet actif")}
         <select id="projects" value={active.id} onChange={(e) => {
           setStore(current => ({ ...current, activeProjectId: e.target.value }));
@@ -492,7 +494,16 @@ function App() {
           <button className="secondary search-action-button" aria-label={language === "fr" ? "Rechercher une action" : "Find an action"} onClick={() => setSearchOpen(true)}>
             <Search size={19}/>{!mobile && <><span>{language === "fr" ? "Recherche" : "Search"}</span><kbd>Ctrl K</kbd></>}
           </button>
-          <button className="secondary theme-toggle" aria-label={language === "fr" ? "Changer le thème" : "Toggle theme"} title={language === "fr" ? "Changer le thème" : "Toggle theme"} onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={18}/> : <Sun size={18}/>}</button>
+          <div className="app-settings-anchor" ref={settingsAnchor}>
+            <button className="secondary theme-toggle" aria-label={language==="fr"?"Paramètres de l’application":"Application settings"} title={language==="fr"?"Paramètres":"Settings"} aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><Settings2 size={18}/></button>
+            {settingsOpen&&<PopupMenu anchor={settingsAnchor} label={language==="fr"?"Paramètres":"Settings"} close={()=>setSettingsOpen(false)} className="app-settings-menu">
+              <LanguageSelector/>
+              <div className="appearance-settings"><span>{language==="fr"?"Apparence":"Appearance"}</span><div role="group" aria-label={language==="fr"?"Thème":"Theme"}>
+                <button type="button" aria-pressed={theme==="light"} onClick={()=>setTheme("light")}><Sun size={16}/>{language==="fr"?"Clair":"Light"}</button>
+                <button type="button" aria-pressed={theme==="dark"} onClick={()=>setTheme("dark")}><Moon size={16}/>{language==="fr"?"Sombre":"Dark"}</button>
+              </div></div>
+            </PopupMenu>}
+          </div>
         </div>
         <input
             ref={inputRef}
@@ -665,7 +676,8 @@ function Workspace({
     if(isCanvasTab(id))setCanvasView(id);
   }
   const [workspacePanel, setWorkspacePanel] = useState<"catalog" | "connect" | null>(null);
-  const [catalogExpanded, setCatalogExpanded] = useState(() => !mobile && matchMedia("(min-width: 1061px)").matches);
+  const [catalogExpanded, setCatalogExpanded] = useState(() => {try{const stored=localStorage.getItem("network-studio-navigation-open");if(stored!==null)return stored==="true";}catch{/* optional preference */}return !mobile&&matchMedia("(min-width: 1061px)").matches;});
+  const [kindFilter, setKindFilter] = useState<DeviceKind | "all">("all");
   const [dockView, setDockView] = useState<"catalog" | "outline">(() => project.topology.nodes.length ? "outline" : "catalog");
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [checksOpen, setChecksOpen] = useState(false);
@@ -680,7 +692,8 @@ function Workspace({
   });
   const [editorMenu, setEditorMenu] = useState<"edit" | "view" | Stage | null>(null);
   const editorMenuAnchor = useRef<HTMLDivElement>(null);
-  const [dockWidth, setDockWidth] = useState(238);
+  const [dockWidth, setDockWidth] = useState(()=>{try{const size=Number(localStorage.getItem("network-studio-navigation-width"));return size>=190&&size<=380?size:238;}catch{return 238;}});
+  useEffect(()=>{try{localStorage.setItem("network-studio-navigation-open",String(catalogExpanded));localStorage.setItem("network-studio-navigation-width",String(dockWidth));}catch{/* optional preference */}},[catalogExpanded,dockWidth]);
   const [outlineSearch,setOutlineSearch]=useState("");
   const [collapsedOutlineSites,setCollapsedOutlineSites]=useState<string[]>([]);
   const dockTabRef=useRef<HTMLButtonElement>(null),railRef=useRef<HTMLButtonElement>(null);
@@ -709,7 +722,7 @@ function Workspace({
   type WorkflowPage = "preparation" | "scripts" | "plan" | "simulation";
   const [workflowPages, setWorkflowPages] = useState<WorkflowPage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null),
-    [vendorFilter, setVendorFilter] = useState("cisco"),
+    [vendorFilter, setVendorFilter] = useState("all"),
     [search, setSearch] = useState(""),
     [preparation, setPreparation] = useState<ReturnType<typeof prepareDeployment> | null>(null),
     [preparedRevision, setPreparedRevision] = useState(""),
@@ -1160,7 +1173,14 @@ function Workspace({
   const issues = useMemo(() => diagnose(history.present), [history.present]);
   const auditFindings = useMemo(() => auditTopology(history.present, issues).filter(item => item.severity !== "info"), [history.present, issues]);
   const auditCount = auditFindings.length;
-  const visibleVendors = Object.values(vendors).filter(v => vendorFilter === "all" || v.id === vendorFilter);
+  const catalogEntries = useMemo(()=>{
+    const normalize=(text:string)=>text.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
+    const tokens=normalize(search).trim().split(/\s+/).filter(Boolean);
+    return Object.values(vendors).filter(v=>vendorFilter==="all"||v.id===vendorFilter).map(vendor=>({
+      vendor, profiles:[...vendor.deviceKinds.map(kind=>({kind,id:undefined as string|undefined,name:t(kinds[kind].name)})),...(vendor.profiles??[])].filter(profile=>(kindFilter==="all"||profile.kind===kindFilter)&&tokens.every(token=>normalize(`${profile.name} ${vendor.name} ${profile.kind} ${t(kinds[profile.kind].name)}`).includes(token)))
+    })).filter(entry=>entry.profiles.length);
+  },[vendorFilter,kindFilter,search,t]);
+  const catalogCount=catalogEntries.reduce((count,entry)=>count+entry.profiles.length,0);
   const endpoints = nodes.filter(n => !["switch", "ap"].includes(n.data.kind));
   const compactPorts=zoom<.4;
   const nodeDetails = useMemo(() => {
@@ -1386,50 +1406,21 @@ function Workspace({
         </section>;
       })}{!outlineGroups.length&&<p className="outline-empty">{language==="fr"?"Aucun équipement trouvé.":"No devices found."}</p>}</div> : <>
       <div className="catalog-filter">
-        <label>
-          {t("Constructeur")}
-          <select
-            value={vendorFilter}
-            onChange={(e) => setVendorFilter(e.target.value)}
-          >
-            <option value="all">{t("Tous")}</option>
-            {Object.values(vendors).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="search-box">
-          <Search size={15} />
-          <input
-            aria-label={t("Rechercher équipement")}
-            placeholder={t("Rechercher")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="search-box"><Search size={15}/><input aria-label={t("Rechercher équipement")} placeholder={mobileText("Modèle, type, constructeur…","Model, type, vendor…")} value={search} onChange={event=>setSearch(event.target.value)}/>{search&&<button type="button" className="icon-button" aria-label={mobileText("Effacer la recherche","Clear search")} onClick={()=>setSearch("")}><X size={14}/></button>}</div>
+        <div className="catalog-selectors">
+          <label>{t("Constructeur")}<select value={vendorFilter} onChange={event=>setVendorFilter(event.target.value)}><option value="all">{t("Tous")}</option>{Object.values(vendors).map(vendor=><option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}</select></label>
+          <label>{mobileText("Type","Type")}<select value={kindFilter} onChange={event=>setKindFilter(event.target.value as DeviceKind|"all")}><option value="all">{t("Tous")}</option>{Object.entries(kinds).map(([id,kind])=><option key={id} value={id}>{t(kind.name)}</option>)}</select></label>
         </div>
+        <small className="catalog-count">{catalogCount} {catalogCount===1?mobileText("modèle ou profil","model or profile"):mobileText("modèles et profils","models and profiles")}</small>
       </div>
-      {visibleVendors.map((vendor) => (
+      {!catalogEntries.length&&<p className="outline-empty">{mobileText("Aucun équipement trouvé.","No matching devices.")}</p>}
+      {catalogEntries.map(({vendor,profiles}) => (
         <div key={vendor.id}>
           <div className="vendor-label">
             {vendor.name}
           </div>
           <div className="catalog-list">
-            {[
-              ...vendor.deviceKinds.map((kind) => ({
-                kind,
-                id: undefined as string | undefined,
-                name: t(kinds[kind].name),
-              })),
-              ...(vendor.profiles ?? []),
-            ]
-              .filter((profile) =>
-                `${profile.name} ${vendor.name}`
-                  .toLowerCase()
-                  .includes(search.toLowerCase()),
-              )
-              .map((profile) => {
+            {profiles.map((profile) => {
                 const { kind, id } = profile;
                 const Icon = kinds[kind].icon;
                 return (
@@ -1581,7 +1572,7 @@ function Workspace({
     setFocusedCableId(null); setEditingCableRoute(false); setEditorMenu(null);
     try { localStorage.setItem("network-studio-bundle-cables", String(grouped)); } catch { /* Optional display preference. */ }
   };
-  const mobileText = (fr: string, en: string) => language === "fr" ? fr : en;
+  function mobileText(fr:string,en:string) { return language==="fr"?fr:en; }
   const selectedDevice = selectedIds.length === 1 ? graphIndex.byId.get(selectedIds[0]) : undefined;
   const bulkDevice = bulkDeviceId ? graphIndex.byId.get(bulkDeviceId) : undefined;
   const backToPorts = () => {setQuickPort(null);setPropertyTab("ports");};
@@ -1630,8 +1621,8 @@ function Workspace({
       <div className="property-heading"><strong>{selectedDevice.data.hostname}</strong><small>{selectedDevice.data.model ?? vendors[selectedDevice.data.vendor]?.name ?? selectedDevice.data.vendor}</small></div>
       <nav className="property-tabs" aria-label={mobileText("Rubriques de l’inspecteur", "Inspector categories")}><button aria-pressed={propertyTab === "summary"} onClick={() => setPropertyTab("summary")}>{mobileText("Général", "General")}</button><button aria-pressed={propertyTab === "ports"} onClick={() => setPropertyTab("ports")}>{mobileText("Ports", "Ports")} <span>{selectedDevice.data.ports.length}</span></button></nav>
       {propertyTab === "summary" ? <>
-      <DeviceActions key={selectedDevice.id} device={selectedDevice.data} language={language} open={action=>selectDevice(selectedDevice.id,undefined,action)} bulk={()=>openBulk(selectedDevice.id)}/>
-      <button className="secondary property-action" onClick={() => selectDevice(selectedDevice.id)}><Settings2 size={16}/>{mobileText("Configuration complète", "Full configuration")}</button>
+      <button className="primary property-action" onClick={() => selectDevice(selectedDevice.id)}><Settings2 size={16}/>{mobileText("Configuration complète", "Full configuration")}</button>
+      {canBulkEditPorts(selectedDevice.data)&&<button className="secondary property-action" onClick={()=>openBulk(selectedDevice.id)}><Layers3 size={16}/>{mobileText("Modifier plusieurs ports","Edit multiple ports")}</button>}
       {<button className="secondary property-action" onClick={() => showOutput("scripts")}><Terminal size={15}/>{mobileText("Aperçu du script", "Script preview")}</button>}
       <details className="property-details"><summary>{mobileText("Informations de l’équipement", "Device information")}</summary><dl className="property-list"><dt>{t("Site")}</dt><dd>{siteFor(topology, selectedDevice.data).name}</dd><dt>{mobileText("Type", "Type")}</dt><dd>{t(kinds[selectedDevice.data.kind].name)}</dd><dt>{mobileText("Interfaces", "Interfaces")}</dt><dd>{selectedDevice.data.ports.length}</dd><dt>{mobileText("Gestion", "Management")}</dt><dd>{selectedDevice.data.management?.address || "—"}</dd><dt>{mobileText("Firmware", "Firmware")}</dt><dd>{selectedDevice.data.firmware || "—"}</dd></dl></details>
       </> : <div className="property-ports">{selectedDevice.data.ports.map(port => <button key={port.name} onClick={() => editPortQuickly(selectedDevice.id,port.name)}><span>{port.name}</span><code>{port.mode==="access"?`VLAN ${port.vlan}`:port.mode==="trunk"?"Trunk":port.address||"—"}</code></button>)}</div>}
@@ -1710,12 +1701,37 @@ function Workspace({
             restore(key==="y"||event.shiftKey?"redo":"undo");
           }
         }}>
-          {mobile&&<div className="mobile-project-strip"><input aria-label={t("Nom du projet")} title={project.name} value={project.name} onChange={event=>onRename(event.target.value.trim()?event.target.value:project.name)}/>{siteSelector}</div>}
+          {mobile&&pages.active&&isCanvasTab(pages.active)&&<div className="mobile-project-strip"><input aria-label={t("Nom du projet")} title={project.name} value={project.name} onChange={event=>onRename(event.target.value.trim()?event.target.value:project.name)}/>{siteSelector}</div>}
           <div className="ide-editor-grid" data-direction={splitActive?pages.layout.direction:"single"} style={{"--editor-split":`${splitRatio}%`} as CSSProperties}>
             {renderTabBar("primary")}
             {splitActive&&renderTabBar("secondary")}
           <div className="ide-canvas-content editor-document" data-editor-group={pages.group("physical")} onPointerDownCapture={()=>{if(physicalVisible&&pages.active!=="physical"){activatePage("physical");setCanvasView("physical");}}} inert={!physicalVisible} aria-hidden={!physicalVisible} data-hidden={!physicalVisible}>
           <div className="drawing-toolbar" role="toolbar" aria-label={language === "fr" ? "Outils du plan" : "Canvas tools"}>
+            {focusedLogical||focusedCable||selectedIds.length>0?<>
+            {focusedLogical && <div className="canvas-context-actions cable-selection" role="toolbar" aria-label={language==="fr"?"Liaison logique sélectionnée":"Selected logical link"}><span className="selection-label"><Network size={15}/>{focusedLogical.ariaLabel}</span><button onClick={()=>openTool("sites")}>{language==="fr"?"Détails":"Details"}</button><button aria-label={language==="fr"?"Désélectionner":"Clear selection"} onClick={()=>setFocusedLogicalId(null)}><X size={16}/></button></div>}
+            {focusedCable && <div className="canvas-context-actions cable-selection" role="toolbar" aria-label={language === "fr" ? "Liaison sélectionnée" : "Selected link"}>
+              <span className="selection-label" title={`${graphIndex.byId.get(focusedCable.source)?.data.hostname} ${focusedCable.sourceHandle??""} ↔ ${graphIndex.byId.get(focusedCable.target)?.data.hostname} ${focusedCable.targetHandle??""}`}><Cable size={15}/>{graphIndex.byId.get(focusedCable.source)?.data.hostname} ↔ {graphIndex.byId.get(focusedCable.target)?.data.hostname}</span>
+              <button className="primary" onClick={() => setCableInspectorIds([focusedCable.id])}>{language === "fr" ? "Détails" : "Details"}</button>
+              <button aria-pressed={editingCableRoute} onClick={()=>setEditingCableRoute(value=>!value)}>{language==="fr" ? "Trajet" : "Route"}</button>
+              {editingCableRoute && manualRoutes.has(focusedCable.id) && <button title={language==="fr"?"Retirer le dernier point":"Remove last point"} aria-label={language==="fr"?"Retirer le dernier point":"Remove last point"} onClick={()=>setCableWaypoints(focusedCable.id,(manualRoutes.get(focusedCable.id)??[]).slice(0,-1))}>− {language==="fr"?"Point":"Point"}</button>}
+              {manualRoutes.has(focusedCable.id) && <button onClick={()=>setCableWaypoints(focusedCable.id,[])}>{language==="fr" ? "Automatique" : "Automatic"}</button>}
+              <button aria-label={language === "fr" ? "Afficher toutes les liaisons" : "Show all links"} title={language === "fr" ? "Afficher toutes les liaisons" : "Show all links"} onClick={() => {setFocusedCableId(null);setEditingCableRoute(false);}}><X size={16}/></button>
+            </div>}
+            {selectedIds.length > 0 && <div className="canvas-context-actions" role="toolbar" aria-label={language === "fr" ? "Sélection" : "Selection"}>
+              <button aria-label={mobileText("Désélectionner","Clear selection")} title={mobileText("Désélectionner","Clear selection")} onClick={()=>{setSelection([]);setSelectedId(null);}}><X size={16}/></button>
+              <span className="selection-label"><MousePointer2 size={15}/>{selectedIds.length === 1 ? nodes.find(node => node.id === selectedIds[0])?.data.hostname : `${selectedIds.length} ${language === "fr" ? "équipements" : "devices"}`}</span>
+              {selectedIds.length === 1 && <button className="primary context-configure" onClick={()=>selectDevice(selectedIds[0])}><Settings2 size={16}/>{language === "fr" ? "Configurer" : "Configure"}</button>}
+              {selectedIds.length===1&&selectedDevice&&canBulkEditPorts(selectedDevice.data)&&<button title={mobileText("Modifier plusieurs ports","Edit multiple ports")} aria-label={mobileText("Modifier plusieurs ports","Edit multiple ports")} onClick={()=>openBulk(selectedDevice.id)}><Layers3 size={16}/><span>{mobileText("Ports","Ports")}</span></button>}
+              {selectedIds.length===1&&<button title={mobileText("Propriétés et ports","Properties and ports")} aria-label={mobileText("Propriétés et ports","Properties and ports")} onClick={()=>{setQuickPort(null);setPropertyTab("ports");openProperties();}}><PanelRight size={16}/></button>}
+              {selectedIds.length===1&&<button title={mobileText("Relier","Connect")} aria-label={mobileText("Relier","Connect")} disabled={!canStartConnection} onClick={()=>openTool("connect")}><Cable size={16}/></button>}
+              <button title={language === "fr" ? "Dupliquer" : "Duplicate"} aria-label={language === "fr" ? "Dupliquer" : "Duplicate"} onClick={() => duplicateSelected(selectedIds)}><Copy size={17}/></button>
+              {selectedIds.length > 1 && <><button title="Align left" aria-label={language === "fr" ? "Aligner à gauche" : "Align left"} onClick={() => save(alignCanvasSelection(ref.current, selectedIds, "left"))}><AlignStartVertical size={17}/></button><button title="Align top" aria-label={language === "fr" ? "Aligner en haut" : "Align top"} onClick={() => save(alignCanvasSelection(ref.current, selectedIds, "top"))}><AlignStartHorizontal size={17}/></button></>}
+              {selectedIds.length > 2 && <><button onClick={() => save(distributeCanvasSelection(ref.current, selectedIds, "horizontal"))}>{language === "fr" ? "Espacer H" : "Space H"}</button><button onClick={() => save(distributeCanvasSelection(ref.current, selectedIds, "vertical"))}>{language === "fr" ? "Espacer V" : "Space V"}</button></>}
+              <button className="danger" title={language === "fr" ? "Supprimer" : "Delete"} aria-label={language === "fr" ? "Supprimer la sélection" : "Delete selection"} onClick={() => setConfirmRemove(true)}><Trash2 size={17}/></button>
+              <button aria-pressed={multiSelect} title={mobileText("Sélection multiple","Multi-select")} aria-label={mobileText("Sélection multiple","Multi-select")} onClick={()=>setMultiSelect(value=>!value)}><MousePointer2 size={16}/></button>
+              <div className="workspace-history">{historyButtons}</div>
+            </div>}
+</>:<>
             <button className="drawing-add" aria-label={language==="fr"?"Équipement":"Device"} title={language==="fr"?"Ajouter un équipement":"Add device"} aria-expanded={mobile ? workspacePanel === "catalog" : dockedCatalog && dockView === "catalog"} onClick={()=>openDock("catalog")}><Plus size={17}/><span>{language === "fr" ? "Équipement" : "Device"}</span></button>
             <button aria-label={language==="fr"?"Relier":"Connect"} title={language==="fr"?"Relier deux ports":"Connect ports"} onClick={() => openTool("connect")} disabled={!canStartConnection}><Cable size={17}/><span>{language === "fr" ? "Relier" : "Connect"}</span></button>
             <span className="toolbar-divider" aria-hidden="true"/>
@@ -1723,6 +1739,7 @@ function Workspace({
             <div className="workspace-history">{historyButtons}</div>
             <button aria-pressed={bundleCables} aria-label={mobileText("Regrouper les câbles", "Bundle cables")} title={mobileText("Regrouper les câbles", "Bundle cables")} onClick={()=>changeCableGrouping(!bundleCables)}><Layers3 size={17}/></button>
             <button aria-label={mobileText("Afficher les propriétés", "Show properties")} title={mobileText("Propriétés", "Properties")} aria-pressed={propertiesOpen&&pages.isVisible("properties")} onClick={openProperties}><PanelRight size={17}/></button>
+</>}
           </div>
           <div
             ref={flowViewport}
@@ -1798,24 +1815,6 @@ function Workspace({
             </CableLabels.Provider>
             </CableRoutes.Provider>
             {editingCableRoute && focusedCable && <div className="route-hint" role="status">{language==="fr" ? "Glissez un segment ou un point. Cliquez sur le plan pour ajouter un point." : "Drag a segment or point. Click the canvas to add a point."}</div>}
-            {focusedLogical && <div className="selection-tools cable-selection" role="toolbar" aria-label={language==="fr"?"Liaison logique sélectionnée":"Selected logical link"}><span className="selection-label"><Network size={15}/>{focusedLogical.ariaLabel}</span><button onClick={()=>openTool("sites")}>{language==="fr"?"Détails":"Details"}</button><button aria-label={language==="fr"?"Désélectionner":"Clear selection"} onClick={()=>setFocusedLogicalId(null)}><X size={16}/></button></div>}
-            {focusedCable && <div className="selection-tools cable-selection" role="toolbar" aria-label={language === "fr" ? "Liaison sélectionnée" : "Selected link"}>
-              <span className="selection-label" title={`${graphIndex.byId.get(focusedCable.source)?.data.hostname} ${focusedCable.sourceHandle??""} ↔ ${graphIndex.byId.get(focusedCable.target)?.data.hostname} ${focusedCable.targetHandle??""}`}><Cable size={15}/>{graphIndex.byId.get(focusedCable.source)?.data.hostname} ↔ {graphIndex.byId.get(focusedCable.target)?.data.hostname}</span>
-              <button className="primary" onClick={() => setCableInspectorIds([focusedCable.id])}>{language === "fr" ? "Détails" : "Details"}</button>
-              <button aria-pressed={editingCableRoute} onClick={()=>setEditingCableRoute(value=>!value)}>{language==="fr" ? "Trajet" : "Route"}</button>
-              {editingCableRoute && manualRoutes.has(focusedCable.id) && <button title={language==="fr"?"Retirer le dernier point":"Remove last point"} aria-label={language==="fr"?"Retirer le dernier point":"Remove last point"} onClick={()=>setCableWaypoints(focusedCable.id,(manualRoutes.get(focusedCable.id)??[]).slice(0,-1))}>− {language==="fr"?"Point":"Point"}</button>}
-              {manualRoutes.has(focusedCable.id) && <button onClick={()=>setCableWaypoints(focusedCable.id,[])}>{language==="fr" ? "Automatique" : "Automatic"}</button>}
-              <button aria-label={language === "fr" ? "Afficher toutes les liaisons" : "Show all links"} title={language === "fr" ? "Afficher toutes les liaisons" : "Show all links"} onClick={() => {setFocusedCableId(null);setEditingCableRoute(false);}}><X size={16}/></button>
-            </div>}
-            {selectedIds.length > 0 && <div className="selection-tools" role="toolbar" aria-label={language === "fr" ? "Sélection" : "Selection"}>
-              <span className="selection-label"><MousePointer2 size={15}/>{selectedIds.length === 1 ? nodes.find(node => node.id === selectedIds[0])?.data.hostname : `${selectedIds.length} ${language === "fr" ? "équipements" : "devices"}`}</span>
-              {selectedIds.length === 1 && <button className="primary" onClick={() => {setQuickPort(null);setPropertyTab("summary");openProperties();}}><Settings2 size={16}/>{language === "fr" ? "Configurer" : "Configure"}</button>}
-              <button title={language === "fr" ? "Dupliquer" : "Duplicate"} aria-label={language === "fr" ? "Dupliquer" : "Duplicate"} onClick={() => duplicateSelected(selectedIds)}><Copy size={17}/></button>
-              {selectedIds.length > 1 && <><button title="Align left" aria-label={language === "fr" ? "Aligner à gauche" : "Align left"} onClick={() => save(alignCanvasSelection(ref.current, selectedIds, "left"))}><AlignStartVertical size={17}/></button><button title="Align top" aria-label={language === "fr" ? "Aligner en haut" : "Align top"} onClick={() => save(alignCanvasSelection(ref.current, selectedIds, "top"))}><AlignStartHorizontal size={17}/></button></>}
-              {selectedIds.length > 2 && <><button onClick={() => save(distributeCanvasSelection(ref.current, selectedIds, "horizontal"))}>{language === "fr" ? "Espacer H" : "Space H"}</button><button onClick={() => save(distributeCanvasSelection(ref.current, selectedIds, "vertical"))}>{language === "fr" ? "Espacer V" : "Space V"}</button></>}
-              <button className="danger" title={language === "fr" ? "Supprimer" : "Delete"} aria-label={language === "fr" ? "Supprimer la sélection" : "Delete selection"} onClick={() => setConfirmRemove(true)}><Trash2 size={17}/></button>
-              <button aria-label={language === "fr" ? "Désélectionner" : "Clear selection"} onClick={() => { setSelection([]); setSelectedId(null); }}><X size={16}/></button>
-            </div>}
             {!visibleDeviceCount && (
               <div className="canvas-empty">
                 <Network size={36} strokeWidth={1.5} />

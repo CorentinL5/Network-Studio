@@ -387,3 +387,88 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 .ide-menubar > .site-select select { min-height:25px; padding:2px 6px; max-width:142px; font-size:12px; }
 .properties-document .quick-port-navigation { justify-content:flex-start; }
 .properties-document .quick-port-navigation button { flex:0 1 auto; padding:7px 12px; }
+/* The equipment document uses one horizontal command bar. Settings stay in
+   the same draft while the user moves from the directory to a function. */
+.device-document { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; }
+.workspace-view .device-document .device-editor { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; background:var(--surface); }
+.device-commandbar { display:flex; align-items:center; flex-wrap:wrap; flex:0 0 auto; gap:4px; background:var(--rail); border-bottom:1px solid var(--line); padding:0 10px; }
+.device-command-tabs { display:flex; flex:1; align-items:stretch; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.device-command-tabs button { display:flex; flex:0 0 auto; align-items:center; justify-content:center; gap:6px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--subtle); padding:8px 12px; min-height:38px; font-size:12px; white-space:nowrap; }
+.device-command-tabs button[aria-pressed=true] { border-bottom-color:var(--accent); color:var(--ink); background:var(--panel); }
+.device-display-mode { display:flex; align-items:center; gap:6px; padding:4px 0; color:var(--subtle); font-size:11px; }
+.device-display-mode select { min-height:29px; padding:3px 6px; font-size:12px; }
+.device-settings-bar { display:flex; align-items:flex-end; flex-wrap:wrap; gap:8px; padding:7px 12px; background:var(--surface); border-bottom:1px solid var(--line); flex:none; }
+.device-settings-bar > button { display:flex; align-items:center; gap:6px; min-height:34px; font-size:12px; }
+.device-settings-bar label { display:flex; flex:1 1 155px; min-width:0; flex-direction:column; gap:3px; font-size:11px; color:var(--subtle); }
+.device-settings-bar label select { width:100%; min-width:0; min-height:34px; padding:5px 8px; font-size:12px; }
+.workspace-view .device-document .device-editor .editor-main { flex:1; min-height:0; overflow:auto; padding:16px 18px; gap:12px; }
+.workspace-view .device-document .device-editor .editor-section-header { position:static; padding:0 0 8px; border-bottom:1px solid var(--line); }
+.device-document .editor-section-header h3 { font-size:15px; }
+.device-overview-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; font-size:12px; color:var(--subtle); padding:0 0 8px; }
+.device-overview-meta strong { color:var(--ink); font-size:15px; }
+.device-feature-directory { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.feature-search { display:flex; align-items:center; gap:8px; max-width:540px; padding:0 9px; border:1px solid var(--line); background:var(--paper); color:var(--subtle); }
+.feature-search input { flex:1; min-width:0; border:0; background:transparent; padding:7px 0; color:var(--ink); }
+.feature-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:12px 20px; align-items:start; }
+.feature-group { display:grid; min-width:0; border-top:1px solid var(--line); }
+.feature-group h4 { margin:0; padding:9px 5px 6px; color:var(--subtle); font-size:11px; font-weight:650; }
+.feature-group button { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:36px; border:0; border-bottom:1px solid var(--line); padding:7px 5px; background:transparent; color:var(--ink); font-size:13px; text-align:left; }
+.feature-group button:hover { background:var(--panel); }
+.feature-group button svg { flex:none; color:var(--subtle); }
+.editor-bulk-shortcut { align-self:flex-start; font-size:12px; }
+.canvas-context-actions { display:flex; flex:1 0 auto; align-items:center; gap:5px; min-width:0; height:100%; }
+.canvas-context-actions .selection-label { display:flex; align-items:center; gap:5px; min-width:0; max-width:180px; padding:0 5px; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.canvas-context-actions .selection-label svg { flex:none; }
+.ide-workspace .drawing-toolbar { flex:0 0 39px; min-height:39px; overflow-x:auto; scrollbar-width:none; }
+.ide-workspace .drawing-toolbar .canvas-context-actions button { min-height:29px; flex:none; }
+.ide-workspace .drawing-toolbar .canvas-context-actions .workspace-history { margin-left:auto; }
+.catalog-selectors { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; align-items:end; }
+.catalog-selectors label { min-width:0; font-size:11px; }
+.catalog-selectors select { width:100%; min-width:0; font-size:12px; padding:5px 4px; }
+.catalog-count { display:block; font-size:11px; color:var(--subtle); padding:2px 0; }
+.catalog-filter .search-box input { min-width:0; flex:1; }
+.app-settings-anchor { position:relative; flex:none; }
+.app-settings-menu { top:calc(100% + 5px); bottom:auto; right:0; left:auto; width:min(255px,calc(100vw - 24px)); display:grid; gap:12px; padding:12px; }
+.appearance-settings { display:grid; gap:6px; font-size:12px; color:var(--subtle); }
+.appearance-settings > div { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.appearance-settings button { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; background:var(--surface); color:var(--ink); border:1px solid var(--line); }
+.appearance-settings button[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); }
+@container (max-width:620px) {
+  .device-commandbar { padding:0 5px; }
+  .device-command-tabs button { padding:7px 6px; gap:4px; font-size:11px; }
+  .device-display-mode { margin-left:auto; }
+  .device-display-mode > span { display:none; }
+  .device-settings-bar { padding:6px; gap:6px; }
+  .device-settings-bar > button { flex:1 1 100%; }
+  .device-settings-bar label { flex:1 1 125px; }
+  .workspace-view .device-document .device-editor .editor-main { padding:11px; }
+}
+@media (max-width:700px) {
+  .ide-workspace .drawing-toolbar { flex-basis:45px; min-height:45px; }
+  .ide-workspace .drawing-toolbar .canvas-context-actions button { min-height:36px; padding-inline:7px; }
+  .canvas-context-actions .selection-label { max-width:95px; }
+  .feature-group button { min-height:44px; }
+  .device-command-tabs button { min-height:43px; }
+  .device-settings-bar label select { min-height:40px; }
+  .app-settings-menu { right:0; }
+}
+.studio-dialog.docked-page:has(.device-document) > .modal-header { position:absolute; width:1px; height:1px; min-height:0; overflow:hidden; clip-path:inset(50%); padding:0; border:0; }
+.device-editor .device-display-mode { display:flex; flex-direction:row; align-items:center; gap:6px; padding:3px 0; }
+.device-editor .device-display-mode select { min-height:30px; width:auto; }
+.device-editor .device-settings-bar label { flex:0 1 370px; min-width:140px; }
+.device-settings-bar .device-section-jump { align-self:center; }
+.ide-workspace .drawing-toolbar .canvas-context-actions .context-configure { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+@container (max-width:620px) {
+  .device-commandbar { flex-wrap:nowrap; padding:0 4px; }
+  .device-command-tabs { scrollbar-width:none; }
+  .device-command-tabs button { font-size:11px; padding:8px 7px; }
+  .device-command-tabs button svg { display:none; }
+  .device-editor .device-display-mode { flex:0 0 auto; margin:0; }
+  .device-editor .device-display-mode select { max-width:82px; font-size:11px; padding:4px; }
+  .device-settings-bar { flex-wrap:nowrap; }
+  .device-settings-bar > button { flex:0 0 auto; min-height:34px; font-size:11px; padding:4px 6px; }
+  .device-editor .device-settings-bar label { flex:1 1 0; min-width:0; }
+  .device-settings-bar label select { font-size:12px; }
+}
+.properties-document .property-list { grid-template-columns:minmax(100px,.5fr) minmax(0,1.5fr); max-width:620px; }
+.properties-document .property-action { max-width:420px; }

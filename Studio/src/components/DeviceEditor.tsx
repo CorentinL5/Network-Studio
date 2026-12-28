@@ -1,7 +1,9 @@
 import { useLanguage } from "../i18n/Language";
 import { useEffect, useRef, useState } from "react";
 import "./device-editor.css";
-import { BookOpen, Settings2, ClipboardCheck, Eye, Network, Server, SlidersHorizontal, Trash2 } from "lucide-react";
+import { BookOpen, Settings2, ClipboardCheck, Eye, Network, Server, SlidersHorizontal, Trash2, ListTree } from "lucide-react";
+import { DeviceActions } from "./DeviceActions";
+import { deviceActions, deviceActionGroups, type DeviceAction } from "./deviceActionCatalog";
 import type { Device } from "../network/model";
 import type { PlannedSubnet, Site } from "../network/projects";
 import { DeviceSettings, type DeviceSection, type DeviceTechnology } from "./DeviceSettings";
@@ -64,8 +66,8 @@ export function DeviceEditor({
 }) {
   const { t, language } = useLanguage();
   const editorRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<SettingsSection | "guide" | "verify" | "preview">(
-    () => initialSection ?? (initialTechnology ? technologySections[initialTechnology] : initialPort && device.vendor !== "generic-unmanaged" ? "interfaces" : "general")
+  const [tab, setTab] = useState<SettingsSection | "overview" | "bulk" | "guide" | "verify" | "preview">(
+    () => initialSection ?? (initialTechnology ? technologySections[initialTechnology] : initialPort && device.vendor !== "generic-unmanaged" ? "interfaces" : "overview")
   );
   const [target, setTarget] = useState<{ technology?: string; port?: boolean } | null>(
     () => initialPage ? {technology:initialPage} : initialTechnology ? { technology: initialTechnology } : initialPort ? { port: true } : null
@@ -103,7 +105,7 @@ export function DeviceEditor({
     });
     return () => cancelAnimationFrame(frame);
   }, [target, tab]);
-  const navigate = (section: SettingsSection, technology?: DeviceTechnology) => {
+  const navigate = (section: SettingsSection, technology?: string) => {
     setTab(section);
     setTarget(technology ? { technology } : null);
   };
@@ -117,7 +119,7 @@ export function DeviceEditor({
   const hasAdvanced = device.vendor === "cisco" && (device.kind === "switch" || device.kind === "ap");
   const ciscoMonitoring = device.vendor === "cisco" && device.kind !== "pc";
   const label = (fr: string, en: string) => language === "en" ? en : fr;
-  const settingsTab = tab !== "guide" && tab !== "verify" && tab !== "preview";
+  const settingsTab = tab !== "guide" && tab !== "verify" && tab !== "preview" && tab !== "overview" && tab !== "bulk";
   const show = (section: Exclude<DeviceSection, "all">) => settingsTab && tab === section;
   const sections = [
     { id: "general" as const, label: label("Général", "General"), icon: Settings2 },
@@ -131,62 +133,38 @@ export function DeviceEditor({
   ];
   return (
     <div ref={editorRef} className={`device-editor mode-${mode}`}>
-      <aside className="editor-sidebar">
-        <div className="editor-toolbar">
-        <label>{label("Présentation", "View")}
-          <select value={mode} onChange={event => updateMode(event.target.value as "guided" | "advanced")}>
-            <option value="guided">{label("Guidée", "Guided")}</option>
-            <option value="advanced">{label("Compacte", "Compact")}</option>
-          </select>
-        </label>
-
-      </div>
-      {settingsTab && <nav className="editor-sections" aria-label={label("Sections de configuration", "Configuration sections")}>
-        <div className="editor-nav-title">{label("Configuration", "Configuration")}</div>
-        <select className="editor-section-select" aria-label={label("Section de configuration", "Configuration section")}
-          value={tab} onChange={event => navigate(event.target.value as SettingsSection)}>
-          {sections.map(({ id, label: title }) => <option key={id} value={id}>{title}</option>)}
-        </select>
-        {sections.map(({ id, label: title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""}
-          aria-current={tab === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={16}/>{title}</button>)}
-      </nav>}
-      {settingsTab && <label className="editor-quick-nav">
-        {label("Accès rapide", "Quick navigation")}
-        <select value="" onChange={event => {
-          const value = event.target.value as DeviceTechnology;
-          if (value) navigate(technologySections[value], value);
+      <header className="device-commandbar">
+        <nav className="device-command-tabs" aria-label={label("Espace équipement","Device workspace")}>
+          <button type="button" aria-pressed={tab==="overview"||settingsTab||tab==="bulk"} className={tab==="overview"||settingsTab||tab==="bulk"?"active":""} onClick={()=>{setTarget(null);setTab("overview");}}><Settings2 size={16}/>{label("Configuration","Configuration")}</button>
+          <button type="button" aria-pressed={tab==="verify"} onClick={()=>{setTarget(null);setTab("verify");}}><ClipboardCheck size={16}/>{label("Contrôles","Checks")}</button>
+          <button type="button" aria-pressed={tab==="preview"} onClick={()=>{setTarget(null);setTab("preview");}}><Eye size={16}/>{label("Script","Script")}</button>
+          <button type="button" aria-pressed={tab==="guide"} onClick={()=>{setTarget(null);setTab("guide");}}><BookOpen size={16}/>{label("Aide","Help")}</button>
+        </nav>
+        <label className="device-display-mode"><span>{label("Présentation","View")}</span><select aria-label={label("Présentation","View")} value={mode} onChange={event=>updateMode(event.target.value as "guided"|"advanced")}><option value="guided">{label("Guidée","Guided")}</option><option value="advanced">{label("Compacte","Compact")}</option></select></label>
+      </header>
+      {(settingsTab||tab==="bulk")&&<div className="device-settings-bar">
+        <button type="button" className="secondary" onClick={()=>{setTarget(null);setTab("overview");}}><ListTree size={15}/>{label("Tous les réglages","All settings")}</button>
+        <label className="device-section-jump"><select aria-label={label("Accès direct aux réglages","Jump to settings")} value="" onChange={event=>{
+          const value=event.target.value;
+          if(value==="section:bulk"){setTarget(null);setTab("bulk");return;}
+          if(value.startsWith("section:")){navigate(value.slice(8) as SettingsSection);return;}
+          const action=deviceActions(device).find(item=>`${item.section}:${item.page??""}:${item.en}`===value);
+          if(action)navigate(action.section,action.page);
         }}>
-          <option value="">{label("Fonction…", "Feature…")}</option>
-          {(device.vendor !== "generic-unmanaged" && (device.kind === "switch" || device.kind === "ap")) && <option value="vlan">VLAN</option>}
-          {device.kind === "ap" && <option value="wifi">Wi-Fi / SSID</option>}
-          {device.vendor === "cisco" && (device.kind === "switch" || device.kind === "ap") && <>
-            <option value="stp">Spanning Tree</option><option value="etherchannel">EtherChannel</option>
-          </>}
-          {hasServices && (device.vendor === "fortinet" || device.vendor === "cisco" && device.kind === "router") && <>
-            <option value="ospf">OSPF</option><option value="dhcp">DHCP</option>
-          </>}
-          {(device.kind === "server" || device.kind === "nas" || device.vendor === "mikrotik" && device.kind === "router") && <option value="dhcp">DHCP</option>}
-          {device.vendor === "cisco" && device.kind === "router" && <>
-            <option value="nat">NAT</option><option value="acl">ACL</option>
-            <option value="bgp">BGP</option><option value="vrrp">VRRP</option>
-          </>}
-          {device.vendor === "cisco" && device.kind !== "pc" && <>
-            <option value="ntp">NTP</option><option value="snmp">SNMP</option>
-          </>}
-        </select>
-      </label>}
-      <div className="editor-actions">
-        <div className="editor-nav-title">{label("Outils", "Tools")}</div>
-          {!settingsTab && <button onClick={() => { setTarget(null); setTab("general"); }}><Settings2 size={16}/>{t("Configuration")}</button>}
-          <button aria-pressed={tab === "guide"} className={tab === "guide" ? "active" : ""} onClick={() => { setTarget(null); setTab("guide"); }}><BookOpen size={16} />{t("Comprendre")}</button>
-          <button aria-pressed={tab === "verify"} className={tab === "verify" ? "active" : ""} onClick={() => { setTarget(null); setTab("verify"); }}><ClipboardCheck size={16} />{t("Vérifier")}</button>
-          <button aria-pressed={tab === "preview"} className={tab === "preview" ? "active" : ""} onClick={() => { setTarget(null); setTab("preview"); }}><Eye size={16} />{label("Aperçu", "Preview")}</button>
-        </div>
-      </aside>
+          <option value="">{label("Aller à un réglage…","Jump to a setting…")}</option>
+          <optgroup label={label("Rubriques","Sections")}>{sections.map(section=><option key={section.id} value={"section:"+section.id}>{section.label}</option>)}{canBulkEditPorts(device)&&<option value="section:bulk">{label("Édition groupée des ports","Batch port editing")}</option>}</optgroup>
+          {Object.entries(deviceActionGroups).map(([group,names])=>{const actions=deviceActions(device).filter(action=>action.group===group);return actions.length>0&&<optgroup key={group} label={names[language]}>{actions.map(action=><option key={action.en} value={`${action.section}:${action.page??""}:${action.en}`}>{action[language]}</option>)}</optgroup>;})}
+        </select></label>
+      </div>}
       <div className="editor-main">
         <header className="editor-section-header">
-          <h3>{tab === "guide" ? t("Comprendre") : tab === "verify" ? t("Vérifier") : tab === "preview" ? label("Aperçu", "Preview") : sections.find(section => section.id === tab)?.label}</h3>
+          <h3>{tab==="overview"?label("Réglages de l’équipement","Device settings"):tab==="bulk"?label("Édition groupée des ports","Batch port editing"):tab === "guide" ? t("Comprendre") : tab === "verify" ? t("Vérifier") : tab === "preview" ? label("Aperçu du script", "Script preview") : sections.find(section => section.id === tab)?.label}</h3>
         </header>
+      {tab==="overview"&&<>
+        <div className="device-overview-meta"><span>{device.model??vendors[device.vendor]?.name??device.vendor}</span><span>{device.ports.length} {label("ports","ports")}</span></div>
+        <DeviceActions device={device} language={language} open={(action:DeviceAction)=>navigate(action.section,action.page)} bulk={()=>{setTarget(null);setTab("bulk");}}/>
+      </>}
+      {tab==="bulk"&&canBulkEditPorts(device)&&<BulkPortEditor device={device} lang={language} connectedPorts={connectedPorts} onApply={ports=>change({ports})}/>}
       {show("general") && <>
         <div className="settings-grid">
           <label>{t("Site")}<select value={siteId} onChange={e => change({ siteId: e.target.value })}>
@@ -202,14 +180,11 @@ export function DeviceEditor({
         <PortLayoutControls key={"layout-" + device.ports.map(port => port.name).join("|")} device={device}
           onResize={onResize} mediaProfiles={mediaProfiles} onMedia={onMedia}/>
       </details>}
-      {show("interfaces") && canBulkEditPorts(device) && <details className="editor-fold">
-        <summary>{label("Modifier plusieurs ports", "Edit multiple ports")}</summary>
-        <BulkPortEditor device={device} lang={language} connectedPorts={connectedPorts} onApply={ports => change({ ports })}/>
-      </details>}
+      {show("interfaces") && canBulkEditPorts(device) && <button className="secondary editor-bulk-shortcut" onClick={()=>{setTarget(null);setTab("bulk");}}>{label("Modifier plusieurs ports","Edit multiple ports")}</button>}
       {settingsTab && <SettingsTarget technology={target?.port ? "port" : target?.technology}><DeviceSettings
         key={"settings-" + device.ports.map(port => port.name).join("|")}
         device={device} plan={plan} occupied={occupied} change={change} initialPort={initialPort}
-        section={tab}
+        section={tab as SettingsSection}
       /></SettingsTarget>}
       {show("general") && <button className="danger full" onClick={onRemove}><Trash2 size={16}/>{t("Supprimer l’équipement")}</button>}
       {tab === "preview" && <DeviceQuickPreview device={device} originalDevice={originalDevice} />}
