@@ -803,7 +803,7 @@ function Workspace({
     | "productivity";
   const [toolPanels, setToolPanels] = useState<ToolPanel[]>([]);
   const [documentation, setDocumentation] = useState<{topic?:string}|null>(null);
-  const openDocumentation = useCallback((topic?:string) => { setDocumentation({topic}); activatePage("documentation"); }, [activatePage]);
+  const openDocumentation = useCallback((topic?:string) => { setDocumentation(current => topic === undefined && current ? current : {topic}); activatePage("documentation"); }, [activatePage]);
   const [devicePages, setDevicePages] = useState<{id:string; port?:string; target?:DeviceAction}[]>([]);
   const [siteFilter, setSiteFilter] = useState("all");
   const [base, setBase] = useState("192.168.1.0"),
@@ -1722,6 +1722,7 @@ function Workspace({
           <button onClick={() => switchView("physical")}>{mobileText("Vue physique", "Physical view")}</button>
           <button onClick={() => switchView("logical")}>{mobileText("Vue logique", "Logical view")}</button>
           <button onClick={() => switchView("sites")}>{mobileText("Vue multisite", "Multisite view")}</button>
+          <button onClick={() => {openDocumentation();setEditorMenu(null);}}>Documentation</button>
           <button onClick={() => {switchView("physical");changeCableGrouping(!bundleCables);}}>{mobileText("Regrouper les câbles", "Bundle cables")}<span>{bundleCables ? "✓" : ""}</span></button>
         </> : <StageActions key={editorMenu} stage={editorMenu} availability={availability} run={openTool} summary={verifySummary}/>}
       </PopupMenu>}
