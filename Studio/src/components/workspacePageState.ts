@@ -4,6 +4,7 @@ import { activateEditor, createEditorLayout, groupOf, mergeEditors, moveEditor, 
 type Page = { id: string; title: string; close: () => void };
 export type Workspace = {
   host: HTMLElement | null;
+  openDocumentation?: (topic?: string) => void;
   isVisible: (id: string) => boolean;
   group: (id: string) => EditorGroup;
   activate: (id: string | null) => void;

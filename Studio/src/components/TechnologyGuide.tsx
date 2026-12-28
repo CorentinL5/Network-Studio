@@ -1,7 +1,6 @@
 import { guideEnglish } from "../i18n/guideEnglish";
 import { glossary, guideTopicId } from "../network/guideTopics";
-import { documentationUrl } from "../network/documentationUrl";
-import { ExternalLink } from "lucide-react";
+import { DocumentationLink } from "./DocumentationLink";
 import { useLanguage } from "../i18n/Language";
 import { useState } from "react";
 import type { Device } from "../network/model";
@@ -22,7 +21,7 @@ export function TechnologyGuide({ device }: { device?: Device }) {
             : t("Chaque fiche explique le rôle, une situation d’utilisation et les premières étapes de configuration.")}
         </p>
       </div>
-      <a className="documentation-link" href={documentationUrl()} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>{language==="fr"?"Ouvrir la documentation complète":"Open full documentation"}</a>
+      <DocumentationLink>{language==="fr"?"Ouvrir la documentation complète":"Open full documentation"}</DocumentationLink>
       <label>{t("Rechercher une technologie")}<input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -43,7 +42,7 @@ export function TechnologyGuide({ device }: { device?: Device }) {
             <p>
               <strong>{t("Comment faire.")}</strong> {language === "en" ? guideEnglish[topic.name]?.[2] ?? topic.steps : topic.steps}
             </p>
-            <a className="documentation-link" href={documentationUrl(guideTopicId(topic.name))} target="_blank" rel="noopener noreferrer">{language==="fr"?"Lire la fiche dans la documentation":"Read the documentation"}<ExternalLink size={14}/></a>
+            <DocumentationLink topic={guideTopicId(topic.name)}>{language==="fr"?"Lire la fiche dans la documentation":"Read the documentation"}</DocumentationLink>
           </details>
         ))}
     </div>

@@ -1,10 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { BookOpen, ExternalLink } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { useLanguage } from "../i18n/Language";
 import { guideEnglish } from "../i18n/guideEnglish";
 import { guideTopicId, topicsForSettingsPage } from "../network/guideTopics";
 
-import { documentationUrl } from "../network/documentationUrl";
+import { DocumentationLink } from "./DocumentationLink";
 
 const GuidedSettings = createContext(false);
 export function SettingsGuidanceProvider({ guided, children }: { guided: boolean; children: ReactNode }) {
@@ -26,7 +26,7 @@ export function SettingsGuidance({ page }: { page: string }) {
         <p>{fr ? topic.meaning : translated?.[0] ?? topic.meaning}</p>
         <p><strong>{fr ? "Exemple" : "Example"}</strong> · {fr ? topic.example : translated?.[1] ?? topic.example}</p>
         <p><strong>{fr ? "Comment faire" : "How to configure"}</strong> · {fr ? topic.steps : translated?.[2] ?? topic.steps}</p>
-        <a className="documentation-link" href={documentationUrl(guideTopicId(topic.name))} target="_blank" rel="noopener noreferrer">{fr ? "Lire la documentation" : "Read documentation"}<ExternalLink size={13}/></a>
+        <DocumentationLink topic={guideTopicId(topic.name)}>{fr ? "Lire la documentation" : "Read documentation"}</DocumentationLink>
       </details>;
     })}
   </section>;

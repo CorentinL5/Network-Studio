@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/Language";
 import { useEffect, useRef, useState } from "react";
 import "./device-editor.css";
-import { BookOpen, Settings2, ClipboardCheck, Eye, Network, Server, SlidersHorizontal, Trash2, ListTree, ExternalLink } from "lucide-react";
+import { BookOpen, Settings2, ClipboardCheck, Eye, Network, Server, SlidersHorizontal, Trash2, ListTree } from "lucide-react";
 import { DeviceActions } from "./DeviceActions";
 import { deviceActions, deviceActionGroups, type DeviceAction } from "./deviceActionCatalog";
 import type { Device } from "../network/model";
@@ -22,7 +22,7 @@ import { vendors } from "../vendors";
 import { capabilityLabels, coverageLabels, qualificationForDevice } from "../network/qualification";
 import { DeviceFace } from "./DeviceNode";
 import { SettingsGuidanceProvider, SettingsGuidance } from "./SettingsGuidance";
-import { documentationUrl } from "../network/documentationUrl";
+import { DocumentationLink } from "./DocumentationLink";
 import { SettingsTarget } from "./SettingsTabs";
 
 type SettingsSection = Exclude<DeviceSection, "all">;
@@ -140,7 +140,7 @@ export function DeviceEditor({
     <div ref={editorRef} className={`device-editor mode-${mode}`}>
       <header className="device-identity">
         <div><strong>{device.hostname}</strong><span>{device.model??vendors[device.vendor]?.name??device.vendor} · {device.ports.length} {label("ports","ports")} · {sites.find(site=>site.id===siteId)?.name}</span></div>
-        <a className="documentation-link" aria-label="Documentation" href={documentationUrl()} target="_blank" rel="noopener noreferrer"><BookOpen size={15}/><span>{label("Documentation","Documentation")}</span><ExternalLink size={13}/></a>
+        <DocumentationLink label="Documentation"><span>{label("Documentation","Documentation")}</span></DocumentationLink>
       </header>
       <header className="device-commandbar">
         <nav className="device-command-tabs" aria-label={label("Espace équipement","Device workspace")}>

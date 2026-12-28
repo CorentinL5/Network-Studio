@@ -35,7 +35,7 @@ import {
   Redo2,
   Search,
   HardDrive,
-  FolderOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2, ListTree, Layers3, PanelRight, PanelBottom, AlertTriangle, FolderNetwork, Globe2, Terminal,
+  FolderOpen, BookOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2, ListTree, Layers3, PanelRight, PanelBottom, AlertTriangle, FolderNetwork, Globe2, Terminal,
 } from "lucide-react";
 import {
   prepareDeployment,
@@ -121,7 +121,7 @@ const IpamInventoryPanel = lazy(() => import("./IpamInventory").then(module => (
 const PhysicalRackPanel = lazy(() => import("./components/PhysicalRackPanel").then(module => ({ default: module.PhysicalRackPanel })));
 const MonitorPanel = lazy(() => import("./components/MonitorPanel").then(module => ({ default: module.MonitorPanel })));
 const SiteManager = lazy(() => import("./components/SiteManager").then(module => ({ default: module.SiteManager })));
-const TechnologyGuide = lazy(() => import("./components/TechnologyGuide").then(module => ({ default: module.TechnologyGuide })));
+const Documentation = lazy(() => import("./Documentation").then(module => ({ default: module.Documentation })));
 const FlowPolicyPanel = lazy(() => import("./components/FlowPolicyPanel").then(module => ({ default: module.FlowPolicyPanel })));
 const AgencyAcceptance = lazy(() => import("./components/AgencyAcceptance").then(module => ({ default: module.AgencyAcceptance })));
 const AcceptancePanel = lazy(() => import("./components/AcceptancePanel").then(module => ({ default: module.AcceptancePanel })));
@@ -787,7 +787,6 @@ function Workspace({
     | "sites"
     | "security"
     | "change"
-    | "guide"
     | "ipam"
     | "physical"
     | "monitor"
@@ -802,6 +801,8 @@ function Workspace({
     | "agency"
     | "productivity";
   const [toolPanels, setToolPanels] = useState<ToolPanel[]>([]);
+  const [documentation, setDocumentation] = useState<{topic?:string}|null>(null);
+  const openDocumentation = useCallback((topic?:string) => { setDocumentation({topic}); activatePage("documentation"); }, [activatePage]);
   const [devicePages, setDevicePages] = useState<{id:string; port?:string; target?:DeviceAction}[]>([]);
   const [siteFilter, setSiteFilter] = useState("all");
   const [base, setBase] = useState("192.168.1.0"),
@@ -1606,6 +1607,8 @@ function Workspace({
       open("plan");
     } else if (id === "simulation") {
       open("simulation");
+    } else if (id === "guide") {
+      openDocumentation();
     } else if (id === "device") {
       if (selected) selectDevice(selected.id);
     } else {
@@ -1650,7 +1653,7 @@ function Workspace({
         {ids.map(id=>{
           const view=documentViews.find(item=>item.key===id),page=pages.pages.find(item=>item.id===id);
           const title=view?.name??page?.title??mobileText("Chargement…","Loading…");
-          const Icon=view?.icon;
+          const Icon=id==="documentation"?BookOpen:view?.icon;
           const active=pages.isVisible(id);
           return <div className="ide-page-tab" key={id} data-active={active} draggable={!mobile}
             onDragStart={event=>{event.dataTransfer.setData("application/x-network-studio-tab",id);event.dataTransfer.effectAllowed="move";setDraggedTab(id);}}
@@ -1724,7 +1727,7 @@ function Workspace({
     </div>
   );
   return (
-    <WorkspacePages.Provider value={pages}>
+    <WorkspacePages.Provider value={{...pages,openDocumentation}}>
       <div className={`workspace workspace-popup ide-workspace ${mobile ? "" : "desktop-workspace"} ${dockedCatalog?"single-sidebar-open":""}`} data-sidebar-side="left" style={{"--dock-width": `${dockWidth}px`} as CSSProperties}>
         <div className="ide-menubar">
           {mobile&&<button className="icon-button mobile-navigation-access" aria-label={mobileText("Explorateur et catalogue","Explorer and catalog")} title={mobileText("Explorateur et catalogue","Explorer and catalog")} onClick={()=>openDock(dockView)}><ListTree size={17}/></button>}
@@ -1922,6 +1925,7 @@ function Workspace({
       {confirmRemove && <Modal title={language === "fr" ? "Supprimer les équipements" : "Delete devices"} close={() => setConfirmRemove(false)}><div className="project-management-form"><p>{selectedIds.length} {language === "fr" ? "équipements sélectionnés. Les liaisons associées seront supprimées. Cette opération peut être annulée." : "selected devices. Their links will be removed. This operation can be undone."}</p><button className="danger" onClick={() => { save(removeCanvasSelection(ref.current, selectedIds)); setSelection([]); setSelectedId(null); setConfirmRemove(false); }}>{language === "fr" ? "Confirmer" : "Confirm"}</button></div></Modal>}
       {bulkDevice && <PageScope id={"bulk:"+bulkDevice.id}><Modal title={`${mobileText("Modifier plusieurs ports", "Edit multiple ports")} · ${bulkDevice.data.hostname}`} close={()=>setBulkDeviceId(null)} wide><BulkPortEditor device={bulkDevice.data} lang={language} connectedPorts={graphIndex.occupied.get(bulkDevice.id)??[]} onApply={ports=>{const count=ports.filter((port,i)=>port!==bulkDevice.data.ports[i]).length;updateDeviceById(bulkDevice.id,{ports});setBulkDeviceId(null);setCanvasNotice(mobileText(`${count} ports modifiés.`,`${count} ports updated.`));}}/></Modal></PageScope>}
       {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={history.present} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} onDirtyChange={onDraftChange} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
+      {documentation && <PageScope id="documentation"><Modal wide title="Documentation" close={()=>setDocumentation(null)}><DeferredPanel><Documentation request={documentation}/></DeferredPanel></Modal></PageScope>}
       {toolPanels.map(panel => {
         const closePanel = () => setToolPanels(current=>current.filter(item=>item!==panel));
         return <PageScope key={panel} id={"tool:"+panel}>
@@ -2006,15 +2010,6 @@ function Workspace({
           <DeferredPanel><LearningLabs project={{ ...project, topology }} onCreate={(exercise) => {
                     onCreateProject(exercise);
           }}/></DeferredPanel>
-        </Modal>
-      )}
-      {panel === "guide" && (
-        <Modal
-          title={t("Guide réseau pour débutants")}
-          close={closePanel}
-          wide
-        >
-          <DeferredPanel><TechnologyGuide /></DeferredPanel>
         </Modal>
       )}
         </PageScope>;

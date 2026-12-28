@@ -31,7 +31,7 @@ export const actions = [
   { id: "sites", stage: "design", group: "infrastructure", icon: "map", fr: "Sites et liaisons WAN", en: "Sites and WAN links", keywords: "multisite vpn agence site to site" },
   { id: "physical", stage: "design", group: "infrastructure", icon: "server", fr: "Baies et câblage", en: "Racks and cabling", keywords: "rack poe fibre cuivre dac transceiver alimentation" },
   { id: "organize", stage: "design", group: "infrastructure", icon: "layout", fr: "Organiser la topologie", en: "Organize topology", keywords: "layout arranger ranger schéma" },
-  { id: "guide", stage: "design", group: "learn", icon: "book", fr: "Guide réseau", en: "Network guide", keywords: "comprendre explication débutant ospf dhcp dns nat vlan vpn" },
+  { id: "guide", stage: "design", group: "learn", icon: "book", fr: "Documentation", en: "Documentation", keywords: "guide network guide comprendre explication débutant ospf dhcp dns nat vlan vpn" },
   { id: "learning", stage: "design", group: "learn", icon: "wand", fr: "Exercices pratiques", en: "Practice exercises", keywords: "étudiant formation laboratoire cours correction" },
   { id: "security", stage: "verify", group: "checks", icon: "shield", fr: "Sécurité et CVE", en: "Security and CVEs", keywords: "audit vulnérabilité erreur cve diagnostic" },
   { id: "simulation", stage: "verify", group: "checks", icon: "activity", fr: "Simulation de connectivité", en: "Connectivity simulation", keywords: "ping trajet dhcp reachability simulate" },
