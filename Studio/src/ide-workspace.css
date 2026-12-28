@@ -302,10 +302,10 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
    pages move between groups, preserving form state and scroll position. */
 @media (min-width:701px) {
   .workspace.workspace-popup.ide-workspace.desktop-workspace { position:relative; grid-template-rows:31px minmax(0,1fr) 25px; grid-template-columns:minmax(0,1fr); }
-  .workspace.workspace-popup.ide-workspace.desktop-workspace.single-sidebar-open[data-sidebar-side=right] { grid-template-columns:minmax(0,1fr) min(var(--dock-width),28vw); }
-  .ide-workspace.desktop-workspace .canvas, .ide-workspace.single-sidebar-open[data-sidebar-side=right] .canvas { grid-column:1; }
+  .workspace.workspace-popup.ide-workspace.desktop-workspace.single-sidebar-open[data-sidebar-side=left] { grid-template-columns:min(var(--dock-width),28vw) minmax(0,1fr); }
+  .ide-workspace.desktop-workspace .canvas { grid-column:2; }
   .ide-workspace > .workspace-status { grid-row:3; }
-  .unified-sidebar { grid-row:2; grid-column:2; display:flex; flex-direction:column; position:relative; min-width:0; min-height:0; background:var(--surface); border-inline-start:1px solid var(--line); }
+  .unified-sidebar { grid-row:2; grid-column:1; display:flex; flex-direction:column; position:relative; min-width:0; min-height:0; background:var(--surface); border-inline-end:1px solid var(--line); }
   .unified-sidebar > .desktop-catalog { flex:1; min-height:0; height:auto; overflow:hidden; }
   .unified-sidebar .desktop-catalog .dock-header { display:none; }
   .sidebar-navigation-header { display:flex; align-items:stretch; min-height:37px; border-bottom:1px solid var(--line); background:var(--rail); }
@@ -368,8 +368,9 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 .docked-page:has(.output-document) .dialog-content { padding:0; overflow:hidden; }
 @media (max-width:700px) {
   .ide-workspace .ide-menubar { flex:0 0 34px; min-height:34px; padding:0 3px; }
-  .ide-menubar .ide-menu-anchor { width:100%; justify-content:space-between; gap:0; }
-  .ide-menubar .ide-menu-anchor > button { padding:0 5px; min-height:32px; font-size:11px; gap:2px; }
+  .ide-menubar .ide-menu-anchor { flex:1; min-width:0; justify-content:space-between; gap:0; }
+  .ide-menubar > .mobile-navigation-access { flex:0 0 30px; justify-content:center; padding:0; }
+  .ide-menubar .ide-menu-anchor > button { padding:0 3px; min-height:32px; font-size:11px; gap:2px; }
   .ide-menubar .ide-menu-anchor > button svg { width:10px; }
   .ide-stage-menu { max-height:65dvh; }
   .ide-editor-grid { grid-template-rows:42px minmax(0,1fr); }
@@ -540,4 +541,9 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
   .device-editor .device-display-mode { width:100%; }
   .device-display-mode button { flex:1; min-height:35px; }
   .device-face-preview { padding:8px 6px; }
+}
+
+@media (max-width:360px) {
+  .ide-menubar .ide-menu-anchor > button { padding-inline:2px; gap:1px; }
+  .ide-menubar > .mobile-navigation-access { flex-basis:28px; }
 }

@@ -99,3 +99,14 @@ test("server DHCP pools cannot be silently omitted when the service is disabled"
     assert.match(generateServer(device).text, os === "linux" ? /range 10\.0\.0\.50 10\.0\.0\.100/ : /Add-DhcpServerv4Scope/);
   }
 });
+
+test("multiline NPS guidance stays in comments in Windows output", () => {
+  for (const os of ["windows2022", "windows2025"] as const) {
+    const device = adapter.createDevice("server", "SRV1", os);
+    device.services = { os, radius: { group: "staff", clients: [{ name: "ap1", address: "10.0.0.4" }] } };
+    const lines = generateServer(device).text.split("\n");
+    const steps = lines.filter((line) => /(?:^|\s)[1-6]\. /.test(line));
+    assert.ok(steps.length >= 1);
+    assert.ok(steps.every((line) => line.startsWith("# ")));
+  }
+});

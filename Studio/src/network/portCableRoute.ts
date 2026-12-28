@@ -54,7 +54,8 @@ function crosses(p: Point, q: Point, b: Bounds) {
   return true;
 }
 
-function clearRoute(points: Point[], a: Bounds, b: Bounds, obstacles: Bounds[]) {
+function clearRoute(points: Point[], a: Bounds, b: Bounds, obstacles: Bounds[],
+  hitsObstacle = (p: Point, q: Point) => obstacles.some(o => crosses(p, q, o))) {
   for (let i = 1; i < points.length; i++) {
     const p = points[i - 1], q = points[i];
     if (sameBounds(a,b)) {
@@ -63,9 +64,40 @@ function clearRoute(points: Point[], a: Bounds, b: Bounds, obstacles: Bounds[]) 
       if (i !== 1 && crosses(p, q, a)) return false;
       if (i !== points.length - 1 && crosses(p, q, b)) return false;
     }
-    if (obstacles.some(o => crosses(p, q, o))) return false;
+    if (hitsObstacle(p, q)) return false;
   }
   return true;
+}
+
+/** Index expanded chassis for repeated candidate checks. Very long segments
+ * fall back to a full scan to keep the number of grid cells bounded. */
+function obstacleIntersectionCheck(obstacles: Bounds[]) {
+  if (obstacles.length < 24) return (p: Point, q: Point) => obstacles.some(o => crosses(p, q, o));
+  const size = 240;
+  const cells = new Map<string, Bounds[]>();
+  const wide: Bounds[] = [];
+  for (const obstacle of obstacles) {
+    const left = Math.floor(obstacle.x / size), right = Math.floor((obstacle.x + obstacle.width) / size);
+    const top = Math.floor(obstacle.y / size), bottom = Math.floor((obstacle.y + obstacle.height) / size);
+    if ((right - left + 1) * (bottom - top + 1) > 64) { wide.push(obstacle); continue; }
+    for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) {
+      const key = `${x},${y}`;
+      const cell = cells.get(key) ?? [];
+      cell.push(obstacle);
+      cells.set(key, cell);
+    }
+  }
+  return (p: Point, q: Point) => {
+    if (p.x !== q.x && p.y !== q.y) return true;
+    const left = Math.floor(Math.min(p.x, q.x) / size), right = Math.floor(Math.max(p.x, q.x) / size);
+    const top = Math.floor(Math.min(p.y, q.y) / size), bottom = Math.floor(Math.max(p.y, q.y) / size);
+    if ((right - left + 1) * (bottom - top + 1) > 64) return obstacles.some(o => crosses(p, q, o));
+    if (wide.some(o => crosses(p, q, o))) return true;
+    for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) {
+      if (cells.get(`${x},${y}`)?.some(o => crosses(p, q, o))) return true;
+    }
+    return false;
+  };
 }
 
 /** Connect two distinct sockets on one chassis through an exterior corridor. */
@@ -208,6 +240,7 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
   sourceSide: SocketDirection, targetSide: SocketDirection, offset: number, obstacles: Bounds[], siteCorridors: Bounds[] = []): Point[][] {
   const other = obstacles.filter(o => !sameBounds(o,a) && !sameBounds(o,b)).map(o=>expand(o,8));
   if (sameBounds(a,b)) return sameChassisRoutes(source,target,a,sourceSide,targetSide,offset,other);
+  const hitsObstacle = obstacleIntersectionCheck(other);
   const candidates: Point[][] = [];
   const seen = new Set<string>();
   const attempted = new Set<string>();
@@ -216,7 +249,7 @@ export function cableCorridorCandidates(source: Point, target: Point, a: Bounds,
     const rawKey = JSON.stringify(points);
     if (attempted.has(rawKey)) return;
     attempted.add(rawKey);
-    if (!clearRoute(points,a,b,other)) return;
+    if (!clearRoute(points,a,b,other,hitsObstacle)) return;
     const compacted = compact(points);
     const key = JSON.stringify(compacted);
     if (!seen.has(key)) { seen.add(key); candidates.push(compacted); }

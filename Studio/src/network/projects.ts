@@ -1144,6 +1144,7 @@ export function writeProjectStore(storage: Pick<Storage, "getItem" | "setItem">,
   if (current === serialized) return serialized;
   if (current !== previous) throw new ProjectStorageConflictError();
   storage.setItem(key, serialized);
+  if (storage.getItem(key) !== serialized) throw new ProjectStorageConflictError();
   return serialized;
 }
 

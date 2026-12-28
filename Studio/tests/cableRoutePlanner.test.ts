@@ -2,12 +2,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bundleJunctionX, cableCrossing, visualCableCrossing, planCableRoutes, markCableCrossings, sameCableRequest, type PlannedCable, type CableObstacle, type CableRouteRequest } from "../src/network/cableRoutePlanner.ts";
 import { CABLE_GAP_RADIUS, splitCableSegments } from "../src/network/cableLabelLayout.ts";
-import { cableLaneCandidates, manualPortCable, routePortCable, type Point } from "../src/network/portCableRoute.ts";
+import { cableCorridorCandidates, cableLaneCandidates, manualPortCable, routePortCable, type Point } from "../src/network/portCableRoute.ts";
 
 function request(id:string,a:CableObstacle,b:CableObstacle,start:Point,end:Point):CableRouteRequest {
   return {id,source:a.id,target:b.id,a,b,start,end,sourceSide:"top",targetSide:"top",offset:18,branches:[],logical:false,priority:1};
 }
 const parts=(points:Point[])=>points.slice(1).map((p,i)=>[points[i],p] as [Point,Point]);
+
+test("indexed corridor checks preserve the same paths around nearby obstacles",()=>{
+  const a={x:-420,y:-80,width:100,height:50},b={x:100,y:-80,width:100,height:50};
+  const blockers=[{x:-180,y:-150,width:80,height:130},{x:-260,y:10,width:60,height:50}];
+  const distant=Array.from({length:24},(_,i)=>({x:3000+i*300,y:3000,width:100,height:50}));
+  const start={x:-370,y:-80},end={x:150,y:-80};
+  const expected=cableCorridorCandidates(start,end,a,b,"top","top",18,blockers);
+  assert.ok(expected.length>0);
+  assert.deepEqual(cableCorridorCandidates(start,end,a,b,"top","top",18,[...blockers,...distant]),expected);
+});
 
 test("a same-switch patch remains a valid routed cable",()=>{
   const sw={id:"switch",x:100,y:100,width:240,height:100};

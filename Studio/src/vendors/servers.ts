@@ -350,7 +350,8 @@ export function generateServer(device: Device) {
       `Install-ADDSForest -DomainName '${s.ad.domain}' -DomainNetbiosName '${s.ad.netbios}' -SafeModeAdministratorPassword (Read-Host 'Mot de passe DSRM' -AsSecureString)`,
     );
   }
-  if (notes.length) lines.unshift(...notes.map((n) => "# " + n));
+  if (notes.length)
+    lines.unshift(...notes.flatMap((note) => note.split(/\r?\n/).map((line) => "# " + line)));
   return {
     filename: device.hostname + (windows ? ".ps1" : "-services.txt"),
     text: lines.join("\n") + "\n",

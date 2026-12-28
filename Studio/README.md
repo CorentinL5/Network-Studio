@@ -1,4 +1,4 @@
-# Network Studio 0.8.35
+# Network Studio 0.8.36
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -17,7 +17,7 @@ Node.js 24 est recommandé.
 
 ## Espace de travail à onglets
 
-Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordinateur, glissez un onglet dans la barre pour changer son ordre, ou dans les zones de dépôt à droite et en dessous pour créer deux groupes indépendants. Glissez la séparation pour redimensionner les zones. Le menu Affichage propose aussi les deux orientations et la réunion des groupes. L’explorateur et le catalogue partagent un panneau latéral à droite, que vous pouvez masquer et redimensionner. Les propriétés, l’édition des ports et les autres outils s’ouvrent dans des onglets de la zone centrale. Sur téléphone, le catalogue et l’explorateur sont aussi accessibles depuis un onglet Navigation. Les menus Réseau, Outils et Production s’ouvrent directement sous leur commande sur ordinateur et téléphone. La barre d’état donne les informations du projet et ouvre les diagnostics. Les brouillons de configuration sont conservés pendant la navigation et vérifiés à l’enregistrement.
+Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordinateur, glissez un onglet dans la barre pour changer son ordre, ou dans les zones de dépôt à droite et en dessous pour créer deux groupes indépendants. Glissez la séparation pour redimensionner les zones. Le menu Affichage propose aussi les deux orientations et la réunion des groupes. L’explorateur et le catalogue partagent un panneau latéral permanent à gauche, que vous pouvez redimensionner. Les propriétés, l’édition des ports et les autres outils s’ouvrent dans des onglets de la zone centrale. Sur téléphone, le bouton de navigation reste accessible dans la barre de menus et ouvre le catalogue ou l’explorateur dans un onglet. Les menus Réseau, Outils et Production s’ouvrent directement sous leur commande sur ordinateur et téléphone. La barre d’état donne les informations du projet et ouvre les diagnostics. Les brouillons de configuration sont conservés pendant la navigation et vérifiés à l’enregistrement.
 
 ## Ergonomie de l’éditeur
 
@@ -26,6 +26,8 @@ La configuration d’un équipement s’ouvre directement dans son onglet et fer
 Consultez le [bilan de consolidation de la V0.8.34 et le plan V0.8.35](docs/consolidation-0.8.34.md).
 
 Consultez le [bilan de consolidation de la V0.8.35 et le plan V0.8.36](docs/consolidation-0.8.35.md).
+
+Consultez le [bilan de consolidation de la V0.8.36 et le plan V0.8.37](docs/consolidation-0.8.36.md).
 
 ## Édition rapide des équipements
 

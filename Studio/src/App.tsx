@@ -35,7 +35,7 @@ import {
   Redo2,
   Search,
   HardDrive,
-  FolderOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2, PanelLeftClose, ListTree, Layers3, PanelRight, PanelBottom, AlertTriangle, FolderNetwork, Globe2, Terminal,
+  FolderOpen, Moon, Sun, Copy, ChevronDown, Trash2, AlignStartHorizontal, AlignStartVertical, Settings2, MousePointer2, ListTree, Layers3, PanelRight, PanelBottom, AlertTriangle, FolderNetwork, Globe2, Terminal,
 } from "lucide-react";
 import {
   prepareDeployment,
@@ -304,7 +304,7 @@ function App() {
   }, []);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (storeRef.current !== (persistedStore.current ?? initial.store)) {
+      if (dirtyDrafts.current.size || storeRef.current !== (persistedStore.current ?? initial.store)) {
         event.preventDefault(); event.returnValue = "";
       }
     };
@@ -402,6 +402,7 @@ function App() {
   function switchProject(id: string) {
     const current = storeRef.current;
     if (id === current.activeProjectId) return true;
+    if (!current.projects.some(project => project.id === id)) return false;
     if (dirtyDrafts.current.size) { setError(draftWarning); setLibraryError(draftWarning); return false; }
     replaceStore({ ...current, activeProjectId: id });
     setError("");
@@ -409,6 +410,8 @@ function App() {
   }
   function updateProject(id: string, patch: Partial<Project>) {
     const current = storeRef.current;
+    const existing = current.projects.find(project => project.id === id);
+    if (!existing || Object.entries(patch).every(([key, value]) => Object.is(existing[key as keyof Project], value))) return;
     replaceStore({ ...current, projects: current.projects.map(project => project.id === id ? { ...project, ...patch } : project) });
   }
   function newProject() {
@@ -708,7 +711,6 @@ function Workspace({
     if(isCanvasTab(id))setCanvasView(id);
   }
   const [workspacePanel, setWorkspacePanel] = useState<"catalog" | "connect" | null>(null);
-  const [catalogExpanded, setCatalogExpanded] = useState(() => {try{const stored=localStorage.getItem("network-studio-navigation-open");if(stored!==null)return stored==="true";}catch{/* optional preference */}return !mobile&&matchMedia("(min-width: 1061px)").matches;});
   const [kindFilter, setKindFilter] = useState<DeviceKind | "all">("all");
   const [dockView, setDockView] = useState<"catalog" | "outline">(() => project.topology.nodes.length ? "outline" : "catalog");
   const [propertiesOpen, setPropertiesOpen] = useState(false);
@@ -725,10 +727,10 @@ function Workspace({
   const [editorMenu, setEditorMenu] = useState<"edit" | "view" | Stage | null>(null);
   const editorMenuAnchor = useRef<HTMLDivElement>(null);
   const [dockWidth, setDockWidth] = useState(()=>{try{const size=Number(localStorage.getItem("network-studio-navigation-width"));return size>=190&&size<=380?size:238;}catch{return 238;}});
-  useEffect(()=>{try{localStorage.setItem("network-studio-navigation-open",String(catalogExpanded));localStorage.setItem("network-studio-navigation-width",String(dockWidth));}catch{/* optional preference */}},[catalogExpanded,dockWidth]);
+  useEffect(()=>{try{localStorage.setItem("network-studio-navigation-width",String(dockWidth));}catch{/* optional preference */}},[dockWidth]);
   const [outlineSearch,setOutlineSearch]=useState("");
   const [collapsedOutlineSites,setCollapsedOutlineSites]=useState<string[]>([]);
-  const dockTabRef=useRef<HTMLButtonElement>(null),railRef=useRef<HTMLButtonElement>(null);
+  const dockTabRef=useRef<HTMLButtonElement>(null);
   const [topology, setTopology] = useState(project.topology),
     ref = useRef(project.topology),
     [history, setHistory] = useState(() =>
@@ -830,7 +832,7 @@ function Workspace({
     pendingOutlineFocus.current=null;
     void flow.setCenter(position.x+width/2,position.y+height/2,{zoom:targetZoom});
   },[]);
-  const dockedCatalog = !mobile && catalogExpanded;
+  const dockedCatalog = !mobile;
   useEffect(() => {
     const element=flowViewport.current;
     if(!element||!physicalVisible)return;
@@ -1399,14 +1401,7 @@ function Workspace({
   function openDock(view:"catalog"|"outline") {
     setDockView(view);
     if(mobile){setWorkspacePanel("catalog");activatePage("navigation");}
-    else {
-      setCatalogExpanded(true);
-      if(!dockedCatalog)requestAnimationFrame(()=>dockTabRef.current?.focus());
-    }
-  }
-  function collapseDock(){
-    setCatalogExpanded(false);
-    requestAnimationFrame(()=>railRef.current?.focus());
+    else requestAnimationFrame(()=>dockTabRef.current?.focus());
   }
   const outlineGroups=useMemo(()=>{
     if(dockView!=="outline")return [];
@@ -1427,7 +1422,6 @@ function Workspace({
           <button ref={dockView==="catalog"?dockTabRef:undefined} type="button" aria-pressed={dockView === "catalog"} onClick={() => setDockView("catalog")}><Layers3 size={15}/>{language === "fr" ? "Catalogue" : "Catalog"}</button>
           <button ref={dockView==="outline"?dockTabRef:undefined} type="button" aria-pressed={dockView === "outline"} onClick={() => setDockView("outline")}><ListTree size={15}/>{language === "fr" ? "Topologie" : "Topology"}</button>
         </div> : <strong className="ide-explorer-title">{dockView === "catalog" ? (language === "fr" ? "Catalogue d’équipements" : "Device catalog") : (language === "fr" ? "Explorateur du projet" : "Project explorer")}</strong>}
-        {!mobile&&<button className="icon-button dock-collapse" aria-label={language==="fr"?"Réduire le panneau latéral":"Collapse sidebar"} title={language==="fr"?"Réduire le panneau latéral":"Collapse sidebar"} onClick={collapseDock}><PanelLeftClose size={17}/></button>}
       </div>
       {dockView === "outline" ? <div className="topology-outline">
         <div className="outline-search"><Search size={15}/><input aria-label={language==="fr"?"Rechercher dans la topologie":"Search topology"} placeholder={language==="fr"?"Nom, IP ou site":"Name, IP or site"} value={outlineSearch} onChange={event=>{setOutlineSearch(event.target.value);setCollapsedOutlineSites([]);}}/></div>
@@ -1731,12 +1725,12 @@ function Workspace({
   );
   return (
     <WorkspacePages.Provider value={pages}>
-      <div className={`workspace workspace-popup ide-workspace ${mobile ? "" : "desktop-workspace"} ${dockedCatalog?"single-sidebar-open":""}`} data-sidebar-side="right" style={{"--dock-width": `${dockWidth}px`} as CSSProperties}>
+      <div className={`workspace workspace-popup ide-workspace ${mobile ? "" : "desktop-workspace"} ${dockedCatalog?"single-sidebar-open":""}`} data-sidebar-side="left" style={{"--dock-width": `${dockWidth}px`} as CSSProperties}>
         <div className="ide-menubar">
+          {mobile&&<button className="icon-button mobile-navigation-access" aria-label={mobileText("Explorateur et catalogue","Explorer and catalog")} title={mobileText("Explorateur et catalogue","Explorer and catalog")} onClick={()=>openDock(dockView)}><ListTree size={17}/></button>}
           {editorMenus}
           {!mobile&&<div className="ide-document-name"><FolderOpen size={14}/><input aria-label={t("Nom du projet")} title={project.name} value={project.name} onChange={event => onRename(event.target.value.trim() ? event.target.value : project.name)}/></div>}
           {!mobile&&siteSelector}
-          {!mobile&&<button ref={railRef} className="sidebar-toggle" aria-pressed={dockedCatalog} aria-label={mobileText("Afficher le panneau de navigation","Show navigation sidebar")} title={mobileText("Explorateur et catalogue","Explorer and catalog")} onClick={()=>dockedCatalog?collapseDock():openDock(dockView)}><PanelRight size={17}/></button>}
         </div>
         {dockedCatalog&&<aside className="unified-sidebar" aria-label={mobileText("Explorateur et catalogue","Explorer and catalog")}>
           <div className="sidebar-navigation-header">
@@ -1744,10 +1738,9 @@ function Workspace({
               <button ref={dockView==="outline"?dockTabRef:undefined} type="button" aria-pressed={dockView==="outline"} onClick={()=>setDockView("outline")}><ListTree size={15}/>{mobileText("Explorateur","Explorer")}</button>
               <button ref={dockView==="catalog"?dockTabRef:undefined} type="button" aria-pressed={dockView==="catalog"} onClick={()=>setDockView("catalog")}><Server size={15}/>{mobileText("Catalogue","Catalog")}</button>
             </nav>
-            <button type="button" className="icon-button" aria-label={mobileText("Masquer le panneau","Hide sidebar")} onClick={collapseDock}><X size={15}/></button>
           </div>
           {catalog}
-          <DockResize side="right" value={dockWidth} change={setDockWidth} label={mobileText("Redimensionner le panneau","Resize sidebar")}/>
+          <DockResize side="left" value={dockWidth} change={setDockWidth} label={mobileText("Redimensionner le panneau","Resize sidebar")}/>
         </aside>}
 
         <main className="canvas" onKeyDown={event => {

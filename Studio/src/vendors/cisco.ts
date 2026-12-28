@@ -568,6 +568,20 @@ function generate(device: Device) {
     };
     addExcluded(network + 1, first - 1);
     addExcluded(last + 1, end - 1);
+    // Keep statically assigned addresses out of the dynamic lease range.
+    const reserved = new Set([
+      ...device.ports.filter(port => port.enabled).flatMap(port => [
+        port.address,
+        ...(port.subinterfaces ?? []).filter(sub => sub.enabled).map(sub => sub.address),
+      ]),
+      ...(device.vrrp ?? []).map(group => group.virtualIp),
+      pool.dns,
+    ].filter((address): address is string => Boolean(address)));
+    for (const address of reserved) {
+      const value = ipv4ToNumber(address);
+      if (value >= first && value <= last)
+        lines.push(`ip dhcp excluded-address ${address}`);
+    }
     if (
       !device.ports.some(
         (p) =>

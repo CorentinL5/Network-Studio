@@ -37,3 +37,17 @@ test("Cisco requires an active parent and an exact DHCP gateway prefix", () => {
   device.dhcpPools[0].prefix = 24;
   assert.match(adapter.generate(device).text, /ip dhcp pool USERS/);
 });
+
+test("Cisco excludes configured DNS and VRRP addresses from DHCP leases", () => {
+  const adapter = vendors.cisco;
+  const device = adapter.createDevice("router", "R1");
+  Object.assign(device.ports[0], { enabled: true, address: "10.0.10.1", prefix: 24 });
+  device.vrrp = [{ interface: device.ports[0].name, group: 10, virtualIp: "10.0.10.20", priority: 100 }];
+  device.dhcpPools = [{
+    name: "USERS", address: "10.0.10.0", prefix: 24, gateway: "10.0.10.1",
+    first: "10.0.10.10", last: "10.0.10.100", dns: "10.0.10.53",
+  }];
+  const script = adapter.generate(device).text;
+  assert.match(script, /ip dhcp excluded-address 10\.0\.10\.20\n/);
+  assert.match(script, /ip dhcp excluded-address 10\.0\.10\.53\n/);
+});

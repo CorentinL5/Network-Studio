@@ -93,3 +93,13 @@ test("recover the previous save when storage is unavailable or malformed", () =>
   assert.throws(() => writeProjectStore(storage, "test", saved, addProject(store, blank)), /Quota exceeded/);
   assert.equal(storage.getItem(), saved);
 });
+
+test("a concurrent replacement during a save is detected before marking it saved", () => {
+  const store = createProjectStore(original, "Office", "a");
+  const saved = serializeProjectStore(store);
+  const concurrent = serializeProjectStore(addProject(store, { ...blank, id: "other" }));
+  let value = saved;
+  const storage = { getItem: () => value, setItem: () => { value = concurrent; } };
+  assert.throws(() => writeProjectStore(storage, "test", saved, addProject(store, blank)), ProjectStorageConflictError);
+  assert.equal(value, concurrent);
+});
