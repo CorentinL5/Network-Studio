@@ -62,6 +62,7 @@ import {
 import { emptyPhysical, prunePhysical, type Medium } from "./network/physical";
 import { compatibleMedia, portMediaPresentation, mediumNames } from "./network/connectionMedia";
 import { DeviceNode } from "./components/DeviceNode";
+import { VendorLogo } from "./components/VendorLogo";
 import { QuickPortEditor } from "./components/QuickPortEditor";
 import { canBulkEditPorts } from "./network/bulkPorts";
 import { supportsQuickPort } from "./network/quickPortVlan";
@@ -1440,7 +1441,7 @@ function Workspace({
               setFocusedCableId(null);setFocusedLogicalId(null);setEditingCableRoute(false); setSelectedId(node.id); setSelection([node.id]);
               requestAnimationFrame(centerOutlineDevice);
             }} onDoubleClick={() => selectDevice(node.id)}>
-              <Icon size={16}/><span><strong>{node.data.hostname}</strong><small>{node.data.model ?? t(kinds[node.data.kind].name)}</small></span>
+              <VendorLogo vendor={node.data.kind === "pc" ? "" : node.data.vendor} fallback={<Icon size={16}/>}/><span><strong>{node.data.hostname}</strong><small>{node.data.model ?? t(kinds[node.data.kind].name)}</small></span>
             </button>;
           })}</div>}
         </section>;
@@ -1457,7 +1458,7 @@ function Workspace({
       {catalogEntries.map(({vendor,profiles}) => (
         <div key={vendor.id}>
           <div className="vendor-label">
-            {vendor.name}
+            <VendorLogo vendor={vendor.id}/>{vendor.name}
           </div>
           <div className="catalog-list">
             {profiles.map((profile) => {

@@ -7,6 +7,7 @@ import type { Medium } from "../network/physical";
 import { mediumNames } from "../network/connectionMedia";
 import { PortConnector } from "./PortConnector";
 import { deviceFaceLayout } from "../network/portFaceLayout";
+import { VendorLogo } from "./VendorLogo";
 
 const kindNames = {
   switch: "Switch L2", router: "Routeur", pc: "Poste client", firewall: "Pare-feu",
@@ -43,7 +44,7 @@ export function DeviceFace({data, selected = false, preview = false}: {data: Net
         </div>
       </div>
       <div className={`device-chassis ${data.kind} ${sidePanel ? "dense-panel" : ""}`}>
-        <ChassisFace kind={data.kind} brand={data.kind === "pc" ? "CLIENT" : (vendors[data.vendor]?.name.split(" ")[0] ?? data.vendor)}
+        <ChassisFace kind={data.kind} vendor={data.kind === "pc" ? "" : data.vendor} brand={data.kind === "pc" ? "CLIENT" : (vendors[data.vendor]?.name.split(" ")[0] ?? data.vendor)}
           enabled={data.ports.some(port => port.enabled)} portCount={data.ports.length} compact={sidePanel} />
         <div className="ports port-card-rows">
         {rows.map((row, rowIndex) => (
@@ -80,8 +81,9 @@ export function DeviceFace({data, selected = false, preview = false}: {data: Net
   );
 }
 
-function ChassisFace({ kind, brand, enabled, portCount, compact }: {
+function ChassisFace({ kind, vendor, brand, enabled, portCount, compact }: {
   kind: NetworkNode["data"]["kind"];
+  vendor: string;
   brand: string;
   enabled: boolean;
   portCount: number;
@@ -90,7 +92,7 @@ function ChassisFace({ kind, brand, enabled, portCount, compact }: {
   const status = enabled ? "#5ac690" : "#77828e";
   if (compact) return (
     <div className="chassis-side-panel" aria-hidden="true">
-      <span className="side-brand">{brand}</span>
+      <span className="side-brand"><VendorLogo vendor={vendor} fallback={brand}/></span>
       <span className="side-count">{portCount} P</span>
       <span className="side-status" style={{ background: status }}/>
       <span className="side-vents"/>
@@ -107,7 +109,7 @@ function ChassisFace({ kind, brand, enabled, portCount, compact }: {
           <ellipse cx="90" cy="42" rx="3" ry="2" fill={status} />
           <path d="M51 46c7 6 22 10 39 10s32-4 39-10" fill="none" stroke="#929da6" />
         </svg>
-        <span className="face-brand">{brand}</span>
+        <span className="face-brand"><VendorLogo vendor={vendor} fallback={brand}/></span>
       </div>
     );
   }
@@ -119,7 +121,7 @@ function ChassisFace({ kind, brand, enabled, portCount, compact }: {
           <rect x="58" y="5" width="64" height="21" fill="#394957" />
           <path d="M90 31v4m-13 2h26" stroke="#71808b" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
-        <span className="face-brand">{brand}</span>
+        <span className="face-brand"><VendorLogo vendor={vendor} fallback={brand}/></span>
       </div>
     );
   }
@@ -153,7 +155,7 @@ function ChassisFace({ kind, brand, enabled, portCount, compact }: {
           <path d="M23 20h7" stroke="#9aa5ae" />
         </g> : null}
       </svg>
-      <span className="face-brand">{brand}</span>
+      <span className="face-brand"><VendorLogo vendor={vendor} fallback={brand}/></span>
       <span className="face-port-count">{portCount} P</span>
     </div>
   );

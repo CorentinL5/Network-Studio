@@ -235,3 +235,23 @@
 .device-node.port-card .port-slot .port-socket:not(.wired):not(.focused) .port-connector { opacity: .88; }
 .device-node.port-card .port-slot .port-socket.wired .port-connector { opacity: 1; }
 .device-node.port-card .device-title small { line-height: 1.35; }
+
+/* Manufacturer marks fit the existing faceplate and never move the sockets. */
+.vendor-logo { display:inline-flex; flex:none; width:24px; height:18px; align-items:center; justify-content:center; overflow:hidden; vertical-align:middle; }
+.vendor-logo img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.vendor-logo-mono img { filter:invert(1); }
+:root[data-theme=light] .vendor-logo-mono img { filter:none; }
+:root[data-theme=light] .vendor-logo-white img { filter:invert(1); }
+.vendor-logo-aruba img { transform:scale(1.45); }
+.vendor-label:has(.vendor-logo) { display:flex; align-items:center; gap:7px; }
+.outline-device > .vendor-logo { width:20px; height:18px; display:inline-flex; }
+.device-chassis .vendor-logo { width:34px; height:17px; }
+.device-chassis .vendor-logo-mono img { filter:invert(1); }
+.device-chassis .vendor-logo-white img { filter:none; }
+.device-chassis:is(.firewall,.ap) .vendor-logo-mono img { filter:none; }
+.device-chassis:is(.firewall,.ap) .vendor-logo-white img { filter:invert(1); }
+.device-node.port-card .chassis-face .face-brand:has(.vendor-logo) { top:0; left:4px; }
+.chassis-side-panel .vendor-logo { width:34px; height:18px; }
+.device-node.port-card .chassis-face-ap .face-brand:has(.vendor-logo) { display:block; top:50%; left:50%; transform:translate(-50%,-50%); }
+.chassis-face-ap .vendor-logo { width:23px; height:21px; }
+.vendor-logo:is(.vendor-logo-cisco,.vendor-logo-fortinet,.vendor-logo-h3c,.vendor-logo-juniper,.vendor-logo-mikrotik) img { width:100%; height:auto; flex:none; }
