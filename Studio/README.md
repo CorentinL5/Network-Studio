@@ -4,7 +4,7 @@ Studio web de conception, de configuration et d’audit réseau multiconstructeu
 
 ## Démarrage
 
-[Ouvrir Network Studio](https://corentinl5.github.io/Network-Studio/Studio/) · [Documentation](https://corentinl5.github.io/Network-Studio/Studio/docs/)
+[Ouvrir Network Studio](https://corentinl5.github.io/Network-Studio/Studio/) · [Documentation](https://corentinl5.github.io/Network-Studio/Studio/#docs)
 
 Pour le développement local :
 

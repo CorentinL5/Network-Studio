@@ -1,6 +1,3 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { LanguageProvider } from "./i18n/Language";
-import { Documentation } from "./Documentation";
+import { legacyDocumentationUrl } from "./network/documentationUrl";
 
-createRoot(document.getElementById("root")!).render(<StrictMode><LanguageProvider><Documentation/></LanguageProvider></StrictMode>);
+location.replace(new URL(legacyDocumentationUrl(location.hash), location.href));

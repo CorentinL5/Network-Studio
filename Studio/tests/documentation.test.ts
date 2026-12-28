@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { guideEnglish } from "../src/i18n/guideEnglish.ts";
 import { glossary, guideTopicId, topicsForSettingsPage } from "../src/network/guideTopics.ts";
-import { documentationUrl } from "../src/network/documentationUrl.ts";
+import { documentationUrl, documentationRequestFromHash, legacyDocumentationUrl } from "../src/network/documentationUrl.ts";
 import { documentationChapters, chapterForTopic, validDocumentationTopic } from "../src/network/documentationChapters.ts";
 
 test("the bilingual documentation has unique English anchors and valid contextual links", () => {
@@ -13,8 +13,8 @@ test("the bilingual documentation has unique English anchors and valid contextua
     assert.match(guideTopicId(topic.name), /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     assert.equal(guideEnglish[topic.name]?.length, 3);
   }
-  assert.equal(documentationUrl(guideTopicId(topicsForSettingsPage("ospf")[0].name)), "./docs/#ospf");
-  assert.equal(documentationUrl(), "./docs/");
+  assert.equal(documentationUrl(guideTopicId(topicsForSettingsPage("ospf")[0].name)), "./#docs/ospf");
+  assert.equal(documentationUrl(), "./#docs");
 });
 
 test("Cisco messages and documentation preserve UTF-8 accents and symbols", () => {
@@ -34,4 +34,12 @@ test("documentation chapters cover each existing topic exactly once and preserve
   assert.equal(chapterForTopic("dhcp").id, "services");
   assert.equal(validDocumentationTopic("not-a-topic"), "getting-started");
   assert.equal(validDocumentationTopic("ospf"), "ospf");
+});
+test("legacy documentation URLs open the integrated editor at the requested topic", () => {
+  assert.equal(legacyDocumentationUrl("#ospf"), "../#docs/ospf");
+  assert.equal(legacyDocumentationUrl(""), "../#docs");
+  assert.deepEqual(documentationRequestFromHash("#docs/ospf"), { topic: "ospf" });
+  assert.deepEqual(documentationRequestFromHash("#docs"), { topic: "getting-started" });
+  assert.deepEqual(documentationRequestFromHash("#docs/unknown"), { topic: "getting-started" });
+  assert.equal(documentationRequestFromHash("#other"), null);
 });

@@ -1,3 +1,4 @@
+import { documentationRequestFromHash, replaceDocumentationHash } from "./network/documentationUrl";
 import { SettingsNumber } from "./components/SettingsTabs";
 import { PageScope } from "./components/WorkspacePages";
 import { WorkspacePages, useWorkspacePages } from "./components/workspacePageState";
@@ -803,8 +804,28 @@ function Workspace({
     | "agency"
     | "productivity";
   const [toolPanels, setToolPanels] = useState<ToolPanel[]>([]);
-  const [documentation, setDocumentation] = useState<{topic?:string}|null>(null);
-  const openDocumentation = useCallback((topic?:string) => { setDocumentation(current => topic === undefined && current ? current : {topic}); activatePage("documentation"); }, [activatePage]);
+  const [documentation, setDocumentation] = useState<{topic?:string}|null>(() => documentationRequestFromHash(location.hash));
+  const openDocumentation = useCallback((topic?:string) => {
+    setDocumentation(current => topic === undefined && current ? current : {topic});
+    activatePage("documentation");
+    if (topic !== undefined || !documentationRequestFromHash(location.hash)) replaceDocumentationHash(topic);
+  }, [activatePage]);
+  const closeDocumentation = useCallback(() => {
+    setDocumentation(null);
+    if (documentationRequestFromHash(location.hash)) {
+      const url = new URL(location.href);
+      url.hash = "";
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+  useEffect(() => {
+    const onHashChange = () => {
+      const request = documentationRequestFromHash(location.hash);
+      if (request) openDocumentation(request.topic);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [openDocumentation]);
   const [devicePages, setDevicePages] = useState<{id:string; port?:string; target?:DeviceAction; navigation?:number}[]>([]);
   const [siteFocus,setSiteFocus] = useState<Extract<AuditTarget,{kind:"sites"}>|undefined>();
   const [siteFilter, setSiteFilter] = useState("all");
@@ -1955,7 +1976,7 @@ function Workspace({
       {confirmRemove && <Modal title={language === "fr" ? "Supprimer les équipements" : "Delete devices"} close={() => setConfirmRemove(false)}><div className="project-management-form"><p>{selectedIds.length} {language === "fr" ? "équipements sélectionnés. Les liaisons associées seront supprimées. Cette opération peut être annulée." : "selected devices. Their links will be removed. This operation can be undone."}</p><button className="danger" onClick={() => { save(removeCanvasSelection(ref.current, selectedIds)); setSelection([]); setSelectedId(null); setConfirmRemove(false); }}>{language === "fr" ? "Confirmer" : "Confirm"}</button></div></Modal>}
       {bulkDevice && <PageScope id={"bulk:"+bulkDevice.id}><Modal title={`${mobileText("Modifier plusieurs ports", "Edit multiple ports")} · ${bulkDevice.data.hostname}`} close={()=>setBulkDeviceId(null)} wide><BulkPortEditor device={bulkDevice.data} lang={language} connectedPorts={graphIndex.occupied.get(bulkDevice.id)??[]} onApply={ports=>{const count=ports.filter((port,i)=>port!==bulkDevice.data.ports[i]).length;updateDeviceById(bulkDevice.id,{ports});setBulkDeviceId(null);setCanvasNotice(mobileText(`${count} ports modifiés.`,`${count} ports updated.`));}}/></Modal></PageScope>}
       {devicePages.map(page => <PageScope key={page.id} id={"device:"+page.id}><DeferredPanel><DeviceEditorDialog topology={history.present} id={page.id} initialPort={page.port} initialSection={page.target?.section} initialPage={page.target?.page} navigation={page.navigation} onDirtyChange={onDraftChange} focus={()=>activatePage("device:"+page.id)} close={()=>setDevicePages(current=>current.filter(item=>item.id!==page.id))} save={save}/></DeferredPanel></PageScope>)}
-      {documentation && <PageScope id="documentation"><Modal wide title="Documentation" close={()=>setDocumentation(null)}><DeferredPanel><Documentation request={documentation}/></DeferredPanel></Modal></PageScope>}
+      {documentation && <PageScope id="documentation"><Modal wide title="Documentation" close={closeDocumentation}><DeferredPanel><Documentation request={documentation}/></DeferredPanel></Modal></PageScope>}
       {toolPanels.map(panel => {
         const closePanel = () => setToolPanels(current=>current.filter(item=>item!==panel));
         return <PageScope key={panel} id={"tool:"+panel}>

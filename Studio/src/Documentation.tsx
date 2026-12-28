@@ -6,31 +6,29 @@ import { glossary, guideTopicId } from "./network/guideTopics";
 import { guideProcedures } from "./network/guideProcedures";
 import { documentationChapters, chapterForTopic, validDocumentationTopic } from "./network/documentationChapters";
 import { TopicDiagram, TopicIcon } from "./components/DocumentationDiagrams";
+import { documentationUrl, replaceDocumentationHash } from "./network/documentationUrl";
 import "./docs.css";
 
 export type DocumentationRequest = { topic?: string };
-export function Documentation({ request }: { request?: DocumentationRequest }) {
-  const embedded = request !== undefined;
-  const { language, t, setLanguage } = useLanguage();
+export function Documentation({ request }: { request: DocumentationRequest }) {
+  const { language, t } = useLanguage();
   const fr = language === "fr";
   const label = (f: string, e: string) => fr ? f : e;
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(() => validDocumentationTopic(embedded ? request.topic : location.hash.slice(1)));
+  const [active, setActive] = useState(() => validDocumentationTopic(request.topic));
   const [requestedTopic, setRequestedTopic] = useState(() => ({ id: active }));
   const [previousRequest, setPreviousRequest] = useState(request);
   if (previousRequest !== request) {
     setPreviousRequest(request);
-    const id = validDocumentationTopic(request?.topic);
+    const id = validDocumentationTopic(request.topic);
     setActive(id);
     setRequestedTopic({ id });
     setQuery("");
   }
   const activeRef = useRef(active);
   useEffect(() => { activeRef.current = active; }, [active]);
-  const navRef = useRef<HTMLElement>(null);
   const navListRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLElement>(null);
-  const shellRef = useRef<HTMLDivElement>(null);
   const chapter = chapterForTopic(active);
   const chapterIndex = documentationChapters.findIndex(group => group.id === chapter.id);
   const previousChapter = documentationChapters[chapterIndex - 1];
@@ -59,26 +57,18 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
   const jump = useCallback((id: string) => {
     const section = contentRef.current?.querySelector<HTMLElement>(`section[id="${CSS.escape(id)}"]`);
     if (!section) return;
-    if (embedded && contentRef.current) {
-      const container = contentRef.current;
-      if (section === container.querySelector("section[id]")) container.scrollTop = 0;
-      else container.scrollTop += section.getBoundingClientRect().top - container.getBoundingClientRect().top - 16;
-    } else if (section === contentRef.current?.querySelector("section[id]")) window.scrollTo({ top: 0 });
-    else section.scrollIntoView({ block: "start" });
+    const container = contentRef.current;
+    if (!container) return;
+    if (section === container.querySelector("section[id]")) container.scrollTop = 0;
+    else container.scrollTop += section.getBoundingClientRect().top - container.getBoundingClientRect().top - 16;
     setActive(id);
-  }, [embedded]);
+  }, []);
   function navigate(id: string, event?: MouseEvent<HTMLAnchorElement>) {
     if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
     event?.preventDefault();
-    if (!embedded && location.hash !== `#${id}`) location.hash = id;
-    else activateTopic(id);
+    replaceDocumentationHash(id);
+    activateTopic(id);
   }
-  useEffect(() => {
-    if (embedded) return;
-    const onHash = () => activateTopic(location.hash.slice(1));
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, [embedded, activateTopic]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => jump(requestedTopic.id));
     return () => cancelAnimationFrame(frame);
@@ -90,22 +80,22 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
       frame = requestAnimationFrame(() => {
         const sections = Array.from(contentRef.current?.querySelectorAll<HTMLElement>("section[id]") ?? []);
         if (!contentRef.current?.getClientRects().length) return;
-        const header = embedded ? contentRef.current.getBoundingClientRect().top : window.matchMedia("(max-width:680px)").matches ? navRef.current?.getBoundingClientRect().bottom ?? 160 : shellRef.current?.querySelector<HTMLElement>(".docs-header")?.getBoundingClientRect().bottom ?? 60;
+        const header = contentRef.current.getBoundingClientRect().top;
         let current: HTMLElement | undefined = sections[0];
         for (const section of sections) {
           if (section.getBoundingClientRect().top > header + 60) break;
           current = section;
         }
         const content = contentRef.current;
-        if (embedded ? content.scrollHeight > content.clientHeight + 4 && content.scrollTop + content.clientHeight >= content.scrollHeight - 4 : document.documentElement.scrollHeight > window.innerHeight + 4 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = sections.at(-1);
+        if (content.scrollHeight > content.clientHeight + 4 && content.scrollTop + content.clientHeight >= content.scrollHeight - 4) current = sections.at(-1);
         if (current) setActive(current.id);
       });
     };
-    const scrollTarget = embedded ? contentRef.current : window;
+    const scrollTarget = contentRef.current;
     scrollTarget?.addEventListener("scroll", update, {passive:true});
     window.addEventListener("resize", update);
     return () => {cancelAnimationFrame(frame);scrollTarget?.removeEventListener("scroll",update);window.removeEventListener("resize",update);};
-  }, [chapter.id, embedded]);
+  }, [chapter.id]);
   useEffect(() => {
     const nav = navListRef.current;
     const item = nav?.querySelector<HTMLElement>('a[aria-current="location"]');
@@ -115,7 +105,7 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
     else if (selected.top < bounds.top) nav.scrollTop -= bounds.top - selected.top + 12;
   }, [active]);
   useEffect(() => {
-    if (!embedded || !contentRef.current) return;
+    if (!contentRef.current) return;
     const content = contentRef.current;
     let width = content.clientWidth;
     const observer = new ResizeObserver(() => {
@@ -125,24 +115,19 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
     });
     observer.observe(content);
     return () => observer.disconnect();
-  }, [embedded, jump]);
-  useEffect(() => {
-    if (embedded) return;
-    try { document.documentElement.dataset.theme = localStorage.getItem("network-studio-theme") === "light" ? "light" : "dark"; } catch { document.documentElement.dataset.theme = "dark"; }
-  }, [embedded]);
-  return <div ref={shellRef} className={`docs-shell${embedded ? " docs-embedded" : ""}`}>
-    {!embedded&&<header className="docs-header"><a className="docs-brand" href="../"><BookOpen size={19}/>Network Studio <span>Documentation</span></a><a href="../" className="docs-back"><ArrowLeft size={16}/>{label("Retour au studio","Back to Studio")}</a><select aria-label={label("Langue","Language")} value={language} onChange={event=>setLanguage(event.target.value as "fr"|"en")}><option value="fr">FR</option><option value="en">EN</option></select></header>}
-    <aside ref={navRef} className="docs-nav"><label className="docs-search"><Search size={16}/><input aria-label={label("Rechercher dans la documentation","Search documentation")} placeholder={label("Rechercher…","Search…")} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+  }, [jump]);
+  return <div className="docs-shell docs-embedded">
+    <aside className="docs-nav"><label className="docs-search"><Search size={16}/><input aria-label={label("Rechercher dans la documentation","Search documentation")} placeholder={label("Rechercher…","Search…")} value={query} onChange={event=>setQuery(event.target.value)}/></label>
       <nav ref={navListRef} className="docs-contents-list" aria-label={label("Sommaire", "Contents")}>
         {groups.map(group => {
           if (group.id === "start") return <div key={group.id} className="docs-chapter-group">
-            <a className="docs-chapter-direct" href={`${embedded ? "./docs/" : ""}#${group.entries[0].id}`}
+            <a className="docs-chapter-direct" href={documentationUrl(group.entries[0].id)}
               onClick={event => navigate(group.entries[0].id, event)} aria-current={chapter.id === "start" ? "location" : undefined}><BookOpen size={14} aria-hidden="true"/>{group[language]}</a>
           </div>;
           return <div key={group.id} className="docs-chapter-group">
             <h2 className="docs-category-heading">{group[language]}</h2>
             <div className="docs-chapter-links">{group.entries.map(topic => <a key={topic.id}
-              href={`${embedded ? "./docs/" : ""}#${topic.id}`} onClick={event => navigate(topic.id,event)}
+              href={documentationUrl(topic.id)} onClick={event => navigate(topic.id,event)}
               aria-current={active === topic.id ? "location" : undefined}><TopicIcon id={topic.id}/>{topic.title}</a>)}</div>
           </div>;
         })}
@@ -163,12 +148,12 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
         <li><strong>{label("Préparer","Prepare")}</strong> — {label("Dans Production, vérifiez les scripts par équipement, le modèle et la version du firmware. Documentez les essais, la sauvegarde et le retour arrière avant intervention.","In Production, review each device script, model and firmware version. Document tests, backup and rollback before deployment.")}</li>
       </ol></section>
       </> : <h1 className="docs-chapter-title">{chapter[language]}</h1>}
-      {chapterTopics.map(topic=>{const translated=guideEnglish[topic.name];const procedure=guideProcedures[guideTopicId(topic.name)];return <section id={guideTopicId(topic.name)} key={topic.name}><h2 className="docs-topic-title"><TopicIcon id={guideTopicId(topic.name)} size={22}/>{t(topic.name)}</h2><h3>{label("À quoi ça sert ?","What is it for?")}</h3><p>{fr?topic.meaning:translated?.[0]??topic.meaning}</p><h3>{label("Exemple","Example")}</h3><p>{fr?topic.example:translated?.[1]??topic.example}</p><TopicDiagram id={guideTopicId(topic.name)} language={language}/><h3>{label("Comment configurer","How to configure")}</h3><p>{fr?topic.steps:translated?.[2]??topic.steps}</p>{procedure&&<><h3>{label("Étapes dans le studio","Steps in the studio")}</h3><ol>{procedure[language].map(step=><li key={step}>{step}</li>)}</ol>{procedure.checks.length>0&&<><h3>{label("Commandes de vérification selon le profil","Verification commands by profile")}</h3><pre className="docs-commands">{procedure.checks.join("\n")}</pre></>}</>}<a className="docs-section-link" href={`${embedded?"./docs/":""}#${guideTopicId(topic.name)}`} onClick={event=>navigate(guideTopicId(topic.name),event)}>{label("Lien vers cette fiche","Link to this section")} #</a></section>;})}
+      {chapterTopics.map(topic=>{const translated=guideEnglish[topic.name];const procedure=guideProcedures[guideTopicId(topic.name)];return <section id={guideTopicId(topic.name)} key={topic.name}><h2 className="docs-topic-title"><TopicIcon id={guideTopicId(topic.name)} size={22}/>{t(topic.name)}</h2><h3>{label("À quoi ça sert ?","What is it for?")}</h3><p>{fr?topic.meaning:translated?.[0]??topic.meaning}</p><h3>{label("Exemple","Example")}</h3><p>{fr?topic.example:translated?.[1]??topic.example}</p><TopicDiagram id={guideTopicId(topic.name)} language={language}/><h3>{label("Comment configurer","How to configure")}</h3><p>{fr?topic.steps:translated?.[2]??topic.steps}</p>{procedure&&<><h3>{label("Étapes dans le studio","Steps in the studio")}</h3><ol>{procedure[language].map(step=><li key={step}>{step}</li>)}</ol>{procedure.checks.length>0&&<><h3>{label("Commandes de vérification selon le profil","Verification commands by profile")}</h3><pre className="docs-commands">{procedure.checks.join("\n")}</pre></>}</>}<a className="docs-section-link" href={documentationUrl(guideTopicId(topic.name))} onClick={event=>navigate(guideTopicId(topic.name),event)}>{label("Lien vers cette fiche","Link to this section")} #</a></section>;})}
       <nav className="docs-chapter-pagination" aria-label={label("Navigation entre les chapitres", "Chapter navigation")}>
-        {previousChapter && <a className="docs-previous-chapter" href={`${embedded ? "./docs/" : ""}#${previousChapter.topics[0]}`} onClick={event => navigate(previousChapter.topics[0], event)}>
+        {previousChapter && <a className="docs-previous-chapter" href={documentationUrl(previousChapter.topics[0])} onClick={event => navigate(previousChapter.topics[0], event)}>
           <ArrowLeft size={17} aria-hidden="true"/><span><small>{label("Chapitre précédent", "Previous chapter")}</small><strong>{previousChapter[language]}</strong></span>
         </a>}
-        {nextChapter && <a className="docs-next-chapter" href={`${embedded ? "./docs/" : ""}#${nextChapter.topics[0]}`} onClick={event => navigate(nextChapter.topics[0], event)}>
+        {nextChapter && <a className="docs-next-chapter" href={documentationUrl(nextChapter.topics[0])} onClick={event => navigate(nextChapter.topics[0], event)}>
           <span><small>{label("Chapitre suivant", "Next chapter")}</small><strong>{nextChapter[language]}</strong></span><ArrowRight size={17} aria-hidden="true"/>
         </a>}
       </nav>
