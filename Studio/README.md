@@ -422,3 +422,11 @@ Le candidat FortiOS 7.4 nécessite le mode multi-VDOM déjà activé, un accès 
 The shared-WAN and shared-WAN/VDOM templates create 2–16 lab branches. VDOM mode supports static IPv4, scoped policies, DHCP and inter-VDOM links; logical paths evaluate each separate routing context. The logical register and inventory include domain/link details. HA, ADVPN, ZTNA, wired 802.1X NAC, NetFlow and Graylog have separate review or deployment guides. Cisco DSCP class policing and advisory monitoring dependency correlation are available. All generated configurations require verification on matching hardware and firmware.
 
 Fortinet reference: https://docs.fortinet.com/document/fortigate/7.4.6/administration-guide/317358/inter-vdom-routing-configuration-example-partial-mesh-vdoms
+
+### Atelier et câblage / Workshop and cabling (0.8.26)
+
+L’éditeur PC dispose d’un explorateur de projet et d’un inspecteur de propriétés redimensionnables et réouvrables. Les menus Édition et Affichage contrôlent les actions et panneaux. La barre inférieure organise le travail en Conception, Adressage, Sécurité, Vérification et Préparation, avec un panneau de diagnostics indépendant. Sur téléphone, les mêmes outils restent accessibles par une barre compacte et des fenêtres adaptées à l’écran.
+
+Les configurations utilisent des rubriques et sous-rubriques distinctes pour les ports, le routage, les services, les pare-feu, VDOM et la supervision. Le mode compact conserve la navigation par rubriques. Les câbles regroupés utilisent une épaisseur uniforme et des jonctions à extrémités plates. Les libellés réservent leur espace en fonction de toutes les liaisons, y compris leur propre trajet et les compteurs agrandis au dézoom. La sélection conserve la géométrie des liaisons.
+
+Desktop editing uses resizable explorer and properties docks, categorized workflow actions and an optional diagnostics pane. Mobile uses compact toolbars and full-width configuration screens. Device forms are organized by feature, including VDOM configuration; compact mode retains category navigation. Physical cable groups use consistent stroke widths and collision-aware label placement at different zoom levels.

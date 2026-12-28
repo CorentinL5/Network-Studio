@@ -1,3 +1,4 @@
+import { SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import type { CiscoTelemetry, Device } from "../network/model";
 import { CiscoNacSettings } from "./CiscoNacSettings";
@@ -22,14 +23,18 @@ export function CiscoTelemetrySettings({ device, change }: {
     </select></label>;
   return <section>
     <h3>{label("Observation et contrôle du trafic", "Traffic monitoring and control")}</h3>
-    <details>
+    <SettingsTabs label={label("Configuration", "Configuration")}>
+      <SettingsPage id="aaa" title={language === "fr" ? "AAA / RADIUS" : "AAA / RADIUS"}>
+    <details open>
       <summary>AAA / RADIUS</summary>
       <label className="check"><input type="checkbox" checked={!!settings.aaa} onChange={event => update({ aaa: event.target.checked ? { server: "" } : undefined })}/>{label("Préparer l’authentification administrative RADIUS", "Prepare RADIUS administrative authentication")}</label>
       {settings.aaa && <><label>{label("IPv4 du serveur RADIUS", "RADIUS server IPv4")}<input value={settings.aaa.server} onChange={event => update({ aaa: { server: event.target.value } })}/></label><p className="field-help">{label("Le guide fournit les commandes et la recette. Conservez un accès console et un compte local testés.", "The guide provides commands and acceptance tests. Keep tested console access and a local account.")}</p></>}
     </details>
+      </SettingsPage>
+      <SettingsPage id="qos" title={language === "fr" ? "NAC, SPAN et QoS" : "NAC, SPAN and QoS"}>
     {spanAndQos && <>
       <CiscoNacSettings device={device} update={update}/>
-      <details>
+      <details open>
         <summary>SPAN</summary>
         <label className="check"><input type="checkbox" checked={!!settings.span}
           onChange={event => update({ span: event.target.checked
@@ -49,7 +54,7 @@ export function CiscoTelemetrySettings({ device, change }: {
           <p className="field-help">{label("Réservez le port de capture à Wireshark.", "Reserve the capture port for Wireshark.")}</p>
         </>}
       </details>
-      <details>
+      <details open>
         <summary>QoS - {label("Classes DSCP", "DSCP classes")}</summary>
         <label className="check"><input type="checkbox" checked={!!settings.classQos}
           onChange={event => update({ classQos: event.target.checked
@@ -75,7 +80,7 @@ export function CiscoTelemetrySettings({ device, change }: {
           <p className="field-help">{label("Selectionnez au moins une classe. Les paquets excedentaires sont rejetes.", "Select at least one class. Excess packets are dropped.")}</p>
         </>}
       </details>
-      <details>
+      <details open>
         <summary>QoS · {label("Limitation entrante", "Ingress policing")}</summary>
         <label className="check"><input type="checkbox" checked={!!settings.policing}
           onChange={event => update({ policing: event.target.checked
@@ -92,7 +97,9 @@ export function CiscoTelemetrySettings({ device, change }: {
         </>}
       </details>
     </>}
-    {netflow && <details>
+      </SettingsPage>
+      <SettingsPage id="flow" title={language === "fr" ? "NetFlow" : "NetFlow"}>
+    {netflow && <details open>
       <summary>Flexible NetFlow</summary>
       <label className="check"><input type="checkbox" checked={!!settings.netflow}
         onChange={event => update({ netflow: event.target.checked
@@ -109,5 +116,7 @@ export function CiscoTelemetrySettings({ device, change }: {
           value={settings.netflow.udpPort} onChange={event => update({ netflow: { ...settings.netflow!, udpPort: Number(event.target.value) } })}/></label>
       </>}
     </details>}
+      </SettingsPage>
+    </SettingsTabs>
   </section>;
 }

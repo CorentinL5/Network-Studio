@@ -95,6 +95,7 @@ export function PortCableEdge(props: EdgeProps) {
   const branches=useMemo(()=>currentPlan&&planned?planned.request.branches:[...start.segments,...end.segments],[currentPlan,planned,start,end]);
   const branchPicks=useMemo(()=>[...start.picks,...end.picks].map((part,index)=>({...part,segment:branches[index]??part.segment})),[start,end,branches]);
   const focusedBranches=bundled&&typeof data?.focusedMember==="string"?branchPicks.filter(part=>!part.members||part.members.includes(data.focusedMember as string)).map(part=>part.segment):[];
+  const remainingBranches=focusedBranches.length?branches.filter(segment=>!focusedBranches.includes(segment)):branches;
   const route = useMemo(() => {
     if(aBounds&&bBounds&&segmentDrag){const points=manualPortCable(start.point,end.point,aBounds,bBounds,sourceSide,targetSide,segmentWaypoints(segmentDrag.original,segmentDrag.index,segmentDrag.point),obstacles.filter(box=>box.id!==source&&box.id!==target));return {...roundedPortCable(points),points};}
     if (aBounds && bBounds && manual?.length && (dragged || !currentPlan)) {
@@ -115,6 +116,9 @@ export function PortCableEdge(props: EdgeProps) {
   const fontSize = typeof labelStyle?.fontSize === "number" ? labelStyle.fontSize : 12;
   const priority = data?.focused ? 4 : bundled ? 3 : data?.logical ? 2 : 1;
   const stroke = typeof style?.stroke === "string" ? style.stroke : "#7891ad";
+  // A shared trunk and its socket branches use the same width. Butt caps keep
+  // their ends flush at junctions, including at fractional canvas zoom levels.
+  const cableWidth = data?.focused ? 2.2 : data?.logical ? 2.1 : 1.65;
   const gaps = dragged || segmentDrag ? noGaps : currentPlan?.gaps ?? noGaps;
   const pick = data?.pickCable as ((members:string[],logicalId?:string,edit?:boolean)=>void) | undefined;
   const selectPath=(event:React.MouseEvent<SVGPathElement>,edit=false)=>{
@@ -139,9 +143,9 @@ export function PortCableEdge(props: EdgeProps) {
   return <>
     {conflict&&<title>{language==="fr"?"Trajet à corriger : aucun passage libre confirmé":"Route needs review: no clear path confirmed"}</title>}
     {bounds && <defs><mask id={maskId} maskUnits="userSpaceOnUse" {...bounds}><rect {...bounds} fill="white"/>{gaps.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={CABLE_GAP_RADIUS} fill="black"/>)}</mask></defs>}
-    {bundled && <path d={branchPath(branches)} fill="none" stroke={focusedBranches.length?String(data?.printColor??stroke):style?.stroke} strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={style?.strokeDasharray} opacity={focusedBranches.length ? .55 : Number(style?.opacity ?? 1)} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-branch"/>}
-    {!!focusedBranches.length&&<path d={branchPath(focusedBranches)} fill="none" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-highlight"/>}
-    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={{...style,...(bounds?{mask:`url(#${maskId})`}:{}),...(conflict?{stroke:"#d57a59",strokeDasharray:"5 4"}:{})}} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
+    {bundled && <path d={branchPath(remainingBranches)} fill="none" style={{stroke:focusedBranches.length?String(data?.printColor??stroke):stroke,strokeWidth:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round",strokeDasharray:style?.strokeDasharray,opacity:focusedBranches.length ? .55 : Number(style?.opacity ?? 1)}} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-branch"/>}
+    {!!focusedBranches.length&&<path d={branchPath(focusedBranches)} fill="none" style={{stroke,strokeWidth:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round"}} mask={bounds ? `url(#${maskId})` : undefined} pointerEvents="none" className="cable-highlight"/>}
+    <BaseEdge id={id} path={route.path} labelX={route.labelX} labelY={route.labelY} style={{...style,strokeWidth:cableWidth,strokeLinecap:"butt",strokeLinejoin:"round",...(bounds?{mask:`url(#${maskId})`}:{}),...(conflict?{stroke:"#d57a59",strokeDasharray:"5 4"}:{})}} label={registry ? undefined : label} labelStyle={labelStyle} labelShowBg={labelShowBg} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} labelBgBorderRadius={labelBgBorderRadius} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={0}/>
     {pick && <path d={route.path} fill="none" stroke="transparent" strokeWidth={18} vectorEffect="non-scaling-stroke" className="cable-pick-path" pointerEvents="stroke"
       role="button" tabIndex={0} aria-label={`${language==="fr"?"Sélectionner la liaison":"Select link"} ${String(a?.data.hostname??source)} ↔ ${String(b?.data.hostname??target)}${conflict?(language==="fr"?" · Trajet à corriger":" · Route needs review"):""}`}
       onClick={selectPath} onDoubleClick={event=>selectPath(event,true)}

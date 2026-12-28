@@ -84,10 +84,9 @@ export function visiblePrintSegments(cable:PrintCable):CableSegment[] {
   return splitCableSegments(cable.segments,cable.gaps);
 }
 
-/** Use the same visual hierarchy in print as the editor's trunk and fan-out. */
+/** Use consistent cable widths for the trunk and fan-out in the exported plan. */
 export function visiblePrintStrokes(cable:PrintCable) {
-  const branches=new Set(cable.branchIndexes??[]);
-  return cable.segments.flatMap((segment,index)=>splitCableSegments([segment],cable.gaps).map(segment=>({segment,width:branches.has(index)?1.35:cable.members.length>1?2.45:1.75})));
+  return visiblePrintSegments(cable).map(segment => ({segment, width: cable.logical ? 2.1 : 1.65}));
 }
 
 /** Additional printable site sheets preserve the drawn positions and internal routes. */

@@ -1,3 +1,4 @@
+import { SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import { firewallInterfaces, type Device, type FirewallSettings } from "../network/model";
 import { fortigateSdwanCandidate, fortigateSdwanProcedure, fortigateVpnProcedure } from "../vendors/fortigate";
@@ -20,7 +21,7 @@ export function FortiGateSettings({
   device: Device;
   change: (patch: Partial<Device>) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const fw = device.firewall ?? emptyFirewall();
   const set = <K extends keyof FirewallSettings>(
     key: K,
@@ -41,12 +42,16 @@ export function FortiGateSettings({
   }
   const setService = (patch: Partial<typeof service>) =>
     change({ services: { ...service, ...patch } });
-  if (device.vdoms?.length) return <FortiGateVdomSettings device={device} change={change}/>;
+  if (device.vdoms?.length) return <SettingsTabs label={t("FortiGate · FortiOS 7.4")}><SettingsPage id="domains" title={language === "fr" ? "Domaines VDOM" : "VDOM domains"}><FortiGateVdomSettings device={device} change={change}/></SettingsPage></SettingsTabs>;
   return (
     <section>
       <h3>{t("FortiGate · FortiOS 7.4")}</h3>
+    <SettingsTabs label="FortiGate">
+      <SettingsPage id="domains" title={language === "fr" ? "Domaines et matériel" : "Domains and hardware"}>
       <FortiGateVdomSettings device={device} change={change}/>
       <FortiGateLabSettings device={device} change={change}/>
+      </SettingsPage>
+      <SettingsPage id="interfaces" title={language === "fr" ? "Zones et interfaces" : "Zones and interfaces"}>
       <p>{t("Les zones indiquent le rôle des interfaces. Les règles utilisent les ports physiques ou les sous-interfaces VLAN et sont évaluées dans l’ordre affiché. Tout autre trafic est refusé.")}</p>
       {device.ports.map((p, i) => (
         <label key={p.name}>
@@ -74,6 +79,8 @@ export function FortiGateSettings({
           </select>
         </label>
       ))}
+      </SettingsPage>
+      <SettingsPage id="objects" title={language === "fr" ? "Objets réseau" : "Network objects"}>
       <Section
         title="Objets réseau"
         items={fw.objects}
@@ -89,6 +96,8 @@ export function FortiGateSettings({
           { key: "prefix", label: "Préfixe CIDR", number: true },
         ]}
       />
+      </SettingsPage>
+      <SettingsPage id="policies" title={language === "fr" ? "Filtrage et NAT" : "Filtering and NAT"}>
       <details className="settings-section"><summary>DoS · TCP SYN flood</summary>
         <p>{t("Le seuil est exprimé en paquets par seconde et par destination. Observer le trafic normal avant d’activer le blocage.")}</p>
         <label className="check"><input type="checkbox" checked={!!fw.dos} onChange={event => set("dos", event.target.checked ? { interface: firewallInterfaces(device).find(port => port.enabled && port.address)?.name ?? "", threshold: 2000, action: "pass" } : undefined)}/>{t("Configurer la protection DoS")}</label>
@@ -170,6 +179,8 @@ export function FortiGateSettings({
           <button type="button" className="secondary" onClick={() => set("securityProfiles", undefined)}>{t("Retirer les profils")}</button>
         </>}
       </details>
+      </SettingsPage>
+      <SettingsPage id="publication" title={language === "fr" ? "VIP et relais DHCP" : "VIP and DHCP relay"}>
       <Section
         title="Publication de ports (VIP)"
         items={fw.vips}
@@ -203,6 +214,8 @@ export function FortiGateSettings({
           { key: "server", label: "IP du serveur DHCP" },
         ]}
       />
+      </SettingsPage>
+      <SettingsPage id="vpn" title={language === "fr" ? "VPN et SD-WAN" : "VPN and SD-WAN"}>
       <Section
         title="VPN IPsec à configurer dans FortiOS"
         items={fw.vpn}
@@ -290,7 +303,9 @@ export function FortiGateSettings({
         </>}
         <ol>{fortigateSdwanProcedure.map((step, i) => <li key={i}>{t(step)}</li>)}</ol>
       </details>}
-      <details className="settings-section">
+      </SettingsPage>
+      <SettingsPage id="management" title={language === "fr" ? "Services de gestion" : "Management services"}>
+      <details open className="settings-section">
         <summary>{t("Services de gestion")}</summary>
         <label className="check">
           <input
@@ -394,6 +409,8 @@ export function FortiGateSettings({
           </>
         )}
       </details>
+      </SettingsPage>
+      <SettingsPage id="recipes" title={language === "fr" ? "Recettes HA et ZTNA" : "HA and ZTNA guides"}>
       <p>{t("Le VPN demande une configuration manuelle dans FortiOS. Ne saisissez aucune clé dans cet outil.")}</p>
       <details className="settings-section">
         <summary>{t("Recette FortiGate : HA, ADVPN et ZTNA")}</summary>
@@ -404,6 +421,8 @@ export function FortiGateSettings({
         <h4>ZTNA</h4>
         <p>{t("Vérifiez les licences et la connexion à FortiClient EMS. Préparez les certificats, les groupes d’identité et les règles d’accès aux applications. Configurez les serveurs et règles ZTNA dans FortiOS. Testez un poste autorisé puis un poste non conforme. Vérifiez les journaux.")}</p>
       </details>
+      </SettingsPage>
+    </SettingsTabs>
     </section>
   );
 }

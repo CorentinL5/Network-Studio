@@ -1,3 +1,4 @@
+import { SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import { useState } from "react";
 import type { Device, ServerServices } from "../network/model";
@@ -40,7 +41,7 @@ export function ServerSettings({
   device: Device;
   change: (patch: Partial<Device>) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const s: ServerServices = device.services ?? { os: "linux" };
   const update = (patch: Partial<ServerServices>) =>
     change({ services: { ...s, ...patch } });
@@ -70,6 +71,8 @@ export function ServerSettings({
   return (
     <section className="settings-section">
       <h3>{t("Services du serveur")}</h3>
+    <SettingsTabs label={t("Configuration")}>
+      <SettingsPage id="system" title={language === "fr" ? "Système" : "System"}>
       <p>{t("Activez les services utiles. Les scripts sont à vérifier et à exécuter sur le serveur cible.")}</p>
       <label>{t("Système")}<select
           disabled={device.kind === "nas"}
@@ -93,6 +96,8 @@ export function ServerSettings({
           <option value="windows2025">Windows Server 2025</option>
         </select>
       </label>
+      </SettingsPage>
+      <SettingsPage id="address" title={language === "fr" ? "DHCP et DNS" : "DHCP and DNS"}>
       <label>
         <input
           type="checkbox"
@@ -174,6 +179,8 @@ export function ServerSettings({
           >{t("Ajouter un enregistrement")}</button>
         </div>
       )}
+      </SettingsPage>
+      <SettingsPage id="identity" title={language === "fr" ? "Annuaire et RADIUS" : "Directory and RADIUS"}>
       {s.os !== "linux" && (
         <>
           <label>
@@ -270,6 +277,8 @@ export function ServerSettings({
           >{t("Ajouter un client")}</button>
         </>
       )}
+      </SettingsPage>
+      <SettingsPage id="monitor" title={language === "fr" ? "Supervision" : "Monitoring"}>
       <label>
         <input
           type="checkbox"
@@ -324,6 +333,8 @@ export function ServerSettings({
         field("IPv4 du collecteur", s.syslog.destination, (destination) =>
           update({ syslog: { destination } }),
         )}
+      </SettingsPage>
+    </SettingsTabs>
     </section>
   );
 }

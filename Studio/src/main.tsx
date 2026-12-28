@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
 import "./atelier.css";
+import "./ide-workspace.css";
 import { LanguageProvider } from "./i18n/Language";
 
 createRoot(document.getElementById("root")!).render(

@@ -18,12 +18,13 @@ import {
 } from "../vendors/capabilities";
 import { vendors } from "../vendors";
 import { capabilityLabels, coverageLabels, qualificationForDevice } from "../network/qualification";
+import { SettingsTarget } from "./SettingsTabs";
 
 type SettingsSection = Exclude<DeviceSection, "all">;
 const technologySections: Record<DeviceTechnology, SettingsSection> = {
   vlan: "interfaces", wifi: "interfaces", stp: "advanced", etherchannel: "advanced",
   ospf: "services", nat: "services", dhcp: "services", acl: "services",
-  ntp: "services", snmp: "services", bgp: "services", vrrp: "services",
+  ntp: "monitoring", snmp: "monitoring", bgp: "monitoring", vrrp: "monitoring",
 };
 
 export function DeviceEditor({
@@ -62,7 +63,7 @@ export function DeviceEditor({
   const { t, language } = useLanguage();
   const editorRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<SettingsSection | "guide" | "verify" | "preview">(
-    () => initialTechnology ? technologySections[initialTechnology] : initialPort ? "interfaces" : initialSection ?? "general"
+    () => initialTechnology ? technologySections[initialTechnology] : initialPort && device.vendor !== "generic-unmanaged" ? "interfaces" : initialSection ?? "general"
   );
   const [target, setTarget] = useState<{ technology?: DeviceTechnology; port?: boolean } | null>(
     () => initialTechnology ? { technology: initialTechnology } : initialPort ? { port: true } : null
@@ -106,21 +107,24 @@ export function DeviceEditor({
   };
   const updateMode = (next: "guided" | "advanced") => {
     setMode(next);
-    setTarget(null);
-    if (tab !== "guide" && tab !== "verify" && tab !== "preview") setTab("general");
     try { localStorage.setItem("network-studio-editor-mode", next); } catch { /* Storage may be disabled. */ }
   };
   const compatibility = assessDeviceCompatibility(device, vendors);
   const unmanaged = device.vendor === "generic-unmanaged";
-  const hasServices = !unmanaged && (device.vendor === "fortinet" || device.vendor === "mikrotik" || device.vendor === "cisco" && device.kind !== "pc" || device.kind === "server" || device.kind === "nas");
+  const hasServices = device.vendor === "fortinet" && !device.vdoms?.length || (device.vendor === "mikrotik" || device.vendor === "cisco") && device.kind === "router" || device.kind === "server" || device.kind === "nas";
   const hasAdvanced = device.vendor === "cisco" && (device.kind === "switch" || device.kind === "ap");
+  const ciscoMonitoring = device.vendor === "cisco" && device.kind !== "pc";
   const label = (fr: string, en: string) => language === "en" ? en : fr;
   const settingsTab = tab !== "guide" && tab !== "verify" && tab !== "preview";
-  const show = (section: Exclude<DeviceSection, "all">) => settingsTab && (mode === "advanced" || tab === section);
+  const show = (section: Exclude<DeviceSection, "all">) => settingsTab && tab === section;
   const sections = [
     { id: "general" as const, label: label("Général", "General"), icon: Settings2 },
-    { id: "interfaces" as const, label: label("Ports et réseaux", "Ports and networks"), icon: Network },
+    ...(!unmanaged ? [{ id: "interfaces" as const, label: label("Ports et réseaux", "Ports and networks"), icon: Network }] : []),
     ...(hasServices ? [{ id: "services" as const, label: label("Services et routage", "Services and routing"), icon: Server }] : []),
+    ...(device.vendor === "fortinet" ? [{ id: "firewall" as const, label: label("Pare-feu et VPN", "Firewall and VPN"), icon: SlidersHorizontal }] : []),
+    ...(device.kind === "server" || device.kind === "nas" ? [{ id: "server" as const, label: label("Services du serveur", "Server services"), icon: Server }] : []),
+    ...(ciscoMonitoring ? [{ id: "monitoring" as const, label: label("Supervision", "Monitoring"), icon: Server }] : []),
+    ...(device.vendor === "cisco" && (device.model === "Catalyst C9200L-24T-4G" || device.model === "ISR 4331") ? [{ id: "telemetry" as const, label: label("Contrôle du trafic", "Traffic control"), icon: SlidersHorizontal }] : []),
     ...(hasAdvanced ? [{ id: "advanced" as const, label: label("Commutation avancée", "Advanced switching"), icon: SlidersHorizontal }] : []),
   ];
   return (
@@ -135,7 +139,7 @@ export function DeviceEditor({
         </label>
 
       </div>
-      {settingsTab && mode === "guided" && <nav className="editor-sections" aria-label={label("Sections de configuration", "Configuration sections")}>
+      {settingsTab && <nav className="editor-sections" aria-label={label("Sections de configuration", "Configuration sections")}>
         <div className="editor-nav-title">{label("Configuration", "Configuration")}</div>
         <select className="editor-section-select" aria-label={label("Section de configuration", "Configuration section")}
           value={tab} onChange={event => navigate(event.target.value as SettingsSection)}>
@@ -144,7 +148,7 @@ export function DeviceEditor({
         {sections.map(({ id, label: title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""}
           aria-current={tab === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={16}/>{title}</button>)}
       </nav>}
-      {settingsTab && mode === "guided" && <label className="editor-quick-nav">
+      {settingsTab && <label className="editor-quick-nav">
         {label("Accès rapide", "Quick navigation")}
         <select value="" onChange={event => {
           const value = event.target.value as DeviceTechnology;
@@ -159,7 +163,7 @@ export function DeviceEditor({
           {hasServices && (device.vendor === "fortinet" || device.vendor === "cisco" && device.kind === "router") && <>
             <option value="ospf">OSPF</option><option value="dhcp">DHCP</option>
           </>}
-          {(device.kind === "server" || device.kind === "nas") && <option value="dhcp">DHCP</option>}
+          {(device.kind === "server" || device.kind === "nas" || device.vendor === "mikrotik" && device.kind === "router") && <option value="dhcp">DHCP</option>}
           {device.vendor === "cisco" && device.kind === "router" && <>
             <option value="nat">NAT</option><option value="acl">ACL</option>
             <option value="bgp">BGP</option><option value="vrrp">VRRP</option>
@@ -179,7 +183,7 @@ export function DeviceEditor({
       </aside>
       <div className="editor-main">
         <header className="editor-section-header">
-          <h3>{tab === "guide" ? t("Comprendre") : tab === "verify" ? t("Vérifier") : tab === "preview" ? label("Aperçu", "Preview") : mode === "advanced" ? label("Configuration complète", "Full configuration") : sections.find(section => section.id === tab)?.label}</h3>
+          <h3>{tab === "guide" ? t("Comprendre") : tab === "verify" ? t("Vérifier") : tab === "preview" ? label("Aperçu", "Preview") : sections.find(section => section.id === tab)?.label}</h3>
         </header>
       {show("general") && <>
         <div className="settings-grid">
@@ -200,11 +204,11 @@ export function DeviceEditor({
         <summary>{label("Modifier plusieurs ports", "Edit multiple ports")}</summary>
         <BulkPortEditor device={device} lang={language} connectedPorts={connectedPorts} onApply={ports => change({ ports })}/>
       </details>}
-      {settingsTab && <DeviceSettings
+      {settingsTab && <SettingsTarget technology={target?.port ? "port" : target?.technology}><DeviceSettings
         key={"settings-" + device.ports.map(port => port.name).join("|")}
         device={device} plan={plan} occupied={occupied} change={change} initialPort={initialPort}
-        section={mode === "advanced" ? "all" : tab}
-      />}
+        section={tab}
+      /></SettingsTarget>}
       {show("general") && <button className="danger full" onClick={onRemove}><Trash2 size={16}/>{t("Supprimer l’équipement")}</button>}
       {tab === "preview" && <DeviceQuickPreview device={device} originalDevice={originalDevice} />}
       {tab === "guide" && <TechnologyGuide device={device} />}

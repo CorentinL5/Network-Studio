@@ -50,6 +50,7 @@ export interface CableLabelEntry {
   conflict?: boolean;
   printText?: string;
   printColor?: string;
+  reservedSize?: { width: number; height: number };
 }
 export interface CableLabelPlacement extends CableLabelEntry {
   x: number; y: number; width: number; height: number;
@@ -99,8 +100,8 @@ export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]
   const placements: CableLabelPlacement[] = [];
   const ordered = entries.filter(entry => entry.text).sort((a,b)=>b.priority-a.priority || a.id.localeCompare(b.id));
   for (const entry of ordered) {
-    const width = Math.ceil(entry.text.length * entry.fontSize * 0.66 + 10);
-    const height = Math.ceil(entry.fontSize * 1.35 + 5);
+    const width = Math.max(entry.reservedSize?.width ?? 0, Math.ceil(entry.text.length * entry.fontSize * 0.66 + 10));
+    const height = Math.max(entry.reservedSize?.height ?? 0, Math.ceil(entry.fontSize * 1.35 + 5));
     const sorted = entry.route.filter(([a,b])=>a.x!==b.x||a.y!==b.y).sort(([a,b],[c,d]) => {
       const al = Math.hypot(a.x-b.x,a.y-b.y), bl = Math.hypot(c.x-d.x,c.y-d.y);
       return (b.y===a.y ? -15 : 0) - (d.y===c.y ? -15 : 0) + bl-al;
@@ -108,13 +109,13 @@ export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]
     const anchors = [{ point: entry.preferred, horizontal: true }, ...sorted.flatMap(([a,b])=>[.5,.25,.75,.125,.875].map(t=>({point:{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t},horizontal:a.y===b.y})))];
     let placed: CableLabelPlacement | undefined;
     for (const anchor of anchors) {
-      // An on-line badge is preferred. A displaced badge uses a short visible leader.
+      // Keep badges clear of every cable, including their own route.
       const distance = anchor.horizontal ? height/2+7 : width/2+7;
       for (const displacement of [0, -distance, distance, -distance-10, distance+10, -distance-20, distance+20]) {
         const x = anchor.point.x + (anchor.horizontal ? 0 : displacement);
         const y = anchor.point.y + (anchor.horizontal ? displacement : 0);
         const rect = rectFor(x,y,width,height,3);
-        if (occupied.collides(rect) || strokes.collides(rect, stroke=>stroke.id===entry.id)) continue;
+        if (occupied.collides(rect) || strokes.collides(rect)) continue;
         placed = { ...entry,x,y,width,height,...(displacement ? { anchor: anchor.point } : {}) };
         occupied.add(rect);
         break;
@@ -130,7 +131,14 @@ export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]
  * current presentation can shorten or hide a badge without moving it. */
 export function placeCanvasCableLabels(entries:CableLabelEntry[],obstacles:Bounds[]):CableLabelPlacement[] {
   const byId=new Map(entries.map(entry=>[entry.id,entry]));
-  const canonical=entries.map(entry=>({...entry,text:(entry.printText??entry.text)+(entry.logical&&entry.printText?" · logical":""),fontSize:12,priority:entry.members.length>1?3:entry.logical?2:1}));
+  const canonical=entries.map(entry=>{
+    const text=(entry.printText??entry.text)+(entry.logical&&entry.printText?" · logical":"");
+    // At low zoom the compact counter uses a larger font in plan coordinates.
+    // Reserve its largest footprint even when the detailed label is visible.
+    const overviewText = entry.logical ? text : entry.members.length > 1 ? `×${entry.members.length}` : "";
+    const reservedSize = overviewText ? {width: Math.ceil(overviewText.length*26*.66+10), height: Math.ceil(26*1.35+5)} : undefined;
+    return {...entry,text,fontSize:12,priority:entry.members.length>1?3:entry.logical?2:1,reservedSize};
+  });
   return placeCableLabels(canonical,obstacles).flatMap(({id,x,y,anchor})=>{
     const entry=byId.get(id)!;
     if(!entry.text)return [];

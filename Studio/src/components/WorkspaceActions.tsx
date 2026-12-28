@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity, BookOpen, Cable, Cloud, Code2, Copy, Pencil, Trash2, Download, FileText, FolderPlus,
   Layers, LayoutGrid, MapPin, Network, Plus, Search, Server, Settings2, ShieldCheck, Upload,
-  WandSparkles,
+  WandSparkles, ChevronRight,
 } from "lucide-react";
 import { useLanguage } from "../i18n/Language";
 import { Modal } from "./Modal";
@@ -32,28 +32,30 @@ function ActionButton({ action, availability, run, active = false }: {
   </button>;
 }
 
-export function StageActions({ stage, availability, run, summary }: {
+export function StageActions({ stage, availability, run, summary, focus }: {
   stage: Stage;
   availability: Availability;
   run: (id: ActionId) => void;
   summary?: { errors: number; warnings: number };
+  focus?: "address" | "security";
 }) {
   const { language } = useLanguage();
-  const items = actionsForStage(stage, availability).filter(item => item.id !== "device" || !availability.device?.disabled);
+  const items = (focus === "address" ? actions.filter(item => item.group === "address" && item.id !== "flow-policies") : focus === "security" ? actions.filter(item => item.id === "security" || item.id === "flow-policies" || item.id === "monitor") : actionsForStage(stage, availability)).filter(item => !availability[item.id]?.hidden && (item.id !== "device" || !availability.device?.disabled));
   const groups = [...new Set(items.map(item => item.group))];
-  return <div className="stage-actions">
+  const [selectedGroup, setSelectedGroup] = useState(groups[0]);
+  const group = groups.includes(selectedGroup) ? selectedGroup : groups[0];
+  return <div className={`stage-actions stage-directory ${focus || groups.length < 2 ? "stage-directory-flat" : ""}`}>
     {stage === "verify" && summary && <div className="stage-check-summary" role="status">
       <span className={summary.errors ? "stage-errors" : "stage-clear"}>{summary.errors} {language === "fr" ? "erreurs bloquantes" : "blocking errors"}</span>
       <span>{summary.warnings} {language === "fr" ? "points à vérifier" : "items to check"}</span>
     </div>}
-    {groups.map(group => {
-      const list = <div className="stage-action-list">
-        {items.filter(item => item.group === group).map(action => <ActionButton key={action.id} action={action} availability={availability} run={run}/>)}
-      </div>;
-      return stage === "design" && group !== "build"
-        ? <details className="stage-group" key={group}><summary>{actionGroups[group][language]}</summary>{list}</details>
-        : <section key={group}><h3>{actionGroups[group][language]}</h3>{list}</section>;
-    })}
+    {!focus && groups.length > 1 && <nav className="stage-directory-nav" aria-label={language === "fr" ? "Rubriques" : "Categories"}>
+      {groups.map(id => <button key={id} type="button" aria-pressed={group === id} onClick={() => setSelectedGroup(id)}>{actionGroups[id][language]}<ChevronRight size={14}/></button>)}
+    </nav>}
+    <section className="stage-directory-content">
+      {!focus && group && <h3>{actionGroups[group][language]}</h3>}
+      <div className="stage-action-list">{items.filter(item => focus || item.group === group).map(action => <ActionButton key={action.id} action={action} availability={availability} run={run}/>)}</div>
+    </section>
   </div>;
 }
 
@@ -114,11 +116,11 @@ export function ProjectMenuActions({ availability, run }: {
     { label: language === "fr" ? "Fichiers et échanges" : "Files and exchange", ids: ["import", "screenshot", "export", "encrypted-backup", "netbox", "cloud"] },
     { label: "", ids: ["delete"] },
   ] as const;
-  return <div className="project-action-list">{groups.map(group => <section key={group.label || "delete"} className="project-action-group">
-    {group.label && <h3>{group.label}</h3>}
+  return <div className="project-action-list">{groups.map((group,index) => <details key={index} className="project-action-group" open={index === 0}>
+    <summary>{group.label || (language === "fr" ? "Suppression" : "Deletion")}</summary>
     {group.ids.filter(id => projectMenuIds.includes(id) && !availability[id]?.hidden).map(id => {
       const action = actions.find(item => item.id === id)!;
       return <ActionButton key={id} action={action} availability={availability} run={() => run(id)}/>;
     })}
-  </section>)}</div>;
+  </details>)}</div>;
 }

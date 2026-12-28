@@ -1,3 +1,4 @@
+import { SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -132,7 +133,7 @@ function AddressFields({
     </div>
   );
 }
-export type DeviceSection = "general" | "interfaces" | "services" | "advanced" | "all";
+export type DeviceSection = "general" | "interfaces" | "services" | "firewall" | "server" | "monitoring" | "telemetry" | "advanced" | "all";
 export type DeviceTechnology = "ospf" | "nat" | "dhcp" | "acl" | "vlan" | "wifi" | "stp" | "etherchannel" | "ntp" | "snmp" | "bgp" | "vrrp";
 
 export function DeviceSettings({
@@ -219,8 +220,9 @@ export function DeviceSettings({
       />
       </>}
       {(section === "interfaces" || section === "all") && <>
-      {l2 && (
-        <section data-technology="vlan">
+      <SettingsTabs label={t("Interfaces")}>
+      {(l2) && <SettingsPage id="vlans" technologies={["vlan"]} title="VLAN">
+              <section data-technology="vlan">
           <h3>{t("VLAN")}</h3>
           <p className="field-help">{t("Séparez les utilisateurs, invités et services en réseaux distincts. Attribuez ensuite les VLAN aux ports.")}</p>
           {vlans.map((v, i) => (
@@ -267,9 +269,9 @@ export function DeviceSettings({
             }}
           />
         </section>
-      )}
-      {device.kind === "ap" && (
-        <section data-technology="wifi">
+          </SettingsPage>}
+      {(device.kind === "ap") && <SettingsPage id="wifi" technologies={["wifi"]} title="Wi-Fi">
+              <section data-technology="wifi">
           <h3>{t("Réseaux Wi-Fi")}</h3>
           <p className="field-help">{t("Un SSID est le nom du Wi-Fi. Choisissez un VLAN, une authentification, et isolez les invités.")}</p>
           <details className="settings-section"><summary>{language === "fr" ? "Plan radio et détection des AP inconnus" : "Radio plan and rogue AP detection"}</summary>
@@ -426,9 +428,9 @@ export function DeviceSettings({
             }
           />
         </section>
-      )}
-      {port && device.vendor !== "generic-unmanaged" && (
-        <section>
+          </SettingsPage>}
+      {(port && device.vendor !== "generic-unmanaged") && <SettingsPage id="ports" technologies={["port"]} title="Ports">
+              <section>
           <h3>{t("Interfaces")}</h3>
           <p className="field-help">{t("Chaque port relie un équipement. Configurez son adresse ou son VLAN selon son rôle.")}</p>
           <label>{t("Port")}<select
@@ -724,14 +726,17 @@ export function DeviceSettings({
             </>
           )}
         </section>
-      )}
+          </SettingsPage>}
+      </SettingsTabs>
       </>}
       {(section === "services" || section === "all") && <>
       {(staticRouting || server) && (
         <section>
           <h3>{t("Services réseau")}</h3>
+        <SettingsTabs label={t("Services réseau")}>
+          {(staticRouting || router) && <SettingsPage id="routes" title={language === "fr" ? "Routes" : "Routes"}>
           {staticRouting && (
-            <details>
+            <details open>
               <summary>Routes statiques ({routes.length})</summary>
               <p className="field-help">{t("Indiquez le réseau distant et l'adresse IP de la passerelle suivante. 0.0.0.0/0 est la route par défaut.")}</p>
               {routes.map((route, i) => (
@@ -782,7 +787,7 @@ export function DeviceSettings({
               />
             </details>
           )}
-          {router && <details data-technology="ipv6-routes">
+          {router && <details open data-technology="ipv6-routes">
             <summary>{t("Routes statiques IPv6")} ({ipv6Routes.length})</summary>
             <p className="field-help">{t("Le prochain saut IPv6 doit être directement joignable. Utilisez ::/0 pour la route par défaut. Une distance supérieure permet de préparer une route de secours.")}</p>
             {ipv6Routes.map((route, i) => <div className="settings-card" key={i}>
@@ -793,7 +798,9 @@ export function DeviceSettings({
             </div>)}
             <Add label="Ajouter une route IPv6" action={() => change({ ipv6Routes: [...ipv6Routes, { destination: "::/0", nextHop: "" }] })}/>
           </details>}
-          {(routedServices || mikrotik || server) && <details>
+          </SettingsPage>}
+          {(routedServices || mikrotik || server) && <SettingsPage id="dhcp" title={language === "fr" ? "DHCP" : "DHCP"} technologies={["dhcp"]}>
+          {(routedServices || mikrotik || server) && <details open>
             <summary>DHCP ({pools.length} pools)</summary>
             <p className="field-help">{t("Distribuez automatiquement les adresses. Réservez les adresses fixes des serveurs, de la passerelle et des équipements de gestion hors de la plage.")}</p>
             {pools.map((pool, i) => (
@@ -898,8 +905,10 @@ export function DeviceSettings({
               </label>
             )}
           </details>}
+          </SettingsPage>}
+          {(routedServices) && <SettingsPage id="ospf" title={language === "fr" ? "OSPF" : "OSPF"} technologies={["ospf"]}>
           {routedServices && (
-            <details data-technology="ospf">
+            <details open data-technology="ospf">
               <summary>{t("OSPF")}</summary>
               <p className="field-help">{t("Les routeurs apprennent automatiquement les réseaux. Activez OSPF et choisissez ensuite les interfaces participantes.")}</p>
               <Check
@@ -935,9 +944,11 @@ export function DeviceSettings({
               )}
             </details>
           )}
+          </SettingsPage>}
+          {(router) && <SettingsPage id="security" title={language === "fr" ? "ACL et NAT" : "ACL and NAT"} technologies={["acl", "nat"]}>
           {router && (
             <>
-              <details data-technology="acl">
+              <details open data-technology="acl">
                 <summary>ACL ({acls.length})</summary>
                 <p className="field-help">{t("Une ACL autorise ou refuse les paquets en fonction des règles, dans l’ordre défini.")}</p>
                 {acls.map((acl, i) => (
@@ -1061,7 +1072,7 @@ export function DeviceSettings({
                   }
                 />
               </details>
-              <details data-technology="nat">
+              <details open data-technology="nat">
                 <summary>{t("NAT overload")}</summary>
                 <p className="field-help">{t("Permet à plusieurs adresses privées de partager l’adresse IP de sortie. Définissez les rôles inside et outside des ports.")}</p>
                 <Check
@@ -1116,13 +1127,15 @@ export function DeviceSettings({
               </details>
             </>
           )}
+          </SettingsPage>}
+        </SettingsTabs>
         </section>
       )}
-      {forti && <FortiGateSettings device={device} change={change} />}
-      {server && <ServerSettings device={device} change={change} />}
-      {advanced && <NetworkServicesSettings device={device} change={change} />}
-      {advanced && <CiscoTelemetrySettings device={device} change={change} />}
       </>}
+      {(section === "firewall" || section === "all") && forti && <FortiGateSettings device={device} change={change} />}
+      {(section === "server" || section === "all") && server && <ServerSettings device={device} change={change} />}
+      {(section === "monitoring" || section === "all") && advanced && <NetworkServicesSettings device={device} change={change} />}
+      {(section === "telemetry" || section === "all") && advanced && <CiscoTelemetrySettings device={device} change={change} />}
       {(section === "advanced" || section === "all") && cisco && l2 && (
         <section>
           <h3>{t("Commutation avancée")}</h3>

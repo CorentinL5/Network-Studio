@@ -1,3 +1,4 @@
+import { SettingsPage, SettingsTabs } from "./SettingsTabs";
 import { useLanguage } from "../i18n/Language";
 import type { Device, ServerServices } from "../network/model";
 export function NetworkServicesSettings({
@@ -7,7 +8,7 @@ export function NetworkServicesSettings({
   device: Device;
   change: (patch: Partial<Device>) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const s = device.services ?? {},
     update = (patch: Partial<ServerServices>) =>
       change({ services: { ...s, ...patch } });
@@ -16,7 +17,9 @@ export function NetworkServicesSettings({
   return (
     <section>
       <h3>{t("Supervision et services")}</h3>
-      <details>
+    <SettingsTabs label={t("Configuration")}>
+      <SettingsPage technologies={['ntp']} id="ntp" title={language === "fr" ? "Horloge NTP" : "NTP clock"}>
+      <details open>
         <summary>{t("Horloge NTP")}</summary>
         <p>{t("Synchronisez l’heure pour comparer les journaux de vos équipements.")}</p>
         <label className="check">
@@ -50,7 +53,9 @@ export function NetworkServicesSettings({
           </>
         )}
       </details>
-      <details>
+      </SettingsPage>
+      <SettingsPage id="syslog" title={language === "fr" ? "Syslog" : "Syslog"}>
+      <details open>
         <summary>{t("Syslog")}</summary>
         <p>{t("Centralisez les événements du réseau sur un serveur de journaux.")}</p>
         <label className="check">
@@ -75,7 +80,9 @@ export function NetworkServicesSettings({
           </label>
         )}
       </details>
-      <details>
+      </SettingsPage>
+      <SettingsPage technologies={['snmp']} id="snmp" title={language === "fr" ? "SNMP" : "SNMP"}>
+      <details open>
         <summary>{t("SNMPv3")}</summary>
         <p>{t("Supervisez l’état et le trafic avec authentification et chiffrement. Les secrets sont saisis directement dans les équipements.")}</p>
         <label className="check">
@@ -111,9 +118,11 @@ export function NetworkServicesSettings({
           </>
         )}
       </details>
+      </SettingsPage>
+      <SettingsPage technologies={['bgp', 'vrrp']} id="routing" title={language === "fr" ? "BGP et VRRP" : "BGP and VRRP"}>
       {device.vendor === "cisco" && device.kind === "router" && (
         <>
-          <details>
+          <details open>
             <summary>{t("BGP — échange de routes externes")}</summary>
             <p>{t("Utilisez BGP lorsque deux réseaux autonomes échangent des préfixes. Les AS et voisins doivent être fournis par les administrateurs des deux réseaux.")}</p>
             <label className="check">
@@ -277,7 +286,7 @@ export function NetworkServicesSettings({
               </>
             )}
           </details>
-          <details>
+          <details open>
             <summary>{t("VRRP — passerelle de secours")}</summary>
             <p>{t("Deux routeurs partagent une IP virtuelle. Configurez la même IP et le même groupe sur les deux routeurs.")}</p>
             {vrrp.map((v, i) => (
@@ -367,6 +376,8 @@ export function NetworkServicesSettings({
           </details>
         </>
       )}
+      </SettingsPage>
+    </SettingsTabs>
     </section>
   );
 }

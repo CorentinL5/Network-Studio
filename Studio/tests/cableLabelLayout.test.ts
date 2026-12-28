@@ -32,4 +32,12 @@ test("canvas labels retain their anchor when zoom or selection changes their pre
   const before=placeCanvasCableLabels(entries,[]).find(label=>label.id==="bundle")!;
   const after=placeCanvasCableLabels([{...entries[0],text:""},{...entries[1],text:"×6",fontSize:26,priority:4}],[]).find(label=>label.id==="bundle")!;
   assert.deepEqual({x:after.x,y:after.y,anchor:after.anchor},{x:before.x,y:before.y,anchor:before.anchor});
+  for (const y of [0,7]) assert.ok(after.y-after.height/2>y || after.y+after.height/2<y);
+});
+
+test("a bundle badge stays clear of its own trunk", () => {
+  const [label] = placeCableLabels([entry("bundle", "×6 · VLAN 1", 0, 3)], []);
+  assert.ok(label);
+  assert.ok(label.y - label.height / 2 > 0 || label.y + label.height / 2 < 0);
+  assert.deepEqual(label.anchor, { x: 120, y: 0 });
 });
