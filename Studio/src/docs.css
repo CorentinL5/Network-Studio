@@ -67,3 +67,6 @@ body:has(.docs-shell:not(.docs-embedded)) { margin:0; } .docs-shell, .docs-shell
 .docs-chapter-pagination .docs-next-chapter { margin-left:auto; justify-content:flex-end; text-align:right; }
 @container (max-width:480px) { .docs-chapter-pagination { flex-wrap:wrap; } .docs-chapter-pagination a { flex-basis:100%; } }
 @media (max-width:480px) { .docs-chapter-pagination { flex-wrap:wrap; } .docs-chapter-pagination a { flex-basis:100%; } }
+.docs-nav a.docs-chapter-direct { font:600 12px/1.35 "Segoe UI", Inter, Arial, sans-serif; gap:7px; padding:9px 5px; }
+.docs-nav a.docs-chapter-direct svg { color:var(--muted); }
+.docs-nav a.docs-chapter-direct[aria-current] svg { color:var(--accent); }

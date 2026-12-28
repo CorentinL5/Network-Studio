@@ -17,14 +17,14 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(() => validDocumentationTopic(embedded ? request.topic : location.hash.slice(1)));
   const [requestedTopic, setRequestedTopic] = useState(() => ({ id: active }));
-  const [expandedChapter, setExpandedChapter] = useState<string | null>(() => active === "getting-started" ? null : chapterForTopic(active).id);
+  const [expandedChapter, setExpandedChapter] = useState<string | null>(() => chapterForTopic(active).id === "start" ? null : chapterForTopic(active).id);
   const [previousRequest, setPreviousRequest] = useState(request);
   if (previousRequest !== request) {
     setPreviousRequest(request);
     const id = validDocumentationTopic(request?.topic);
     setActive(id);
     setRequestedTopic({ id });
-    setExpandedChapter(request?.topic ? chapterForTopic(id).id : null);
+    setExpandedChapter(chapterForTopic(id).id === "start" ? null : chapterForTopic(id).id);
     setQuery("");
   }
   const activeRef = useRef(active);
@@ -50,11 +50,12 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
       normalize(`${group.fr} ${group.en} ${topic.title} ${topic.searchText}`).includes(search))),
   })).filter(group => group.entries.length);
   const chapterTopics = chapter.topics.flatMap(id => glossary.filter(topic => guideTopicId(topic.name) === id));
+  const mobileTopic = chapter.id === "start" ? groups.find(group => group.id === "start")?.entries[0].id : active;
   const activateTopic = useCallback((topic: string) => {
     const id = validDocumentationTopic(topic);
     setActive(id);
     setRequestedTopic({ id });
-    setExpandedChapter(chapterForTopic(id).id);
+    setExpandedChapter(chapterForTopic(id).id === "start" ? null : chapterForTopic(id).id);
     setQuery("");
   }, []);
   const jump = useCallback((id: string) => {
@@ -136,6 +137,10 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
     <aside ref={navRef} className="docs-nav"><label className="docs-search"><Search size={16}/><input aria-label={label("Rechercher dans la documentation","Search documentation")} placeholder={label("Rechercher…","Search…")} value={query} onChange={event=>setQuery(event.target.value)}/></label>
       <nav aria-label={label("Sommaire", "Contents")}>
         {groups.map(group => {
+          if (group.id === "start") return <div key={group.id} className="docs-chapter-group">
+            <a className="docs-chapter-direct" href={`${embedded ? "./docs/" : ""}#${group.entries[0].id}`}
+              onClick={event => navigate(group.entries[0].id, event)} aria-current={chapter.id === "start" ? "location" : undefined}><BookOpen size={14} aria-hidden="true"/>{group[language]}</a>
+          </div>;
           const expanded = Boolean(search) || expandedChapter === group.id;
           return <div key={group.id} className="docs-chapter-group">
             <button type="button" className="docs-chapter-button" aria-expanded={expanded} onClick={() => {
@@ -151,9 +156,9 @@ export function Documentation({ request }: { request?: DocumentationRequest }) {
         })}
         {!groups.length && <p className="docs-empty">{label("Aucun résultat", "No results")}</p>}
       </nav>
-      <select className="docs-mobile-jump" aria-label={label("Aller à une section", "Jump to section")} value={groups.some(group => group.entries.some(topic => topic.id === active)) ? active : ""} onChange={event => { if (event.target.value) navigate(event.target.value); }}>
+      <select className="docs-mobile-jump" aria-label={label("Aller à une section", "Jump to section")} value={groups.some(group => group.entries.some(topic => topic.id === mobileTopic)) ? mobileTopic : ""} onChange={event => { if (event.target.value) navigate(event.target.value); }}>
         <option value="" disabled>{label("Choisir une fiche", "Choose a topic")}</option>
-        {groups.map(group => <optgroup key={group.id} label={group[language]}>{group.entries.map(topic => <option key={topic.id} value={topic.id}>{topic.title}</option>)}</optgroup>)}
+        {groups.map(group => group.id === "start" ? <option key={group.id} value={group.entries[0].id}>{group[language]}</option> : <optgroup key={group.id} label={group[language]}>{group.entries.map(topic => <option key={topic.id} value={topic.id}>{topic.title}</option>)}</optgroup>)}
       </select>
     </aside>
     <main ref={contentRef} className="docs-content">
