@@ -110,6 +110,8 @@ export function generateServer(device: Device) {
   )
     throw new Error("Option non prise en charge par ce profil serveur.");
   const s = device.services ?? {};
+  if (device.dhcpPools?.length && !s.dhcp)
+    throw new Error("Activez le service DHCP du serveur avant de générer ses plages.");
   const windows = s.os === "windows2022" || s.os === "windows2025";
   label(device.hostname);
   const lines: string[] = windows

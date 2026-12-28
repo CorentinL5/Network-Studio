@@ -76,7 +76,6 @@ export function DeviceEditor({
     () => initialPage ? {technology:initialPage} : initialTechnology ? { technology: initialTechnology } : initialPort ? { port: true } : null
   );
   const [mode, setMode] = useState<"guided" | "advanced">(() => {
-    if (initialPort || initialSection || initialTechnology) return "guided";
     try { return localStorage.getItem("network-studio-editor-mode") === "advanced" ? "advanced" : "guided"; }
     catch { return "guided"; }
   });

@@ -71,14 +71,18 @@ export function visualCableCrossing(first: CableSegment, second: CableSegment): 
   return cableCrossing(first,second,9);
 }
 
-/** Near-endpoint contacts also cost space, even when they cannot be shown
- * safely as a crossing gap. Prefer a different corridor for these contacts. */
-function cableContact(first:CableSegment, second:CableSegment) {
-  if (!length(first) || !length(second) || horizontal(first) === horizontal(second)) return false;
-  const [h,v] = horizontal(first) ? [first,second] : [second,first];
-  const x=v[0].x, y=h[0].y;
-  const near=(value:number,a:number,b:number)=>value>=Math.min(a,b)-3&&value<=Math.max(a,b)+3;
-  return near(x,h[0].x,h[1].x)&&near(y,v[0].y,v[1].y);
+/** Classify perpendicular segments without allocating a crossing point while
+ * scoring thousands of candidate corridors. */
+function crossingCost(first:CableSegment, second:CableSegment) {
+  const firstHorizontal=first[0].y===first[1].y;
+  if(firstHorizontal===(second[0].y===second[1].y))return 0;
+  const h=firstHorizontal?first:second, v=firstHorizontal?second:first;
+  const x=v[0].x,y=h[0].y;
+  if(between(x,h[0].x,h[1].x)&&between(y,v[0].y,v[1].y))return 2600;
+  if(h[0].x===h[1].x||v[0].y===v[1].y)return 0;
+  if(x>=Math.min(h[0].x,h[1].x)-3&&x<=Math.max(h[0].x,h[1].x)+3&&
+    y>=Math.min(v[0].y,v[1].y)-3&&y<=Math.max(v[0].y,v[1].y)+3)return 120;
+  return 0;
 }
 
 function parallelPenalty(first: CableSegment, second: CableSegment) {
@@ -135,13 +139,13 @@ function distanceInside(segment: CableSegment, box: Bounds) {
   return Math.max(0,Math.min(Math.max(a[axis],b[axis]),box[axis]+span)-Math.max(Math.min(a[axis],b[axis]),box[axis]));
 }
 
-type ReservedSegment = { id: string; segment: CableSegment; branch?:boolean; visit?: number };
+type SegmentGrid = {left:number;right:number;top:number;bottom:number;keys:string[]};
+type ReservedSegment = { id: string; segment: CableSegment; branch?:boolean; visit?: number; bounds?: SegmentGrid };
 function cableOccupancy() {
   const size=240;
   const cells=new Map<string,Set<ReservedSegment>>();
-  type GridSegment = {left:number;right:number;top:number;bottom:number;keys:string[]};
-  const cached=new WeakMap<CableSegment,GridSegment>();
-  function grid(segment:CableSegment):GridSegment {
+  const cached=new WeakMap<CableSegment,SegmentGrid>();
+  function grid(segment:CableSegment):SegmentGrid {
     const previous=cached.get(segment);
     if(previous)return previous;
     const [a,b]=segment;
@@ -159,7 +163,7 @@ function cableOccupancy() {
   return {
     add(item:ReservedSegment) {
       all.add(item);
-      const positions=grid(item.segment).keys;
+      const positions=(item.bounds??=grid(item.segment)).keys;
       if(!positions.length) {wide.add(item); return;}
       for(const key of positions) {
         const cell=cells.get(key)??new Set<ReservedSegment>();
@@ -178,7 +182,7 @@ function cableOccupancy() {
       const collect=(entry:ReservedSegment)=>{
         if(entry.visit===current)return;
         entry.visit=current;
-        const other=grid(entry.segment);
+        const other=entry.bounds!;
         if(other.right<bounds.left-10||other.left>bounds.right+10||other.bottom<bounds.top-10||other.top>bounds.bottom+10)return;
         result.push(entry);
       };
@@ -195,7 +199,17 @@ function cableOccupancy() {
  * Long overlaps cost more than detours; crossings are allowed when the topology requires them. */
 export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableObstacle[]): Map<string, PlannedCable> {
   const byId = new Map(obstacles.map(o=>[o.id,o]));
-  const requestsById = new Map(requests.map(request=>[request.id,request]));
+  const socketsByRequest=new Map(requests.map(request=>{
+    const near=(point:Point,box:Bounds,side:SocketDirection)=>Math.abs(point.y-(side==="top"?box.y:box.y+box.height))<=10;
+    return [request.id,[
+      near(request.start,request.a,request.sourceSide)?request.source:undefined,
+      near(request.end,request.b,request.targetSide)?request.target:undefined,
+    ] as const];
+  }));
+  function sharesSocketDevice(first:string,second:string) {
+    const a=socketsByRequest.get(first)!,b=socketsByRequest.get(second)!;
+    return Boolean(a[0]&&(a[0]===b[0]||a[0]===b[1])||a[1]&&(a[1]===b[0]||a[1]===b[1]));
+  }
   const sites = siteBounds(obstacles);
   const reserved=cableOccupancy();
   requests.forEach(r=>r.branches.forEach(segment=>reserved.add({id:r.id,segment,branch:true})));
@@ -212,6 +226,9 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     let best: Point[] | undefined, bestScore = Infinity;
     for (const candidate of candidates) {
       let score=candidate.base;
+      // All remaining costs are nonnegative. A candidate that already costs
+      // more cannot win, even after checking its other segments.
+      if(score>=bestScore)continue;
       for (const segment of candidate.parts) {
         for (const occupied of reserved.nearby(segment)) {
           if (occupied.id===id) continue;
@@ -220,17 +237,11 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
           // Even a short shared line hides the identity of both cables.
           const axis=horizontal(segment)?"y":"x";
           if(parallel>0&&Math.abs(segment[0][axis]-occupied.segment[0][axis])<1) {
-            const current=requestsById.get(id)!,other=requestsById.get(occupied.id)!;
-            const sockets=(request:CableRouteRequest)=>[
-              {id:request.source,point:request.start,box:request.a,side:request.sourceSide},
-              {id:request.target,point:request.end,box:request.b,side:request.targetSide},
-            ];
-            const nearSocket=(socket:ReturnType<typeof sockets>[number])=>Math.abs(socket.point.y-(socket.side==="top"?socket.box.y:socket.box.y+socket.box.height))<=10;
-            const sharedDevice=sockets(current).some(a=>nearSocket(a)&&sockets(other).some(b=>a.id===b.id&&nearSocket(b)));
+            const sharedDevice=sharesSocketDevice(id,occupied.id);
             score+=occupied.branch?100000:sharedDevice?6000:250;
           }
-          if (cableCrossing(segment,occupied.segment)) score += 2600;
-          else if (cableContact(segment,occupied.segment)) score += 120;
+          score += crossingCost(segment,occupied.segment);
+          if(score>=bestScore)break;
         }
         if (score >= bestScore) break;
       }

@@ -88,6 +88,12 @@ export function prepareDeployment(topology: Topology) {
     findings.push({ severity: "error", message: "Ajoutez un équipement réseau." });
 
   const graph = buildDeploymentDependencies(topology);
+  const dependenciesByDevice = new Map<string, DeploymentDependency[]>();
+  for (const dependency of graph.dependencies) {
+    const dependencies = dependenciesByDevice.get(dependency.consumer) ?? [];
+    dependencies.push(dependency);
+    dependenciesByDevice.set(dependency.consumer, dependencies);
+  }
   const matrix = qualificationMatrix(topology);
   if (graph.unresolved.length) {
     const names = topology.nodes.filter((node) => graph.unresolved.includes(node.id)).map((node) => node.data.hostname);
@@ -133,7 +139,7 @@ export function prepareDeployment(topology: Topology) {
       });
     return { id, device: data, site: siteFor(topology, data).name, compatibility,
       configuration, prerequisites, checks: verificationCommands(data),
-      dependencies: graph.dependencies.filter((dependency) => dependency.consumer === id),
+      dependencies: dependenciesByDevice.get(id) ?? [],
       stage: graph.stages.get(id),
     };
   });

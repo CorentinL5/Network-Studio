@@ -23,6 +23,32 @@ export function siteFor(topology: Topology, device: Device): Site {
   const sites = sitesOf(topology);
   return sites.find((site) => site.id === device.siteId) ?? sites[0];
 }
+/** Addresses belonging to a declared, enabled DHCP service or its VDOM. */
+export function dhcpProviderAddresses(device: Device): Set<string> {
+  const addresses = new Set<string>();
+  if (device.vendor === "servers" && !device.services?.dhcp) return addresses;
+  const addPorts = (ports: Device["ports"]) => {
+    for (const port of ports) {
+      if (!port.enabled) continue;
+      if (port.address) addresses.add(port.address);
+      for (const sub of port.subinterfaces ?? [])
+        if (sub.enabled && sub.address) addresses.add(sub.address);
+    }
+  };
+  if (device.vdoms?.length) {
+    for (const scope of device.vdoms) {
+      if (!scope.dhcpPools?.length) continue;
+      addPorts(device.ports.filter(port => scope.interfaces.includes(port.name)));
+      for (const link of device.vdomLinks ?? [])
+        for (const endpoint of [link.a, link.b])
+          if (endpoint.vdom === scope.name && endpoint.address) addresses.add(endpoint.address);
+    }
+  } else if (device.dhcpPools?.length) {
+    if (device.management?.address) addresses.add(device.management.address);
+    addPorts(device.ports);
+  }
+  return addresses;
+}
 function range(network: string, prefix: number) {
   validateNetwork(network, prefix);
   const start = ipv4ToNumber(network);
@@ -44,6 +70,8 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
   ) => findings.push({ severity, title, explanation, device });
   const sites = sitesOf(topology),
     ranges: { name: string; start: number; end: number }[] = [];
+  // Address declarations identify candidate providers; the relay path still needs verification.
+  const dhcpProviders = new Set(topology.nodes.flatMap(({ data }) => [...dhcpProviderAddresses(data)]));
   for (const site of sites) {
     if (!site.network) continue;
     try {
@@ -233,18 +261,17 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           name,
         );
     }
-    for (const relay of d.firewall?.relays ?? []) {
-      if (
-        !topology.nodes.some(
-          (n) =>
-            n.data.ports.some((p) => p.address === relay.server) &&
-            n.data.dhcpPools?.length,
-        )
-      )
+    const relayTargets = new Set([
+      ...d.ports.filter(port => port.enabled && port.dhcpRelay).map(port => port.dhcpRelay!),
+      ...(d.firewall?.relays ?? []).map(relay => relay.server),
+      ...(d.vdoms ?? []).flatMap(scope => (scope.firewall?.relays ?? []).map(relay => relay.server)),
+    ]);
+    for (const target of relayTargets) {
+      if (!dhcpProviders.has(target))
         push(
           "warning",
           "Relais DHCP",
-          "Le serveur DHCP correspondant au relais n’est pas défini dans le projet.",
+          `Le serveur DHCP ${target} correspondant au relais n’est pas identifié sur une interface active du projet.`,
           name,
         );
     }

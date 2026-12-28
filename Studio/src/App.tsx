@@ -294,6 +294,7 @@ function App() {
   const { t, language } = useLanguage();
   const [initial] = useState(initialStore);
   const lastSaved = useRef(initial.raw);
+  const persistedStore = useRef<ProjectStore | null>(null);
   const [storageConflict, setStorageConflict] = useState(false);
   const [store, setStore] = useState<ProjectStore>(initial.store),
     [error, setError] = useState(""),
@@ -350,11 +351,12 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (initial.unreadable !== null) return;
+    if (initial.unreadable !== null || persistedStore.current === store) return;
     let failed = false;
     let conflict = false;
     try {
       lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, store);
+      persistedStore.current = store;
     } catch (error) {
       conflict = error instanceof ProjectStorageConflictError;
       failed = true;
@@ -405,7 +407,9 @@ function App() {
     try {
       if (initial.unreadable !== null) throw new Error("Unreadable local store preserved");
       lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, next);
+      persistedStore.current = next;
       setStore(next);
+      setStorageError(false);
       setStorageConflict(false);
       setLibraryError("");
       return true;
@@ -821,7 +825,9 @@ function Workspace({
     : "all";
   const graphIndex = useMemo(() => {
     const byId = new Map(history.present.nodes.map(node => [node.id, node]));
-    const siteById = new Map(history.present.nodes.map(node => [node.id, siteFor(history.present, node.data)]));
+    const siteList = sitesOf(history.present);
+    const sitesById = new Map(siteList.map(site => [site.id, site]));
+    const siteById = new Map(history.present.nodes.map(node => [node.id, sitesById.get(node.data.siteId ?? "") ?? siteList[0]]));
     const occupied = new Map<string, string[]>();
     for (const edge of history.present.edges) {
       for (const [id, port] of [[edge.source, edge.sourceHandle], [edge.target, edge.targetHandle]] as const) {
@@ -845,14 +851,15 @@ function Workspace({
   const visibleConnectionNodes=useMemo(()=>history.present.nodes.filter(node=>visible(node.id)),[history.present.nodes,visible]);
   const visibleCableIds = useMemo(() => edges.filter(edge => visible(edge.source) && visible(edge.target)).map(edge => edge.id), [edges, visible]);
   // Commit obstacle positions when dragging ends. Individual endpoints still follow the pointer.
-  const measuredSizes = JSON.stringify(nodes.map(node => [node.id, node.measured?.width, node.measured?.height]));
+  const visibleNodes = useMemo(() => nodes.filter(node => visible(node.id)), [nodes, visible]);
+  const measuredSizes = useMemo(() => JSON.stringify(visibleNodes.map(node => [node.id, node.measured?.width, node.measured?.height])), [visibleNodes]);
   const obstacleGeometry = useMemo(() => {
     const sizes = new Map((JSON.parse(measuredSizes) as [string, number | null, number | null][]).map(([id, width, height]) => [id, { width, height }]));
-    return JSON.stringify(history.present.nodes.filter(node => visible(node.id)).map(node => {
+    return JSON.stringify(visibleConnectionNodes.map(node => {
       const face = deviceFaceLayout(node.data), size = sizes.get(node.id);
       return { id: node.id, siteId: graphIndex.siteById.get(node.id)?.id, ...node.position, width: size?.width ?? face.width, height: size?.height ?? face.height };
     }));
-  }, [history.present, visible, measuredSizes, graphIndex]);
+  }, [visibleConnectionNodes, measuredSizes, graphIndex]);
   const cableObstacles=useMemo<import("./network/cableRoutePlanner").CableObstacle[]>(()=>JSON.parse(obstacleGeometry),[obstacleGeometry]);
   const selected = nodes.find(node => node.id === selectedId && visible(node.id));
   const selectedIds = useMemo(() => selection.filter(id => graphIndex.byId.has(id) && visible(id)), [selection, graphIndex, visible]);
@@ -1153,6 +1160,7 @@ function Workspace({
   const selectDevice = useCallback((id: string, port?: string, target?: DeviceAction) => {
     setFocusedCableId(null); setFocusedLogicalId(null); setEditingCableRoute(false); setSelectedId(id); setSelection([id]); setWorkspacePanel(current=>current==="catalog"?null:current);
     setQuickPort(null);
+    setPropertiesOpen(false);
     setDevicePages(current => current.some(page => page.id === id) ? current.map(page=>page.id===id&&(port||target)?{id,port,target}:page) : [...current, {id, port, target}]);
     activatePage("device:"+id); setError("");
   }, [activatePage]);
@@ -1186,12 +1194,13 @@ function Workspace({
     })).filter(entry=>entry.profiles.length);
   },[vendorFilter,kindFilter,search,t]);
   const catalogCount=catalogEntries.reduce((count,entry)=>count+entry.profiles.length,0);
-  const endpoints = nodes.filter(n => !["switch", "ap"].includes(n.data.kind));
+  const endpoints = useMemo(() => nodes.filter(n => !["switch", "ap"].includes(n.data.kind)), [nodes]);
   const compactPorts=zoom<.4;
+  const largePhysicalView = visibleConnectionNodes.length > 150;
+  const detailCamera = largePhysicalView && !compactPorts ? camera : null;
   const nodeDetails = useMemo(() => {
-    const large=history.present.nodes.length>150;
     const multisite=sitesOf(history.present).length>1;
-    return new Map(history.present.nodes.map(node => {
+    return new Map((physicalVisited ? visibleConnectionNodes : []).map(node => {
       const size=deviceFaceLayout(node.data);
       const detailed = {
         ...node.data,
@@ -1203,27 +1212,26 @@ function Workspace({
         portPresentation: graphIndex.portMedia.get(node.id),
         ...(multisite ? { siteLabel: graphIndex.siteById.get(node.id)?.name } : {}),
       };
-      return [node.id, {size,detailed,compact:{...detailed,compactPorts:true,compactHandles:large}}];
+      return [node.id, {size,detailed,compact:{...detailed,compactPorts:true,compactHandles:largePhysicalView}}];
     }));
-  }, [history.present, graphIndex, editPortQuickly]);
+  }, [physicalVisited, visibleConnectionNodes, history.present, graphIndex, editPortQuickly, largePhysicalView]);
   const nodePresentation=useMemo(()=>{
-    const large=history.present.nodes.length>150;
-    return new Map(history.present.nodes.map(node=>{
+    return new Map((physicalVisited ? visibleConnectionNodes : []).map(node=>{
       const details=nodeDetails.get(node.id)!;
-      const outside=large&&camera&&(
-        (node.position.x+details.size.width)*camera.zoom+camera.x < -100 ||
-        node.position.x*camera.zoom+camera.x > camera.width+100 ||
-        (node.position.y+details.size.height)*camera.zoom+camera.y < -100 ||
-        node.position.y*camera.zoom+camera.y > camera.height+100);
+      const outside=detailCamera&&(
+        (node.position.x+details.size.width)*detailCamera.zoom+detailCamera.x < -100 ||
+        node.position.x*detailCamera.zoom+detailCamera.x > detailCamera.width+100 ||
+        (node.position.y+details.size.height)*detailCamera.zoom+detailCamera.y < -100 ||
+        node.position.y*detailCamera.zoom+detailCamera.y > detailCamera.height+100);
       const presentation=compactPorts||outside?details.compact:details.detailed;
       const focusedPorts=[focusedCable?.source===node.id?focusedCable.sourceHandle:undefined,focusedCable?.target===node.id?focusedCable.targetHandle:undefined].filter(Boolean);
       return [node.id,focusedPorts.length?{...presentation,focusedPorts}:presentation];
     }));
-  },[history.present,nodeDetails,compactPorts,camera,focusedCable]);
+  },[physicalVisited,visibleConnectionNodes,nodeDetails,compactPorts,detailCamera,focusedCable]);
   const displayedNodes = useMemo(() => {
     const selectedSet = new Set(selectedIds);
-    return nodes.filter(node => visible(node.id)).map(node => ({ ...node, selected: selectedSet.has(node.id), data: nodePresentation.get(node.id) ?? node.data }));
-  }, [nodes, visible, selectedIds, nodePresentation]);
+    return physicalVisited ? visibleNodes.map(node => ({ ...node, selected: selectedSet.has(node.id), data: nodePresentation.get(node.id) ?? node.data })) : [];
+  }, [physicalVisited, visibleNodes, selectedIds, nodePresentation]);
   function showPanel(next: ToolPanel) {
     setToolPanels(current => current.includes(next) ? current : [...current,next]);
     activatePage("tool:"+next);
@@ -1518,9 +1526,11 @@ function Workspace({
       </button>
     </>
   );
-  const visibleDeviceCount = nodes.filter(node => visible(node.id)).length;
-  const visiblePortCounts = nodes.filter(node=>visible(node.id)).map(node=>({kind:node.data.kind,count:node.data.ports.length-(graphIndex.occupied.get(node.id)?.length??0)}));
-  const canStartConnection = visiblePortCounts.filter(item=>item.count>0).length>=2 || visiblePortCounts.some(item=>item.kind==="switch"&&item.count>=2);
+  const visibleDeviceCount = visibleNodes.length;
+  const canStartConnection = useMemo(() => {
+    const available = visibleConnectionNodes.map(node => ({ kind: node.data.kind, count: node.data.ports.length - (graphIndex.occupied.get(node.id)?.length ?? 0) }));
+    return available.filter(item => item.count > 0).length >= 2 || available.some(item => item.kind === "switch" && item.count >= 2);
+  }, [visibleConnectionNodes, graphIndex.occupied]);
   const availability: Availability = {
     ...projectAvailability,
     connect: { disabled: !canStartConnection, reason: { fr: "Deux ports libres sont nécessaires.", en: "Two free ports are required." } },

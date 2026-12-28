@@ -1,3 +1,4 @@
+import { Inflate } from "fflate";
 import type { DeviceKind } from "./model.ts";
 import { identifyDiagramDevice, type ScreenshotDraft, type ScreenshotDevice } from "./screenshotTopology.ts";
 
@@ -13,7 +14,7 @@ export function embeddedDrawioXml(buffer:ArrayBuffer):string|undefined {
       if(separator===6&&decoder.decode(chunk.subarray(0,separator))==="mxfile"){
         try {
           const value=decoder.decode(chunk.subarray(separator+1));
-          const xml=value.startsWith("%3C")?decodeURIComponent(value):value;
+          const xml=/^%3c/i.test(value)?decodeURIComponent(value):value;
           if(xml.length<=maxMetadata&&!/<!DOCTYPE|<!ENTITY/i.test(xml)&&/^\s*<mxfile\b/i.test(xml))return xml;
         } catch { return; }
       }
@@ -101,11 +102,43 @@ export function drawioCellsToDraft(cells:DrawioCell[],width:number,height:number
   return draft;
 }
 
+/** Draw.io stores compressed pages as base64 of raw DEFLATE over URI-encoded XML. */
+export function decodeDrawioPage(payload: string): string | undefined {
+  const encoded = payload.replace(/\s/g, "");
+  if (!encoded || encoded.length > maxMetadata || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return;
+  try {
+    const compressed = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let size = 0;
+    let decoded = "";
+    const inflater = new Inflate((chunk, final) => {
+      size += chunk.length;
+      if (size > maxMetadata) throw new Error("Draw.io page too large");
+      decoded += decoder.decode(chunk, { stream: !final });
+    });
+    // Limit the output of each individual streaming inflate operation too.
+    for (let offset = 0; offset < compressed.length; offset += 1024) {
+      const end = Math.min(offset + 1024, compressed.length);
+      inflater.push(compressed.subarray(offset, end), end === compressed.length);
+    }
+    const xml = decodeURIComponent(decoded);
+    if (xml.length <= maxMetadata && /^\s*<mxGraphModel\b/i.test(xml) && !/<!DOCTYPE|<!ENTITY/i.test(xml)) return xml;
+  } catch { return; }
+}
+
 export function readDrawioScreenshot(xml:string,width:number,height:number):ScreenshotDraft|undefined {
   if(xml.length>maxMetadata||/<!DOCTYPE|<!ENTITY/i.test(xml))return;
   const doc=new DOMParser().parseFromString(xml,"application/xml");
   if(doc.querySelector("parsererror"))return;
-  const model=doc.querySelector("mxGraphModel");
+  const page = doc.querySelector("diagram");
+  let model = page ? page.querySelector("mxGraphModel") : doc.querySelector("mxGraphModel");
+  if (!model && page) {
+    const expanded = decodeDrawioPage(page.textContent ?? "");
+    if (!expanded) return;
+    const graph = new DOMParser().parseFromString(expanded, "application/xml");
+    if (graph.querySelector("parsererror")) return;
+    model = graph.querySelector("mxGraphModel");
+  }
   if(!model)return;
   const cells:DrawioCell[]=[];
   for(const element of model.querySelectorAll("mxCell")){

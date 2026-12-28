@@ -1,4 +1,4 @@
-import { siteFor } from "./audit.ts";
+import { dhcpProviderAddresses, siteFor } from "./audit.ts";
 import { ipv4ToNumber, type Device } from "./model.ts";
 import type { NetworkNode, Topology } from "./projects.ts";
 import { listDhcpLeases } from "./simulation.ts";
@@ -29,6 +29,8 @@ export function buildDeploymentDependencies(topology: Topology) {
   const keys = new Set<string>();
   const sites = new Map(topology.nodes.map((node) => [node.id, siteFor(topology, node.data).id]));
   const addresses = new Map<string, NetworkNode[]>();
+  const dhcpProviderByDevice = new Map(topology.nodes.map(node => [node.data, dhcpProviderAddresses(node.data)]));
+  const providesDhcp = (device: Device, address: string) => dhcpProviderByDevice.get(device)?.has(address) === true;
   function addAddress(address: string | undefined, node: NetworkNode) {
     if (!address) return;
     const matches = addresses.get(address) ?? [];
@@ -37,6 +39,7 @@ export function buildDeploymentDependencies(topology: Topology) {
   }
   for (const node of topology.nodes) {
     addAddress(node.data.management?.address, node);
+    for (const link of node.data.vdomLinks ?? []) { addAddress(link.a.address, node); addAddress(link.b.address, node); }
     for (const port of node.data.ports.filter((port) => port.enabled)) {
       addAddress(port.address, node);
       for (const sub of port.subinterfaces ?? [])
@@ -57,13 +60,13 @@ export function buildDeploymentDependencies(topology: Topology) {
     address: string | undefined,
     reason: string,
     phase: DeploymentDependency["phase"],
-    service?: (device: Device) => boolean,
+    service?: (device: Device, address: string) => boolean,
   ) {
     if (!address) return;
     const all = addresses.get(address) ?? [];
     const local = all.filter((node) => sites.get(node.id) === sites.get(consumer.id));
     const candidates = local.length ? local : all;
-    const provider = candidates.length === 1 && (!service || service(candidates[0].data))
+    const provider = candidates.length === 1 && (!service || service(candidates[0].data, address))
       ? candidates[0] : undefined;
     add({
       consumer: consumer.id,
@@ -112,7 +115,7 @@ export function buildDeploymentDependencies(topology: Topology) {
     // Invalid topology already appears in the design diagnostics.
   }
   const dhcpPools = topology.nodes.flatMap((node) =>
-    (node.data.dhcpPools ?? []).map((pool) => ({ node, pool })));
+    dhcpProviderByDevice.get(node.data)?.size ? (node.data.dhcpPools ?? []).map(pool => ({ node, pool })) : []);
   for (const node of topology.nodes) {
     const device = node.data;
     const gatewayPhase = ["server", "nas", "ap", "pc"].includes(device.kind)
@@ -120,12 +123,12 @@ export function buildDeploymentDependencies(topology: Topology) {
     reference(node, device.management?.gateway, "Passerelle de gestion", gatewayPhase);
     for (const port of device.ports.filter((port) => port.enabled)) {
       reference(node, port.gateway, "Passerelle IPv4", gatewayPhase);
-      reference(node, port.dhcpRelay, "Relais DHCP", "verification", (d) => Boolean(d.dhcpPools?.length));
+      reference(node, port.dhcpRelay, "Relais DHCP", "verification", providesDhcp);
     }
     for (const route of device.routes ?? [])
       reference(node, route.nextHop, "Route statique", "verification");
-    for (const relay of device.firewall?.relays ?? [])
-      reference(node, relay.server, "Relais DHCP", "verification", (d) => Boolean(d.dhcpPools?.length));
+    for (const relay of [...(device.firewall?.relays ?? []), ...(device.vdoms ?? []).flatMap(scope => scope.firewall?.relays ?? [])])
+      reference(node, relay.server, "Relais DHCP", "verification", providesDhcp);
     for (const member of device.firewall?.sdwan?.members ?? [])
       reference(node, member.gateway, "Passerelle SD-WAN", "verification");
     reference(node, device.firewall?.sdwan?.probeTarget, "Sonde SD-WAN", "verification");

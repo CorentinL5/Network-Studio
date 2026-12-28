@@ -226,7 +226,8 @@ export function buildScreenshotTopology(draft: ScreenshotDraft): Topology {
     const adapter = preferred?.deviceKinds.includes(item.kind) ? preferred :
       Object.values(vendors).find(v => v.deviceKinds.includes(item.kind));
     if (!adapter) continue;
-    const base = item.name.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 32) || "Device";
+    const normalized = item.name.trim().replace(/[^a-zA-Z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    const base = (normalized && /^[a-zA-Z]/.test(normalized) ? normalized : normalized ? `Device-${normalized}` : "Device").slice(0, 32);
     let name = base, n = 2;
     while (names.has(name.toLowerCase())) name = base + "-" + n++;
     names.add(name.toLowerCase());

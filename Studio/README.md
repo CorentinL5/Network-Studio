@@ -1,4 +1,4 @@
-# Network Studio 0.8.33
+# Network Studio 0.8.34
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -21,7 +21,9 @@ Les vues Physique, Logique et Multisite et les outils sont des onglets. Sur ordi
 
 ## Ergonomie de l’éditeur
 
-La configuration d’un équipement s’ouvre directement dans son onglet. Recherchez une fonction par nom ou sélectionnez sa rubrique. Les contrôles, le script et l’aide restent accessibles dans le même document. L’enregistrement (Ctrl+S) conserve l’onglet ouvert. Les commandes de sélection sont intégrées à la barre du plan, le catalogue recherche parmi les constructeurs et les préférences générales disposent de leur propre menu. Consultez l’[analyse UI/UX de la V0.8.31](docs/ui-ux-0.8.31.md) et le [bilan de consolidation de la V0.8.32](docs/consolidation-0.8.32.md).
+La configuration d’un équipement s’ouvre directement dans son onglet et ferme l’inspecteur Propriétés s’il était ouvert. Recherchez une fonction par nom ou sélectionnez sa rubrique. Les contrôles, le script et l’aide restent accessibles dans le même document. L’enregistrement (Ctrl+S) conserve l’onglet ouvert. Les commandes de sélection sont intégrées à la barre du plan, le catalogue recherche parmi les constructeurs et les préférences générales disposent de leur propre menu. Consultez l’[analyse UI/UX de la V0.8.31](docs/ui-ux-0.8.31.md) et le [bilan de consolidation de la V0.8.32](docs/consolidation-0.8.32.md).
+
+Consultez le [bilan de consolidation de la V0.8.34 et le plan V0.8.35](docs/consolidation-0.8.34.md).
 
 ## Édition rapide des équipements
 
@@ -29,16 +31,16 @@ Cliquez sur un port pour modifier son VLAN, son mode access ou trunk et son éta
 
 ## Guide pour débutants
 
-Sur ordinateur et téléphone, ouvrez le menu Projet en haut à droite pour créer, sélectionner, renommer, dupliquer, supprimer, importer ou exporter un réseau. Les trois étapes Concevoir, Vérifier et Préparer regroupent les actions. Ctrl+K ouvre la recherche des outils et des fonctions réseau. Sur ordinateur, le catalogue peut rester ouvert et permet le glisser-déposer. Les outils sont regroupés par usage, et les paramètres des équipements restent dans des fenêtres contextuelles. Le schéma reste visible pendant la conception.
+Sur ordinateur et téléphone, ouvrez le menu Projet en haut à droite pour créer, sélectionner, renommer, dupliquer, supprimer, importer ou exporter un réseau. Les menus Réseau, Outils et Production regroupent les actions. Ctrl+K ouvre la recherche des outils et des fonctions réseau. Sur ordinateur, le catalogue peut rester ouvert et permet le glisser-déposer. Les outils sont regroupés par usage, et les paramètres des équipements s’ouvrent dans des onglets. Sur ordinateur, divisez l’espace de travail pour garder le schéma visible pendant la configuration.
 
 1. Cliquez sur **Assistant** pour créer une maison, une entreprise, une école, une petite entreprise, un hôtel, un commerce, un campus, un laboratoire ou une infrastructure multisite. Choisissez les services, le nombre d’utilisateurs, le bloc IPv4 privé de départ et les noms de sites. Examinez l’aperçu des sous-réseaux et des équipements. L’assistant construit un exemple complet avec des adresses WAN réservées à la documentation. Remplacez les valeurs WAN par celles de votre opérateur.
 2. Ajoutez ou glissez des équipements depuis le catalogue. Reliez deux ports physiques libres sur les représentations de façade. Les couleurs indiquent les VLAN, les liaisons intersites logiques utilisent des traits pointillés.
-3. Cliquez sur un équipement. La configuration s’ouvre dans une fenêtre contextuelle avec un mode guidé, un mode compact, un onglet Comprendre et un onglet Vérifier.
+3. Sélectionnez un équipement et cliquez sur **Configurer**, ou double-cliquez sur l’équipement. L’onglet affiche les réglages, les contrôles, le script et l’aide. Choisissez le mode Guidé ou Compact.
 4. Cliquez sur **Sites** pour nommer vos sites, définir leurs réseaux et leurs liaisons WAN, Internet ou VPN. Sélectionnez un site pour filtrer la topologie. Les réseaux ne doivent pas se chevaucher.
 5. Cliquez sur **VLSM** pour calculer des plages, enregistrer le plan et attribuer des adresses aux interfaces ou aux pools DHCP.
 6. Ouvrez **Sécurité** pour diagnostiquer les configurations, rechercher une CVE par produit et version et analyser une configuration ou des sorties de commandes. Le texte importé dans l’analyse locale reste temporaire.
 7. Ouvrez **Simuler** pour vérifier logiquement un ping et consulter les baux DHCP. Le diagnostic indique ce qui bloque.
-8. Cliquez sur **Vérifier et préparer**. Choisissez **Laboratoire** pour concevoir et tester. Corrigez les erreurs bloquantes, examinez les avertissements et les dépendances. Pour une intervention, renseignez les versions exactes des équipements dans le projet et les références d’essais réussis par modèle.
+8. Dans le menu Production, ouvrez **Vérifier et préparer**. Choisissez **Laboratoire** pour concevoir et tester. Corrigez les erreurs bloquantes, examinez les avertissements et les dépendances. Pour une intervention, renseignez les versions exactes des équipements dans le projet et les références d’essais réussis par modèle.
 9. Cliquez sur **Générer scripts et guides**, puis **Préparer le ZIP** et **Télécharger le ZIP**. Le dossier contient les configurations, les guides, l’inventaire, la topologie, le PDF, les contrôles de recette, le plan de câblage, les dépendances, la qualification et le manifeste SHA-256.
 10. Pour un réseau déjà installé, ouvrez **Modifier l’existant**, sélectionnez un équipement Cisco IOS/IOS XE et collez sa configuration. Comparez au projet, examinez les écarts et exportez les changements réversibles proposés. Le texte brut reste dans la fenêtre.
 
@@ -302,9 +304,9 @@ GitHub Actions exécute les trois vérifications avant de publier le site sous `
 
 ### Importer une capture / Import a screenshot
 
-Dans **Concevoir → Importer un schéma depuis une image**, choisissez une capture PNG, JPEG ou WebP (12 Mo maximum). La reconnaissance locale lit les libellés des équipements et recherche les traits de connexion visibles. Vérifiez et corrigez les équipements et les liaisons, puis créez un nouveau projet éditable. Les icônes sans texte ou les connexions complexes peuvent nécessiter une correction manuelle. Les constructeurs et ports sont des propositions à confirmer. Le moteur OCR et ses données linguistiques sont téléchargés depuis le site lors de l’utilisation. La capture n’est pas envoyée à un service externe.
+Depuis le menu **Projet → Importer un schéma depuis une image**, choisissez une capture PNG, JPEG ou WebP (12 Mo maximum). La reconnaissance locale lit les libellés des équipements et recherche les traits de connexion visibles. Vérifiez et corrigez les équipements et les liaisons, puis créez un nouveau projet éditable. Les icônes sans texte ou les connexions complexes peuvent nécessiter une correction manuelle. Les constructeurs et ports sont des propositions à confirmer. Le moteur OCR et ses données linguistiques sont téléchargés depuis le site lors de l’utilisation. La capture n’est pas envoyée à un service externe.
 
-In **Design → Import diagram from an image**, select a PNG, JPEG or WebP screenshot (up to 12 MB). Local OCR identifies device labels and visible connector strokes. Review the devices and links before creating an editable project. Unlabeled icons and complex connectors may require manual correction. Confirm suggested vendors and ports. The OCR engine and language data are loaded from the site on demand. The screenshot stays on your device.
+From the **Project → Import diagram from an image** menu, select a PNG, JPEG or WebP screenshot (up to 12 MB). Local OCR identifies device labels and visible connector strokes. Review the devices and links before creating an editable project. Unlabeled icons and complex connectors may require manual correction. Confirm suggested vendors and ports. The OCR engine and language data are loaded from the site on demand. The screenshot stays on your device.
 
 ### Supports des ports et liaisons / Port and link media
 
@@ -397,9 +399,9 @@ The spatial routing index reuses segment cells and bounds. Large architecture dr
 
 ### Import de schémas / Diagram import (0.8.21)
 
-Les exports PNG draw.io contenant un modèle XML intégré sont lus localement avant la reconnaissance optique. Les équipements nommés, les symboles réseau et les connexions explicites sont récupérés dans la fenêtre de vérification. Les labels de légende sont écartés. La reconnaissance des captures sans données intégrées conserve davantage de résolution et accepte les noms d'équipements français. Les ports, adresses et VLAN doivent encore être confirmés ou configurés dans le projet.
+Les exports PNG draw.io contenant un modèle XML intégré, compressé ou non, sont lus localement avant la reconnaissance optique. Les équipements nommés, les symboles réseau et les connexions explicites sont récupérés dans la fenêtre de vérification. Les labels de légende sont écartés. La reconnaissance des captures sans données intégrées conserve davantage de résolution et accepte les noms d'équipements français. Les ports, adresses et VLAN doivent encore être confirmés ou configurés dans le projet.
 
-Draw.io PNG exports containing an embedded XML model are parsed locally before OCR. Named equipment, network symbols and explicit connections are recovered in the review dialog. Legend labels are excluded. Raster-only recognition retains more resolution and supports French equipment labels. Ports, addresses and VLANs still require confirmation or configuration in the project.
+Draw.io PNG exports containing an embedded compressed or uncompressed XML model are parsed locally before OCR. Named equipment, network symbols and explicit connections are recovered in the review dialog. Legend labels are excluded. Raster-only recognition retains more resolution and supports French equipment labels. Ports, addresses and VLANs still require confirmation or configuration in the project.
 
 ### Stabilité des câbles / Cable stability (0.8.22)
 

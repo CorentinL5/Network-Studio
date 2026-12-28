@@ -86,3 +86,16 @@ test("validates and renders the server address and gateway", () => {
   d.ports[0].gateway = "10.1.2.1";
   assert.match(generateServer(d).text, /address 10.1.2.10\/24/);
 });
+
+test("server DHCP pools cannot be silently omitted when the service is disabled", () => {
+  for (const os of ["windows2022", "windows2025", "linux"] as const) {
+    const device = adapter.createDevice("server", "SRV1", os);
+    device.dhcpPools = [{
+      name: "Office", address: "10.0.0.0", prefix: 24,
+      first: "10.0.0.50", last: "10.0.0.100", gateway: "10.0.0.1", dns: "",
+    }];
+    assert.throws(() => generateServer(device), /Activez le service DHCP/);
+    device.services = { os, dhcp: true };
+    assert.match(generateServer(device).text, os === "linux" ? /range 10\.0\.0\.50 10\.0\.0\.100/ : /Add-DhcpServerv4Scope/);
+  }
+});

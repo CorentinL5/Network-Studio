@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { deflateSync, strToU8 } from "fflate";
 import { recognizeScreenshot, buildScreenshotTopology, type OcrLine } from "../src/network/screenshotTopology.ts";
-import { drawioCellsToDraft, embeddedDrawioXml, type DrawioCell } from "../src/network/drawioScreenshot.ts";
+import { drawioCellsToDraft, embeddedDrawioXml, decodeDrawioPage, type DrawioCell } from "../src/network/drawioScreenshot.ts";
 
 function image() {
   const width = 300, height = 180;
@@ -118,4 +119,23 @@ test("extracts bounded mxfile text from PNG metadata",()=>{
   bytes.set(new TextEncoder().encode("tEXt"),12);bytes.set(payload,16);
   assert.equal(embeddedDrawioXml(bytes.buffer),xml);
   assert.equal(embeddedDrawioXml(bytes.slice(0,-1).buffer),undefined);
+});
+
+
+test("recovers native compressed Draw.io pages and rejects oversized or unsafe XML", () => {
+  const encode = (xml: string) => Buffer.from(deflateSync(strToU8(encodeURIComponent(xml)))).toString("base64");
+  const xml = '<mxGraphModel><root><mxCell id="0"/></root></mxGraphModel>';
+  assert.equal(decodeDrawioPage(encode(xml)), xml);
+  assert.equal(decodeDrawioPage("not base64!"), undefined);
+  assert.equal(decodeDrawioPage(encode('<mxGraphModel><!ENTITY bad "x"></mxGraphModel>')), undefined);
+  assert.equal(decodeDrawioPage(encode(`<mxGraphModel>${"a".repeat(2_000_001)}</mxGraphModel>`)), undefined);
+});
+
+test("imported hostnames are compatible with the configuration editor", () => {
+  const draft = recognizeScreenshot([line("R1", 30, 50), line("SW1", 170, 50)], image());
+  draft.devices[0].name = "8_AGENCE";
+  draft.devices[1].name = "--- Switch 1 ---";
+  const topology = buildScreenshotTopology(draft);
+  assert.deepEqual(topology.nodes.map(node => node.data.hostname), ["Device-8-AGENCE", "Switch-1"]);
+  assert.ok(topology.nodes.every(node => /^[a-zA-Z][a-zA-Z0-9-]{0,62}$/.test(node.data.hostname)));
 });
