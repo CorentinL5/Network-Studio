@@ -1,5 +1,5 @@
 import { deviceFaceLayout } from "./portFaceLayout.ts";
-import { readAgencyEntries, type AgencyEntry } from "./agencyAcceptance.ts";
+import { readAgencyEntries, type AgencyEntry } from "./agencyRecords.ts";
 import { readDossierDetails, type DossierDetails } from "./dossierDetails.ts";
 import type { Edge, Node } from "@xyflow/react";
 import type { Device, DeviceKind } from "./model.ts";

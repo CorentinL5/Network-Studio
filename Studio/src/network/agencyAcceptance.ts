@@ -1,3 +1,5 @@
+import type { AgencyEntry } from "./agencyRecords.ts";
+export { agencyStates, readAgencyEntries, type AgencyState } from "./agencyRecords.ts";
 import type { Topology } from "./projects.ts";
 import type { ActionId } from "./workspaceActions.ts";
 import { escapeCsvCell } from "./ipam.ts";
@@ -46,17 +48,6 @@ export const agencyTasks = [
   task(37,"delivery",["SAV / sauvegarde (à confirmer)","Support / backup (confirm scope)"],["Confirmer l'exigence avec l'enseignant. Préparer une sauvegarde chiffrée et un test de restauration, documenter la procédure de support si demandée.","Confirm the requirement with the instructor. Prepare an encrypted backup and recovery test, document support procedure if required."],["Restauration réussie et périmètre confirmé.","Successful restore and confirmed scope."],"encrypted-backup","hybrid"),
 ] as const;
 
-export const agencyStates = ["planned", "prepared", "passed", "failed"] as const;
-export type AgencyState = typeof agencyStates[number];
-export interface AgencyEntry { site: string; task: number; date: string; state: AgencyState; note: string; }
-export function readAgencyEntries(value: unknown, sites: readonly string[]): AgencyEntry[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > 2000) throw new Error("Journal de recette agence invalide.");
-  return value.map(item => {
-    if (!item || typeof item !== "object" || !sites.includes(item.site) || !agencyTasks.some(task => task.id === item.task) || !agencyStates.includes(item.state) || typeof item.note !== "string" || item.note.length > 1000 || typeof item.date !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(item.date) || !Number.isFinite(Date.parse(item.date)) || (item.state === "passed" && !item.note.trim())) throw new Error("Entrée de recette agence invalide.");
-    return { site: item.site, task: item.task, date: item.date, state: item.state, note: item.note };
-  });
-}
 export function latestAgencyEntry(entries: AgencyEntry[], site: string, taskId: number) {
   return entries.filter(entry => entry.site === site && entry.task === taskId).sort((a,b) => a.date.localeCompare(b.date)).at(-1);
 }
