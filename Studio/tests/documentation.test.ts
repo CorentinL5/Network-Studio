@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { guideEnglish } from "../src/i18n/guideEnglish.ts";
 import { glossary, guideTopicId, topicsForSettingsPage } from "../src/network/guideTopics.ts";
 import { documentationUrl } from "../src/network/documentationUrl.ts";
+import { documentationChapters, chapterForTopic, validDocumentationTopic } from "../src/network/documentationChapters.ts";
 
 test("the bilingual documentation has unique English anchors and valid contextual links", () => {
   const ids = glossary.map(topic => guideTopicId(topic.name));
@@ -22,4 +23,15 @@ test("Cisco messages and documentation preserve UTF-8 accents and symbols", () =
     assert.doesNotMatch(source, /\u00c3[\u0080-\u00ff]|\u00e2[\u0080-\u00bf\u20ac\u2020-\u203a]|\ufffd/);
   }
   assert.match(glossary.find(topic=>topic.name==="DNS")!.example, /\u2192/);
+});
+
+test("documentation chapters cover each existing topic exactly once and preserve deep links", () => {
+  const topics = documentationChapters.flatMap(chapter => [...chapter.topics]);
+  assert.equal(new Set(topics).size, topics.length);
+  assert.deepEqual(new Set(topics), new Set(["getting-started", "configuration-workflow", ...glossary.map(topic => guideTopicId(topic.name))]));
+  assert.equal(chapterForTopic("ospf").id, "routing");
+  assert.equal(chapterForTopic("vdom").id, "security");
+  assert.equal(chapterForTopic("dhcp").id, "services");
+  assert.equal(validDocumentationTopic("not-a-topic"), "getting-started");
+  assert.equal(validDocumentationTopic("ospf"), "ospf");
 });

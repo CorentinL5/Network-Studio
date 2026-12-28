@@ -46,3 +46,24 @@ body:has(.docs-shell:not(.docs-embedded)) { margin:0; } .docs-shell, .docs-shell
   .docs-embedded .docs-diagram svg.docs-diagram-desktop { display:none; }
   .docs-embedded .docs-diagram svg.docs-diagram-mobile { display:block; }
 }
+/* A chapter is an independent reading page with its own local topic anchors. */
+.docs-chapter-group { border-bottom:1px solid var(--line); padding:3px 0; }
+.docs-chapter-button { display:flex; align-items:center; gap:7px; width:100%; min-width:0; text-align:left; font:600 12px/1.35 "Segoe UI", Inter, Arial, sans-serif; color:var(--text); background:transparent; border:0; border-radius:0; padding:9px 5px; cursor:pointer; }
+.docs-chapter-button svg { flex:none; color:var(--muted); }
+.docs-chapter-button[aria-expanded=true] svg { transform:rotate(90deg); color:var(--accent); }
+.docs-chapter-button:hover,.docs-chapter-button:focus-visible { background:var(--bg); color:var(--accent); }
+.docs-chapter-links { padding:0 0 5px 10px; }
+.docs-chapter-links a { min-height:32px; }
+.docs-chapter-title { padding-bottom:16px; border-bottom:1px solid var(--line); }
+.docs-empty { margin:12px 8px; color:var(--muted); font-size:13px; }
+.docs-mobile-jump optgroup { font-weight:600; }
+.docs-chapter-pagination { display:flex; align-items:stretch; gap:12px; margin-top:28px; }
+.docs-chapter-pagination a { display:flex; align-items:center; gap:10px; flex:1 1 0; min-width:0; padding:14px; border:1px solid var(--line); background:var(--nav); }
+.docs-chapter-pagination a:hover,.docs-chapter-pagination a:focus-visible { border-color:var(--accent); color:var(--accent); }
+.docs-chapter-pagination a svg { flex:none; color:var(--accent); }
+.docs-chapter-pagination span { display:grid; gap:4px; min-width:0; }
+.docs-chapter-pagination small { color:var(--muted); font-size:12px; }
+.docs-chapter-pagination strong { overflow-wrap:anywhere; font-size:14px; }
+.docs-chapter-pagination .docs-next-chapter { margin-left:auto; justify-content:flex-end; text-align:right; }
+@container (max-width:480px) { .docs-chapter-pagination { flex-wrap:wrap; } .docs-chapter-pagination a { flex-basis:100%; } }
+@media (max-width:480px) { .docs-chapter-pagination { flex-wrap:wrap; } .docs-chapter-pagination a { flex-basis:100%; } }
