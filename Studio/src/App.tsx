@@ -115,6 +115,7 @@ const MonitorPanel = lazy(() => import("./components/MonitorPanel").then(module 
 const SiteManager = lazy(() => import("./components/SiteManager").then(module => ({ default: module.SiteManager })));
 const TechnologyGuide = lazy(() => import("./components/TechnologyGuide").then(module => ({ default: module.TechnologyGuide })));
 const FlowPolicyPanel = lazy(() => import("./components/FlowPolicyPanel").then(module => ({ default: module.FlowPolicyPanel })));
+const AgencyAcceptance = lazy(() => import("./components/AgencyAcceptance").then(module => ({ default: module.AgencyAcceptance })));
 const AcceptancePanel = lazy(() => import("./components/AcceptancePanel").then(module => ({ default: module.AcceptancePanel })));
 const Ipv6Planner = lazy(() => import("./components/Ipv6Planner").then(module => ({ default: module.Ipv6Planner })));
 const MaterialBudget = lazy(() => import("./components/MaterialBudget").then(module => ({ default: module.MaterialBudget })));
@@ -672,6 +673,7 @@ function Workspace({
     | "inventory-export"
     | "learning"
     | "acceptance"
+    | "agency"
     | "productivity"
     | null
   >(null);
@@ -1660,6 +1662,7 @@ function Workspace({
           <DeferredPanel><SiteManager topology={topology} change={save} /></DeferredPanel>
         </Modal>
       )}
+      {panel === "agency" && <Modal title={language === "fr" ? "Recette des agences" : "Agency acceptance"} close={() => setPanel(null)} wide><DeferredPanel><AgencyAcceptance topology={topology} change={save} download={download} openDevice={selectDevice} open={id => { setPanel(null); openTool(id); }}/></DeferredPanel></Modal>}
       {panel === "acceptance" && <Modal title={language === "fr" ? "Plan de recette et dépendances" : "Acceptance plan and dependencies"} close={() => setPanel(null)} wide><DeferredPanel><AcceptancePanel topology={topology} change={save} download={download}/></DeferredPanel></Modal>}
       {panel === "productivity" && <Modal title={language === "fr" ? "Modèles et modifications groupées" : "Templates and batch changes"} close={() => setPanel(null)} wide><DeferredPanel><ProductivityPanel topology={topology} change={save} create={onCreateProject}/></DeferredPanel></Modal>}
       {panel === "ipam" && (

@@ -4,7 +4,7 @@ import { ipv4ToNumber, numberToIpv4, type Device } from "./model.ts";
 import { readDevice, readTopology, type Topology } from "./projects.ts";
 import { contains, validateNetwork } from "./validation.ts";
 
-const addressKeys = new Set(["address", "gateway", "network", "nextHop", "first", "last", "broadcast", "dns", "routerId", "virtualIp", "externalIp", "mappedIp", "remoteGateway", "localNetwork", "remoteNetwork", "server", "probeTarget", "manager", "destination", "radius", "dhcpRelay", "servers", "forwarders"]);
+const addressKeys = new Set(["address", "gateway", "network", "nextHop", "first", "last", "broadcast", "dns", "routerId", "virtualIp", "externalIp", "mappedIp", "remoteGateway", "localNetwork", "remoteNetwork", "server", "collector", "probeTarget", "manager", "destination", "radius", "dhcpRelay", "servers", "forwarders"]);
 
 /** Clone a site draft and translate IPv4 values within its declared range by the same offset. */
 export function duplicateSite(topology: Topology, sourceId: string, name: string, network: string, createId: () => string = () => crypto.randomUUID()) {
@@ -74,6 +74,7 @@ export function duplicateSite(topology: Topology, sourceId: string, name: string
           warnings.push(`${data.hostname} / ${policy.name} · règle liée à un VIP retirée, à recréer`);
           return false;
         });
+        if (data.firewall.securityProfiles) data.firewall.securityProfiles.policyNames = data.firewall.securityProfiles.policyNames.filter(name => data.firewall!.policies.some(policy => policy.name === name));
         warnings.push(`${data.hostname} · VIP WAN retirés, à reconfigurer`);
       }
     }
@@ -84,6 +85,8 @@ export function duplicateSite(topology: Topology, sourceId: string, name: string
       delete port.ipv6;
       delete port.ipv6Gateway;
       port.enabled = false;
+      if (data.firewall?.dos?.interface === port.name) { delete data.firewall.dos; warnings.push(`${data.hostname} · protection DoS WAN à reconfigurer`); }
+      if (data.ciscoTelemetry?.netflow?.interface === port.name) { delete data.ciscoTelemetry.netflow; warnings.push(`${data.hostname} · NetFlow WAN à reconfigurer`); }
     }
     const usesWan = (nextHop: string) => wanNetworks.some(network => {
       try { return contains(network, nextHop); } catch { return false; }

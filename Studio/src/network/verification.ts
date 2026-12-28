@@ -17,6 +17,10 @@ export function verificationCommands(device: Device): string[] {
       ...common,
       "show running-config",
       "show ip interface brief",
+      ...(device.ciscoTelemetry?.span ? ["show monitor session 1"] : []),
+      ...(device.ciscoTelemetry?.policing ? ["show policy-map interface"] : []),
+      ...(device.ciscoTelemetry?.netflow ? ["show flow monitor", "show flow exporter"] : []),
+      ...(device.ciscoTelemetry?.aaa ? ["show aaa servers", "show radius statistics"] : []),
       ...(device.kind === "switch"
         ? [
             "show vlan brief",
@@ -46,6 +50,10 @@ export function verificationCommands(device: Device): string[] {
       "show system interface",
       "get router info routing-table all",
       "show firewall policy",
+      ...(device.firewall?.dos ? ["show firewall DoS-policy"] : []),
+      ...(device.firewall?.securityProfiles?.ips ? ["show ips sensor"] : []),
+      ...(device.firewall?.securityProfiles?.applicationControl ? ["show application list"] : []),
+      ...(device.firewall?.securityProfiles?.sharedShaperKbps ? ["show firewall shaper traffic-shaper", "show firewall shaping-policy"] : []),
       "show firewall vip",
       "execute dhcp lease-list",
       ...(device.firewall?.vpn.length ? ["get vpn ipsec tunnel summary"] : []),

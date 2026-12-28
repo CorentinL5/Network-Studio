@@ -35,6 +35,7 @@ export const actions = [
   { id: "learning", stage: "design", group: "learn", icon: "wand", fr: "Exercices pratiques", en: "Practice exercises", keywords: "étudiant formation laboratoire cours correction" },
   { id: "security", stage: "verify", group: "checks", icon: "shield", fr: "Sécurité et CVE", en: "Security and CVEs", keywords: "audit vulnérabilité erreur cve diagnostic" },
   { id: "simulation", stage: "verify", group: "checks", icon: "activity", fr: "Simulation de connectivité", en: "Connectivity simulation", keywords: "ping trajet dhcp reachability simulate" },
+  { id: "agency", stage: "verify", group: "checks", icon: "file", fr: "Recette des agences", en: "Agency acceptance", keywords: "AG8 projet agence journal tasks SPAN NetFlow QoS IPS SDWAN NAC Graylog" },
   { id: "acceptance", stage: "verify", group: "checks", icon: "shield", fr: "Plan de recette et dépendances", en: "Acceptance plan and dependencies", keywords: "matrix test scénario recette flux dns ntp radius snmp dhcp panne policy" },
   { id: "change", stage: "verify", group: "existing", icon: "file", fr: "Comparer une configuration existante", en: "Compare existing configuration", keywords: "modifier rollback retour arrière baseline diff Cisco Fortigate" },
   { id: "monitor", stage: "verify", group: "existing", icon: "activity", fr: "Supervision réseau", en: "Network monitoring", keywords: "snmp monitoring agent" },

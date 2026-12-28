@@ -1,6 +1,6 @@
 import { siteFor } from "./audit.ts";
 import { escapeCsvCell } from "./ipam.ts";
-import { numberToIpv4, type Address, type Device, type FirewallSettings } from "./model.ts";
+import { numberToIpv4, firewallInterfaces, type Address, type Device, type FirewallSettings } from "./model.ts";
 import type { Topology } from "./projects.ts";
 import { contains, networkOf, validIdentifier, validateHost, validateNetwork } from "./validation.ts";
 import { fortigateAdapter } from "../vendors/fortigate.ts";
@@ -38,7 +38,7 @@ export function policyMatrix(topology: Topology): PolicyRow[] {
     for (const vip of data.firewall?.vips ?? [])
       objects.set(vip.name, `${vip.externalIp}:${vip.externalPort} → ${vip.mappedIp}:${vip.mappedPort}`);
     const zone = (port: string) => {
-      const match = data.ports.find((item) => item.name === port);
+      const match = firewallInterfaces(data).find((item) => item.name === port);
       return match?.zone ? `${port} (${match.zone})` : port;
     };
     return [
@@ -79,8 +79,8 @@ function covers(container: Address, item: Address) {
 export function createFlowIntent(device: Device, intent: FlowIntent) {
   if (device.vendor !== "fortinet" || device.kind !== "firewall")
     throw new Error("Guided flow creation is available for FortiGate IPv4.");
-  const from = device.ports.find((port) => port.name === intent.from && port.enabled);
-  const to = device.ports.find((port) => port.name === intent.to && port.enabled);
+  const from = firewallInterfaces(device).find((port) => port.name === intent.from && port.enabled);
+  const to = firewallInterfaces(device).find((port) => port.name === intent.to && port.enabled);
   if (!from || !to || from.name === to.name || !from.address || !to.address)
     throw new Error("Choose two distinct enabled interfaces with IPv4 addresses.");
   if (!validIdentifier(intent.name) || (device.firewall?.policies ?? []).some((rule) => rule.name === intent.name))

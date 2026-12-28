@@ -1,5 +1,5 @@
 import { useLanguage } from "../i18n/Language";
-import type { Device, FirewallSettings } from "../network/model";
+import { firewallInterfaces, type Device, type FirewallSettings } from "../network/model";
 import { fortigateSdwanCandidate, fortigateSdwanProcedure, fortigateVpnProcedure } from "../vendors/fortigate";
 
 type Field<T> = {
@@ -123,11 +123,11 @@ export function FortiGateSettings({
     key: K,
     value: FirewallSettings[K],
   ) => change({ firewall: { ...fw, [key]: value } });
-  const first = device.ports[0]?.name ?? "port1";
-  const second = device.ports[1]?.name ?? "port2";
-  const portNames = device.ports.map((port) => port.name),
+  const portNames = firewallInterfaces(device).filter(port => !port.subinterfaces?.length).map((port) => port.name),
     objectNames = ["all", ...fw.objects.map((object) => object.name)],
     destinationNames = [...objectNames, ...fw.vips.map((vip) => vip.name)];
+  const first = portNames[0] ?? "port1";
+  const second = portNames[1] ?? "port2";
   const service = device.services ?? {};
   const wans = device.ports.filter(p => p.enabled && p.address && p.zone === "wan");
   let sdwanCandidate: string | undefined;
@@ -141,7 +141,7 @@ export function FortiGateSettings({
   return (
     <section>
       <h3>{t("FortiGate · FortiOS 7.4")}</h3>
-      <p>{t("Les zones indiquent le rôle des ports. Les règles utilisent les interfaces physiques. Les règles sont évaluées dans l’ordre affiché. Tout autre trafic est refusé.")}</p>
+      <p>{t("Les zones indiquent le rôle des interfaces. Les règles utilisent les ports physiques ou les sous-interfaces VLAN et sont évaluées dans l’ordre affiché. Tout autre trafic est refusé.")}</p>
       {device.ports.map((p, i) => (
         <label key={p.name}>
           {p.name} · rôle
@@ -183,10 +183,28 @@ export function FortiGateSettings({
           { key: "prefix", label: "Préfixe CIDR", number: true },
         ]}
       />
+      <details className="settings-section"><summary>DoS · TCP SYN flood</summary>
+        <p>{t("Le seuil est exprimé en paquets par seconde et par destination. Observer le trafic normal avant d’activer le blocage.")}</p>
+        <label className="check"><input type="checkbox" checked={!!fw.dos} onChange={event => set("dos", event.target.checked ? { interface: firewallInterfaces(device).find(port => port.enabled && port.address)?.name ?? "", threshold: 2000, action: "pass" } : undefined)}/>{t("Configurer la protection DoS")}</label>
+        {fw.dos && <><label>{t("Interface")}<select value={fw.dos.interface} onChange={event => set("dos", {...fw.dos!, interface: event.target.value })}><option value="">{t("Choisir")}</option>{firewallInterfaces(device).filter(port => port.enabled && port.address).map(port => <option key={port.name}>{port.name}</option>)}</select></label>
+        <label>{t("Seuil (paquets/s)")}<input type="number" min={1} max={10000000} value={fw.dos.threshold} onChange={event => set("dos", {...fw.dos!, threshold: Number(event.target.value) })}/></label>
+        <label>{t("Action")}<select value={fw.dos.action} onChange={event => set("dos", {...fw.dos!, action: event.target.value as "pass" | "block" })}><option value="pass">{t("Observer et journaliser")}</option><option value="block">{t("Bloquer et journaliser")}</option></select></label></>}
+      </details>
       <Section
         title="Règles de filtrage et NAT"
         items={fw.policies}
-        change={(v) => set("policies", v)}
+        change={(v) => {
+          if (!fw.securityProfiles) {
+            set("policies", v);
+            return;
+          }
+          const names = fw.securityProfiles.policyNames.flatMap(name => {
+            const index = fw.policies.findIndex(policy => policy.name === name);
+            if (v.length === fw.policies.length && index >= 0) return v[index].action === "accept" ? [v[index].name] : [];
+            return v.some(policy => policy.name === name && policy.action === "accept") ? [name] : [];
+          });
+          change({ firewall: { ...fw, policies: v, securityProfiles: { ...fw.securityProfiles, policyNames: names } } });
+        }}
         create={() => ({
           name: `Rule${fw.policies.length + 1}`,
           from: first,
@@ -217,6 +235,35 @@ export function FortiGateSettings({
           { key: "nat", label: "NAT source", check: true },
         ]}
       />
+      <details className="settings-section">
+        <summary>{t("Profils IPS, applications et débit")}</summary>
+        <p>{t("Choisissez les règles d’autorisation auxquelles appliquer les profils FortiOS par défaut. Vérifiez leur contenu et les licences sur le FortiGate.")}</p>
+        {!fw.securityProfiles ? (
+          <button type="button" className="secondary" onClick={() => set("securityProfiles", {
+            ips: true, applicationControl: true, logAll: true, policyNames: [],
+          })}>{t("Configurer les profils")}</button>
+        ) : <>
+          {([['ips', 'Protection IPS'], ['applicationControl', 'Contrôle des applications'], ['logAll', 'Journaliser tout le trafic']] as const).map(([key, label]) =>
+            <label className="check" key={key}>
+              <input type="checkbox" checked={fw.securityProfiles![key]}
+                onChange={e => set("securityProfiles", { ...fw.securityProfiles!, [key]: e.target.checked })} />
+              {t(label)}
+            </label>)}
+          {fw.policies.filter(p => p.action === "accept").map(p => <label className="check" key={p.name}>
+            <input type="checkbox" checked={fw.securityProfiles!.policyNames.includes(p.name)}
+              onChange={e => set("securityProfiles", { ...fw.securityProfiles!, policyNames: e.target.checked
+                ? [...fw.securityProfiles!.policyNames, p.name]
+                : fw.securityProfiles!.policyNames.filter(name => name !== p.name) })} />
+            {p.name} · {p.from} → {p.to}
+          </label>)}
+          <label>{t("Débit partagé aller en kbit/s (0 pour désactiver)")}
+            <input type="number" min="0" max="10000000" value={fw.securityProfiles.sharedShaperKbps ?? 0}
+              onChange={e => set("securityProfiles", { ...fw.securityProfiles!, sharedShaperKbps: Number(e.target.value) || undefined })} />
+          </label>
+          <p>{t("Le débit est partagé entre les règles choisies. Vérifiez l’ordre des règles de shaping et les flux de retour sur FortiOS.")}</p>
+          <button type="button" className="secondary" onClick={() => set("securityProfiles", undefined)}>{t("Retirer les profils")}</button>
+        </>}
+      </details>
       <Section
         title="Publication de ports (VIP)"
         items={fw.vips}
@@ -442,6 +489,15 @@ export function FortiGateSettings({
         )}
       </details>
       <p>{t("Le VPN demande une configuration manuelle dans FortiOS. Ne saisissez aucune clé dans cet outil.")}</p>
+      <details className="settings-section">
+        <summary>{t("Recette FortiGate : HA, ADVPN et ZTNA")}</summary>
+        <h4>HA</h4>
+        <p>{t("Vérifiez la compatibilité des modèles et versions FortiOS. Préparez les liens heartbeat, les interfaces surveillées et l’accès hors bande. Configurez les membres dans System > HA. Contrôlez get system ha status et la synchronisation. Testez le basculement pendant une fenêtre de maintenance.")}</p>
+        <h4>ADVPN</h4>
+        <p>{t("Définissez le concentrateur, les sites distants, les réseaux et le routage dynamique. Configurez les tunnels et les paramètres de découverte dans FortiOS avec des secrets locaux. Vérifiez les routes et les tunnels entre sites. Testez le rétablissement après une perte de liaison.")}</p>
+        <h4>ZTNA</h4>
+        <p>{t("Vérifiez les licences et la connexion à FortiClient EMS. Préparez les certificats, les groupes d’identité et les règles d’accès aux applications. Configurez les serveurs et règles ZTNA dans FortiOS. Testez un poste autorisé puis un poste non conforme. Vérifiez les journaux.")}</p>
+      </details>
     </section>
   );
 }

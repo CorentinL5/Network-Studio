@@ -8,6 +8,7 @@ import { poolForNetwork } from "../network/simulation";
 import { ServerSettings } from "./ServerSettings";
 import { FortiGateSettings } from "./FortiGateSettings";
 import { NetworkServicesSettings } from "./NetworkServicesSettings";
+import { CiscoTelemetrySettings } from "./CiscoTelemetrySettings";
 import { vendors } from "../vendors";
 
 function Text({
@@ -271,6 +272,15 @@ export function DeviceSettings({
         <section data-technology="wifi">
           <h3>{t("Réseaux Wi-Fi")}</h3>
           <p className="field-help">{t("Un SSID est le nom du Wi-Fi. Choisissez un VLAN, une authentification, et isolez les invités.")}</p>
+          <details className="settings-section"><summary>{language === "fr" ? "Plan radio et détection des AP inconnus" : "Radio plan and rogue AP detection"}</summary>
+            <p className="field-help">{language === "fr" ? "Préparer les réglages du contrôleur. Vérifier la réglementation, la puissance EIRP et les capacités du modèle sur site." : "Prepare controller settings. Check regulatory limits, EIRP and model support onsite."}</p>
+            {(["2.4", "5"] as const).map(band => {
+              const radio = device.radioPlan?.find(item => item.band === band);
+              const apply = (value?: NonNullable<Device["radioPlan"]>[number]) => change({ radioPlan: [...(device.radioPlan ?? []).filter(item => item.band !== band), ...(value ? [value] : [])] });
+              return <div key={band} className="settings-card"><label className="check"><input type="checkbox" checked={!!radio} onChange={event => apply(event.target.checked ? { band, channel: band === "2.4" ? 1 : 36, powerDbm: 14 } : undefined)}/> {band} GHz</label>{radio && <><label>{language === "fr" ? "Canal" : "Channel"}<input type="number" min={1} max={177} value={radio.channel} onChange={event => apply({...radio, channel: Number(event.target.value)})}/></label><label>{language === "fr" ? "Puissance cible (dBm)" : "Target power (dBm)"}<input type="number" min={0} max={30} value={radio.powerDbm} onChange={event => apply({...radio, powerDbm: Number(event.target.value)})}/></label></>}</div>;
+            })}
+            <label className="check"><input type="checkbox" checked={!!device.rogueDetection} onChange={event => change({ rogueDetection: event.target.checked })}/>{language === "fr" ? "Préparer la détection WIDS / rogue AP" : "Prepare WIDS / rogue AP detection"}</label>
+          </details>
           <Check
             label="Adresse de gestion fixe"
             value={!!device.management}
@@ -349,6 +359,8 @@ export function DeviceSettings({
                       ssids: replace(device.ssids ?? [], index, {
                         ...ssid,
                         security: e.target.value as typeof ssid.security,
+                        dynamicVlans: e.target.value.endsWith("enterprise") ? ssid.dynamicVlans : undefined,
+                        privateKeyVlans: e.target.value === "wpa2-personal" ? ssid.privateKeyVlans : undefined,
                       }),
                     })
                   }
@@ -373,6 +385,15 @@ export function DeviceSettings({
                   }
                 />
               )}
+              {(ssid.security?.endsWith("enterprise") || (ssid.security ?? "wpa2-personal") === "wpa2-personal") && <details>
+                <summary>{ssid.security?.endsWith("enterprise") ? (language === "fr" ? "VLAN dynamiques RADIUS" : "RADIUS assigned VLANs") : "PPSK / MPSK"}</summary>
+                <p className="field-help">{language === "fr" ? "Choisir les VLAN autorisés sur le trunk. Les comptes et clés sont configurés dans le contrôleur." : "Choose VLANs allowed on the trunk. Configure accounts and keys in the controller."}</p>
+                {vlans.map(vlan => {
+                  const key = ssid.security?.endsWith("enterprise") ? "dynamicVlans" : "privateKeyVlans";
+                  const values = ssid[key] ?? [];
+                  return <label className="check" key={vlan.id}><input type="checkbox" checked={values.includes(vlan.id)} onChange={event => change({ ssids: replace(device.ssids ?? [], index, { ...ssid, [key]: event.target.checked ? [...values, vlan.id] : values.filter(value => value !== vlan.id) }) })}/> VLAN {vlan.id} · {vlan.name}</label>;
+                })}
+              </details>}
               <Check
                 label="Wi-Fi invité isolé"
                 value={!!ssid.guest}
@@ -381,10 +402,12 @@ export function DeviceSettings({
                     ssids: replace(device.ssids ?? [], index, {
                       ...ssid,
                       guest,
+                      captivePortal: guest ? ssid.captivePortal : undefined,
                     }),
                   })
                 }
               />
+              {ssid.guest && <label className="check"><input type="checkbox" checked={!!ssid.captivePortal} onChange={event => change({ ssids: replace(device.ssids ?? [], index, { ...ssid, captivePortal: event.target.checked }) })}/>{language === "fr" ? "Portail captif (guide contrôleur)" : "Captive portal (controller guide)"}</label>}
             </div>
           ))}
           <Add
@@ -591,7 +614,7 @@ export function DeviceSettings({
               )}
             </>
           )}
-          {(router || mikrotik) && (
+          {(router || mikrotik || forti) && (
             <>
               <details>
                 <summary>Sous-interfaces 802.1Q</summary>
@@ -626,6 +649,7 @@ export function DeviceSettings({
                         })
                       }
                     />
+                    {forti && <label>{language === "fr" ? "Zone de sécurité" : "Security zone"}<select value={sub.zone ?? "lan"} onChange={event => updatePort({ subinterfaces: replace(subs, i, { ...sub, zone: event.target.value as "lan" | "dmz" | "management" }) })}><option value="lan">LAN</option><option value="management">{language === "fr" ? "Gestion" : "Management"}</option><option value="dmz">DMZ</option></select></label>}
                     <Check
                       label="Active"
                       value={sub.enabled}
@@ -1097,6 +1121,7 @@ export function DeviceSettings({
       {forti && <FortiGateSettings device={device} change={change} />}
       {server && <ServerSettings device={device} change={change} />}
       {advanced && <NetworkServicesSettings device={device} change={change} />}
+      {advanced && <CiscoTelemetrySettings device={device} change={change} />}
       </>}
       {(section === "advanced" || section === "all") && cisco && l2 && (
         <section>

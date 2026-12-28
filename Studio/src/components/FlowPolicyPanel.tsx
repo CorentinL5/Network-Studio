@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/Language";
 import { useState } from "react";
 import { createFlowIntent, policyCsv, policyMatrix, standardFlowServices, type FlowIntent, type FlowService } from "../network/flowPolicies";
-import type { Device } from "../network/model";
+import { firewallInterfaces, type Device } from "../network/model";
 import type { Topology } from "../network/projects";
 
 export function FlowPolicyPanel({ topology, update, download }: {
@@ -17,7 +17,7 @@ export function FlowPolicyPanel({ topology, update, download }: {
   const [success, setSuccess] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof createFlowIntent> | null>(null);
   const device = firewalls.find((node) => node.id === deviceId)?.data;
-  const ports = device?.ports.filter((port) => port.enabled && port.address) ?? [];
+  const ports = device ? firewallInterfaces(device).filter(port => port.enabled && port.address) : [];
   const matrix = policyMatrix(topology);
   const change = (patch: Partial<FlowIntent>) => {
     setIntent((current) => ({ ...current, ...patch }));

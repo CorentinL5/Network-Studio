@@ -24,6 +24,24 @@ function fixture() {
   });
   return d;
 }
+
+test("FortiOS attaches security and shaping only to selected allow rules", () => {
+  const d = fixture();
+  d.firewall = {
+    objects: [], vips: [], vpn: [], relays: [],
+    policies: [{ name: "Internet", from: "port1", to: "port2", source: "all", destination: "all",
+      services: ["HTTPS"], action: "accept", nat: true }],
+    securityProfiles: { ips: true, applicationControl: true, logAll: true,
+      policyNames: ["Internet"], sharedShaperKbps: 10000 },
+  };
+  const result = fortigateAdapter.generate(d).text;
+  assert.match(result, /set ips-sensor "default"/);
+  assert.match(result, /set application-list "default"/);
+  assert.match(result, /set maximum-bandwidth 10000/);
+  assert.match(result, /config firewall shaping-policy/);
+  d.firewall.securityProfiles!.policyNames = ["Unknown"];
+  assert.throws(() => fortigateAdapter.generate(d), /Profils de sécurité/);
+});
 test("FortiOS emits ordered filtering, NAT, VIP, DHCP and terminal denies", () => {
   const d = fixture();
   d.firewall = {

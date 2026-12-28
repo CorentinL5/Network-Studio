@@ -157,6 +157,7 @@ const declarations: Record<
       features: {
         ...routerFeatures,
         staticRoutes: "generated",
+        interVlan: "generated",
         dhcp: "generated",
         ospf: "generated",
         firewall: "generated",

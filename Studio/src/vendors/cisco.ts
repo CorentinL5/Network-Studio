@@ -8,6 +8,7 @@ import {
   type VendorAdapter,
 } from "../network/model.ts";
 import { parseIpv6, parseIpv6Cidr, formatIpv6 } from "../network/ipv6.ts";
+import { ciscoTelemetryLines } from "../network/ciscoTelemetry.ts";
 import { canResizePorts, hasValidGenericPorts } from "../network/portLayouts.ts";
 import {
   validateHost,
@@ -605,6 +606,9 @@ function generate(device: Device) {
       `ip nat inside source list NS_NAT interface ${outside} overload`,
     );
   }
+  const telemetry = ciscoTelemetryLines(device);
+  lines.push(...telemetry.lines);
+  guidance.push(...telemetry.guidance);
   lines.push("end");
   return {
     filename: `${device.hostname}.txt`,

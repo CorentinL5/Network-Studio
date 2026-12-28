@@ -1,4 +1,5 @@
 import { deviceFaceLayout } from "./portFaceLayout.ts";
+import { readAgencyEntries, type AgencyEntry } from "./agencyAcceptance.ts";
 import { readDossierDetails, type DossierDetails } from "./dossierDetails.ts";
 import type { Edge, Node } from "@xyflow/react";
 import type { Device, DeviceKind } from "./model.ts";
@@ -49,6 +50,7 @@ export type Topology = {
   siteLinks?: SiteLink[];
   physical?: PhysicalPlan;
   flowTests?: FlowTest[];
+  agencyEntries?: AgencyEntry[];
   cableRoutes?: CableRoute[];
   diagramPositions?: DiagramPosition[];
 };
@@ -116,12 +118,14 @@ const deviceShape = {
       zone: true,
       dhcpRelay: true,
       nativeVlan: true,
-      subinterfaces: [{ ...addressShape, vlan: true, enabled: true }],
+      subinterfaces: [{ ...addressShape, vlan: true, enabled: true, zone: true }],
     },
   ],
   ssids: [
-    { name: true, vlan: true, security: true, guest: true, radius: true },
+    { name: true, vlan: true, security: true, guest: true, radius: true, dynamicVlans: [true], privateKeyVlans: [true], captivePortal: true },
   ],
+  radioPlan: [{ band: true, channel: true, powerDbm: true }],
+  rogueDetection: true,
   services: {
     os: true,
     dhcp: true,
@@ -137,6 +141,8 @@ const deviceShape = {
     syslog: { destination: true },
   },
   firewall: {
+    dos: { interface: true, threshold: true, action: true },
+    securityProfiles: { ips: true, applicationControl: true, logAll: true, policyNames: [true], sharedShaperKbps: true },
     sdwan: { members: [{ interface: true, gateway: true, priority: true }], probeTarget: true, latencyMs: true, lossPercent: true },
     objects: [{ name: true, ...addressShape }],
     policies: [
@@ -212,6 +218,12 @@ const deviceShape = {
   nat: { network: true, prefix: true, outside: true },
   stp: true,
   bundles: [{ id: true, ports: [true] }],
+  ciscoTelemetry: {
+    aaa: { server: true },
+    span: { source: true, destination: true, direction: true },
+    netflow: { interface: true, exporter: true, collector: true, udpPort: true },
+    policing: { interface: true, rateBps: true, burstBytes: true },
+  },
 } satisfies Shape;
 
 function projectFields(value: unknown, shape: Shape): unknown {
@@ -316,7 +328,7 @@ function validPortSettings(port: Record<string, unknown>): boolean {
           record(sub) &&
           validAddress(sub) &&
           integer(sub.vlan, 1, 4094) &&
-          typeof sub.enabled === "boolean",
+          typeof sub.enabled === "boolean" && optional(sub.zone, zone => ["lan", "dmz", "management"].includes(String(zone))),
       ),
     )
   );
@@ -333,6 +345,11 @@ function validDeviceSettings(device: Record<string, unknown>): boolean {
     ) &&
     optional(device.services, validServices) &&
     optional(device.firewall, validFirewall) &&
+    optional(device.ciscoTelemetry, item => record(item) &&
+      optional(item.aaa, value => record(value) && text(value.server)) &&
+      optional(item.span, value => record(value) && text(value.source) && text(value.destination) && ["both", "rx", "tx"].includes(String(value.direction))) &&
+      optional(item.netflow, value => record(value) && text(value.interface) && text(value.exporter) && text(value.collector) && integer(value.udpPort, 1, 65535)) &&
+      optional(item.policing, value => record(value) && text(value.interface) && integer(value.rateBps, 8000, 1000000000) && integer(value.burstBytes, 1000, 512000000))) &&
     optional(
       device.bgp,
       (item) =>
@@ -371,9 +388,14 @@ function validDeviceSettings(device: Record<string, unknown>): boolean {
             ].includes(String(v)),
           ) &&
           optional(ssid.guest, (v) => typeof v === "boolean") &&
-          optional(ssid.radius, text),
+          optional(ssid.radius, text) &&
+          optional(ssid.dynamicVlans, value => listOf(value, vlan => integer(vlan, 1, 4094))) &&
+          optional(ssid.privateKeyVlans, value => listOf(value, vlan => integer(vlan, 1, 4094))) &&
+          optional(ssid.captivePortal, value => typeof value === "boolean"),
       ),
     ) &&
+    optional(device.radioPlan, item => listOf(item, value => record(value) && ["2.4", "5"].includes(String(value.band)) && integer(value.channel, 1, 177) && integer(value.powerDbm, 0, 30))) &&
+    optional(device.rogueDetection, item => typeof item === "boolean") &&
     optional(device.routes, (item) =>
       listOf(
         item,
@@ -485,6 +507,11 @@ function validServices(value: unknown): boolean {
 function validFirewall(value: unknown): boolean {
   return (
     record(value) &&
+    optional(value.dos, item => record(item) && text(item.interface) && integer(item.threshold, 1, 10000000) && ["pass", "block"].includes(String(item.action))) &&
+    optional(value.securityProfiles, item => record(item) &&
+      typeof item.ips === "boolean" && typeof item.applicationControl === "boolean" &&
+      typeof item.logAll === "boolean" && listOf(item.policyNames, text) &&
+      optional(item.sharedShaperKbps, rate => integer(rate, 1, 10000000))) &&
     optional(value.sdwan, item => record(item) &&
       listOf(item.members, member => record(member) && text(member.interface) && text(member.gateway) && integer(member.priority, 1, 255)) &&
       text(item.probeTarget) && integer(item.latencyMs, 1, 60000) && integer(item.lossPercent, 0, 100)) &&
@@ -709,6 +736,7 @@ export function readTopology(value: unknown): Topology {
   const siteData = readSites(value, nodes);
   const diagramPositions=readDiagramPositions(value.diagramPositions,nodes,siteData.sites);
   const flowTests = readFlowTests(value.flowTests);
+  const agencyEntries = readAgencyEntries(value.agencyEntries, siteData.sites?.map(site => site.id) ?? ["site-default"]);
   if (
     value.physical !== undefined &&
     !validPhysical(value.physical, { nodes, edges, ...siteData })
@@ -734,6 +762,7 @@ export function readTopology(value: unknown): Topology {
       : {}),
     ...siteData,
     ...(flowTests ? { flowTests } : {}),
+    ...(agencyEntries ? { agencyEntries } : {}),
     ...(cableRoutes?.length ? { cableRoutes } : {}),
     ...(diagramPositions?.length ? {diagramPositions}:{}),
     ...(value.physical !== undefined
@@ -859,6 +888,7 @@ export function snapshotTopology(topology: Topology): Topology {
     ...(cableRoutes?.length ? { cableRoutes } : {}),
     ...(diagramPositions?.length?{diagramPositions}:{}),
     ...(topology.flowTests ? { flowTests: readFlowTests(topology.flowTests) } : {}),
+    ...(topology.agencyEntries ? { agencyEntries: readAgencyEntries(topology.agencyEntries.filter(entry => siteIds.has(entry.site)), [...siteIds]) } : {}),
     ...(topology.physical
       ? {
           physical: {

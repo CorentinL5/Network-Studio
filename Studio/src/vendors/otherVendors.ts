@@ -353,6 +353,16 @@ function controllerAdapter(
       }
       for (const vlan of device.vlans)
         lines.push(`- Créer le réseau VLAN ${vlan.id} (${vlan.name}).`);
+      if (device.radioPlan?.length || device.rogueDetection) {
+        lines.push("", "## Plan radio et détection", "- Confirmer le pays, la réglementation locale, les canaux DFS et les limites EIRP du modèle avant application. Mesurer les interférences et la couverture.");
+        const bands = new Set<string>();
+        for (const radio of device.radioPlan ?? []) {
+          if (bands.has(radio.band) || !["2.4", "5"].includes(radio.band) || !Number.isInteger(radio.channel) || (radio.band === "2.4" ? radio.channel < 1 || radio.channel > 14 : ![36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165,169,173,177].includes(radio.channel)) || !Number.isInteger(radio.powerDbm) || radio.powerDbm < 0 || radio.powerDbm > 30) throw new Error("Plan radio : bande, canal ou puissance invalide.");
+          bands.add(radio.band);
+          lines.push(`- ${radio.band} GHz : canal ${radio.channel}, puissance cible ${radio.powerDbm} dBm, selon les réglages réellement pris en charge. Mesurer la couverture après modification.`);
+        }
+        if (device.rogueDetection) lines.push("- Activer les alertes de détection rogue AP/WIDS si le modèle et le contrôleur les proposent. Déclarer les BSSID légitimes et tester une alerte sur un AP de laboratoire autorisé.");
+      }
       const used = new Set<string>();
       for (const ssid of device.ssids ?? []) {
         if (
@@ -378,9 +388,23 @@ function controllerAdapter(
             throw new Error(`Le SSID ${ssid.name} requiert un serveur RADIUS.`);
           ipv4ToNumber(ssid.radius);
         }
+        const dynamicVlans = ssid.dynamicVlans ?? [];
+        const privateKeyVlans = ssid.privateKeyVlans ?? [];
+        for (const vlans of [dynamicVlans, privateKeyVlans]) {
+          if (new Set(vlans).size !== vlans.length || vlans.some(vlan => !ids.has(vlan) || !allowed.includes(vlan)))
+            throw new Error(`SSID ${ssid.name} : VLAN dynamique/PPSK non autorisé sur le trunk.`);
+        }
+        if (dynamicVlans.length && !security.endsWith("enterprise")) throw new Error(`SSID ${ssid.name} : VLAN dynamique RADIUS nécessite WPA Enterprise.`);
+        if (privateKeyVlans.length && (security !== "wpa2-personal" || dynamicVlans.length)) throw new Error(`SSID ${ssid.name} : le profil PPSK guidé nécessite WPA2 personnel.`);
+        if (ssid.captivePortal && !ssid.guest) throw new Error(`SSID ${ssid.name} : déclarez un réseau invité isolé pour le portail.`);
         lines.push(
           `- Créer le SSID ${ssid.name}, affecter le VLAN ${ssid.vlan}, choisir ${security.toUpperCase()} selon les possibilités du modèle. ${security.endsWith("enterprise") ? `Configurer un profil RADIUS vers ${ssid.radius}, UDP 1812/1813, saisir le secret partagé directement dans le contrôleur et configurer les certificats EAP adaptés.` : "Saisir une phrase secrète forte directement dans le contrôleur."}${ssid.guest ? " Activer l’isolation des clients invités et limiter leur accès au LAN dans le pare-feu." : ""}`,
         );
+        if (dynamicVlans.length) {
+          lines.push(`  - VLAN attribués par RADIUS : ${dynamicVlans.join(", ")}. VLAN de repli ${ssid.vlan} : restreindre ses flux. Activer la fonction VLAN RADIUS sur le contrôleur compatible.`, ...dynamicVlans.map(vlan => `  - Profil RADIUS VLAN ${vlan} : Tunnel-Type = VLAN (13), Tunnel-Medium-Type = IEEE-802 (6), Tunnel-Private-Group-ID = "${vlan}". Affecter ces attributs à un groupe autorisé ; vérifier chaque affectation.`));
+        }
+        if (privateKeyVlans.length) lines.push(`  - PPSK/MPSK : dans le contrôleur compatible, associer une clé distincte par VLAN ${privateKeyVlans.join(", ")}. Saisir les clés localement. Vérifier l'affectation et l'isolation de chaque client.`);
+        if (ssid.captivePortal) lines.push("  - Portail captif : activer le portail invité compatible, définir l'expiration de session et la page d'acceptation. Vérifier la redirection, la connexion et les refus vers LAN/gestion.");
       }
       lines.push("", "## Vérification et retour arrière", "", "1. Vérifier que le point d’accès reste connecté au contrôleur après la modification.", "2. Connecter un client à chaque SSID et vérifier son adresse DHCP, sa passerelle et les restrictions prévues.", "3. Pour WPA Enterprise, vérifier l’authentification avec un compte de test et la validation du certificat RADIUS.", "4. Si nécessaire, restaurer les anciens paramètres du SSID et du port uplink depuis un accès de gestion.");
       lines.push(id === "unifi" ? "Référence : https://help.ui.com/hc/en-us/articles/32065480092951-UniFi-WiFi-SSID-and-AP-Settings-Overview" : "Référence : https://www.tp-link.com/us/user-guides/omada-sdn-software-controller/chapter-4-configure-the-network-with-omada-sdn-controller.html");

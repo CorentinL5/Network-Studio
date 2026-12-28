@@ -1,4 +1,4 @@
-import type { Address, Device } from "./model.ts";
+import { firewallInterfaces, type Address, type Device } from "./model.ts";
 import type { Topology } from "./projects.ts";
 import type { AuditFinding } from "./audit.ts";
 import { contains, validateNetwork } from "./validation.ts";
@@ -27,7 +27,7 @@ export function auditPolicyCoverage(topology: Topology): AuditFinding[] {
     const address = (name: string) => name.toLowerCase() === "all" ? all : objects.get(name);
     for (let index = 0; index < firewall.policies.length; index++) {
       const rule = firewall.policies[index];
-      const from = data.ports.find(port => port.name === rule.from), to = data.ports.find(port => port.name === rule.to);
+      const from = firewallInterfaces(data).find(port => port.name === rule.from), to = firewallInterfaces(data).find(port => port.name === rule.to);
       if (!from?.enabled || !to?.enabled) warn("Politique sur interface inactive", `${rule.name} : vérifiez les interfaces source et destination.`);
       if (rule.action === "accept" && (to?.zone === "management" && from?.zone !== "management" || from?.zone === "dmz" && to?.zone === "lan")) warn("Accès à une zone sensible", `${rule.name} : ${from?.zone ?? rule.from} → ${to?.zone ?? rule.to}. Limitez les services et adresses aux besoins vérifiés.`);
       const source = address(rule.source), destination = address(rule.destination);

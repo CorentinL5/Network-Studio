@@ -1,6 +1,8 @@
 import {
   ipv4ToNumber,
   subnetMask,
+  firewallInterfaces,
+  fortigateInterfaceName,
   type Device,
   type VendorAdapter,
 } from "../network/model.ts";
@@ -192,13 +194,15 @@ export const fortigateAdapter: VendorAdapter = {
       device.ports.map((p) => p.name),
       "Interfaces",
     );
-    const portNames = new Set(device.ports.map((p) => p.name));
+    const interfaces = firewallInterfaces(device);
+    unique(interfaces.map(port => port.name), "Interfaces physiques et VLAN");
+    const portNames = new Set(interfaces.map((p) => p.name));
     const portRef = (name: string) => {
       if (!portNames.has(name)) throw new Error(`Interface inconnue : ${name}`);
       return requireName(name);
     };
     const activePortRef = (name: string) => {
-      if (!device.ports.some(port => port.name === name && port.enabled))
+      if (!interfaces.some(port => port.name === name && port.enabled && !port.subinterfaces?.length))
         throw new Error(`Interface active requise : ${name}.`);
       return portRef(name);
     };
@@ -213,7 +217,6 @@ export const fortigateAdapter: VendorAdapter = {
     for (const p of device.ports) {
       if (
         p.mode !== "routed" ||
-        p.subinterfaces?.length ||
         p.nativeVlan !== undefined ||
         p.ipv6 ||
         p.gateway ||
@@ -255,11 +258,29 @@ export const fortigateAdapter: VendorAdapter = {
         );
       }
       lines.push(" next");
+      if (p.subinterfaces?.length) {
+        if (p.address || p.dhcpRelay || p.zone === "wan" || p.ospfArea !== undefined)
+          throw new Error(`Le parent VLAN ${p.name} doit être dédié aux VLAN, sans IPv4, relais ou OSPF.`);
+        const vlans = new Set<number>();
+        for (const sub of p.subinterfaces) {
+          if (!Number.isInteger(sub.vlan) || sub.vlan < 1 || sub.vlan > 4094 || vlans.has(sub.vlan))
+            throw new Error(`VLAN invalide ou dupliqué sur ${p.name}.`);
+          vlans.add(sub.vlan);
+          if (!sub.address) throw new Error(`Adresse IPv4 requise pour le VLAN ${sub.vlan}.`);
+          validateHost(ip(sub.address), sub.prefix);
+          const name = fortigateInterfaceName(p.name, sub.vlan);
+          const relay = device.firewall?.relays.filter(r => r.interface === name) ?? [];
+          if (relay.length > 1 || relay.length && (!p.enabled || !sub.enabled)) throw new Error(`Relais DHCP invalide sur ${name}.`);
+          lines.push(` edit ${portRef(name)}`, '  set vdom "root"', "  set type vlan", `  set interface ${portRef(p.name)}`, `  set vlanid ${sub.vlan}`, `  set status ${p.enabled && sub.enabled ? "up" : "down"}`, "  set mode static", `  set ip ${sub.address} ${subnetMask(sub.prefix)}`);
+          if (relay.length) lines.push("  set dhcp-relay-service enable", `  set dhcp-relay-ip ${ip(relay[0].server)}`);
+          lines.push(" next");
+        }
+      }
     }
     for (const r of device.firewall?.relays ?? []) portRef(r.interface);
     lines.push("end");
     const connected = (address: string) =>
-      device.ports.filter(
+      interfaces.filter(
         (p) => p.enabled && p.address && contains(p, address),
       );
     if (device.routes?.length) {
@@ -364,6 +385,12 @@ export const fortigateAdapter: VendorAdapter = {
       throw new Error("Processus OSPF manquant.");
     const fw = device.firewall;
     if (fw) {
+      if (fw.dos) {
+        const dos = fw.dos;
+        if (!interfaces.some(port => port.name === dos.interface && port.enabled && port.address) || !Number.isInteger(dos.threshold) || dos.threshold < 1 || dos.threshold > 10000000 || !["pass", "block"].includes(dos.action))
+          throw new Error("DoS : interface IPv4 active, seuil et action valides requis.");
+        lines.push("# DoS : vérifier l’ID et mesurer le trafic normal avant blocage.", "config firewall DoS-policy", " edit 1", '  set name "NS_SYN_FLOOD"', `  set interface ${activePortRef(dos.interface)}`, '  set srcaddr "all"', '  set dstaddr "all"', '  set service "ALL"', "  set status enable", "  config anomaly", '   edit "tcp_syn_flood"', "    set status enable", "    set log enable", `    set action ${dos.action}`, `    set threshold ${dos.threshold}`, "   next", "  end", " next", "end");
+      }
       unique(
         [...fw.objects.map((o) => o.name), ...fw.vips.map((v) => v.name)],
         "Objets et VIP",
@@ -418,6 +445,16 @@ export const fortigateAdapter: VendorAdapter = {
         lines.push("end");
       }
       if (fw.policies.length) {
+        const security = fw.securityProfiles;
+        const selected = new Set(security?.policyNames ?? []);
+        if (security) {
+          if (selected.size !== security.policyNames.length ||
+              [...selected].some(name => !fw.policies.some(p => p.name === name && p.action === "accept")))
+            throw new Error("Profils de sécurité : sélectionnez uniquement des règles d’autorisation existantes.");
+          if (security.sharedShaperKbps !== undefined &&
+              (!Number.isInteger(security.sharedShaperKbps) || security.sharedShaperKbps < 1 || security.sharedShaperKbps > 10000000))
+            throw new Error("Débit partagé invalide : utilisez de 1 à 10000000 kbit/s.");
+        }
         if (fw.policies.length > 999)
           throw new Error(
             "Trop de règles pour la plage d’identifiants réservée.",
@@ -446,19 +483,28 @@ export const fortigateAdapter: VendorAdapter = {
             "  set schedule always",
             `  set service ${p.services.map((s) => `"${s}"`).join(" ")}`,
           );
-          if (p.action === "accept")
+          if (p.action === "accept") {
             lines.push(`  set nat ${p.nat ? "enable" : "disable"}`);
+            if (security && selected.has(p.name)) {
+              if (security.ips || security.applicationControl) {
+                lines.push("  set utm-status enable", '  set ssl-ssh-profile "certificate-inspection"');
+                if (security.ips) lines.push('  set ips-sensor "default"');
+                if (security.applicationControl) lines.push('  set application-list "default"');
+              }
+              if (security.logAll) lines.push("  set logtraffic all");
+            }
+          }
           lines.push(" next");
         });
         // Explicit terminal denies for each active physical interface pair.
         let denyId = 2000;
-        for (const from of device.ports.filter((p) => p.enabled)) {
-          for (const to of device.ports.filter(
-            (p) => p.enabled && p.name !== from.name,
+        for (const from of interfaces.filter((p) => p.enabled && !p.subinterfaces?.length)) {
+          for (const to of interfaces.filter(
+            (p) => p.enabled && !p.subinterfaces?.length && p.name !== from.name,
           )) {
             lines.push(
               ` edit ${denyId++}`,
-              `  set name "DefaultDeny_${from.name}_${to.name}"`,
+              `  set name "${from.name.length + to.name.length > 18 ? `DefaultDeny_${denyId - 1}` : `DefaultDeny_${from.name}_${to.name}`}"`,
               `  set srcintf ${portRef(from.name)}`,
               `  set dstintf ${portRef(to.name)}`,
               '  set srcaddr "all"',
@@ -471,7 +517,24 @@ export const fortigateAdapter: VendorAdapter = {
           }
         }
         lines.push("end");
+        if (security?.sharedShaperKbps && selected.size) {
+          lines.push("# Limite partagée dans le sens aller. Vérifiez les règles de shaping existantes.",
+            "config firewall shaper traffic-shaper", ' edit "NS_SHARED_LIMIT"',
+            "  set bandwidth-unit kbps", `  set maximum-bandwidth ${security.sharedShaperKbps}`,
+            "  set per-policy disable", " next", "end", "config firewall shaping-policy");
+          fw.policies.forEach((p, i) => {
+            if (!selected.has(p.name)) return;
+            lines.push(` edit ${1000 + i}`, `  set srcintf ${activePortRef(p.from)}`,
+              `  set dstintf ${activePortRef(p.to)}`,
+              `  set srcaddr ${requireName(p.source)}`, `  set dstaddr ${requireName(p.destination)}`,
+              `  set service ${p.services.map(s => `"${s}"`).join(" ")}`,
+              "  set schedule always", '  set traffic-shaper "NS_SHARED_LIMIT"', " next");
+          });
+          lines.push("end");
+        }
       }
+      if (fw.securityProfiles && !fw.policies.length && fw.securityProfiles.policyNames.length)
+        throw new Error("Profils de sécurité : aucune règle sélectionnée n’existe.");
       if (fw.vpn.length) {
         lines.push(
           "# VPN : créer les tunnels IPsec dans le GUI avant les règles et routes correspondantes.",
@@ -490,10 +553,10 @@ export const fortigateAdapter: VendorAdapter = {
           vpnEndpoint(v.remoteGateway);
           validateNetwork(ip(v.localNetwork), v.localPrefix);
           validateNetwork(ip(v.remoteNetwork), v.remotePrefix);
-          const wan = device.ports.find(p => p.name === v.interface)!;
-          if (!wan.enabled || !wan.address || (wan.zone && wan.zone !== "wan"))
+          const wan = device.ports.find(p => p.name === v.interface);
+          if (!wan?.enabled || !wan.address || (wan.zone && wan.zone !== "wan"))
             throw new Error(`VPN ${v.name} : sélectionnez une interface WAN active avec une adresse IPv4.`);
-          if (device.ports.some(p => p.address === v.remoteGateway))
+          if (interfaces.some(p => p.address === v.remoteGateway))
             throw new Error(`VPN ${v.name} : le pair est une adresse locale.`);
           const local = {address: v.localNetwork, prefix: v.localPrefix};
           const remote = {address: v.remoteNetwork, prefix: v.remotePrefix};
@@ -501,7 +564,7 @@ export const fortigateAdapter: VendorAdapter = {
             throw new Error(`VPN ${v.name} : les sélecteurs doivent être distincts, sans chevauchement ni route par défaut.`);
           if (contains(local, v.remoteGateway) || contains(remote, v.remoteGateway))
             throw new Error(`VPN ${v.name} : l’adresse du pair doit rester hors des sélecteurs protégés.`);
-          if (device.ports.some(p => p.enabled && p.address && overlaps(remote, p)))
+          if (interfaces.some(p => p.enabled && p.address && overlaps(remote, p)))
             throw new Error(`VPN ${v.name} : le réseau distant chevauche un réseau connecté.`);
           if (fw.vpn.slice(0, index).some(other => overlaps(remote, {address: other.remoteNetwork, prefix: other.remotePrefix})))
             throw new Error(`VPN ${v.name} : réseaux distants de tunnels en conflit.`);
@@ -532,7 +595,8 @@ export const fortigateAdapter: VendorAdapter = {
       );
     }
     let instructions =
-      "FortiOS 7.4. Utilisez une configuration de test sauvegardée. Les zones sont des étiquettes de conception : les règles utilisent les interfaces physiques. Les règles suivent l’ordre indiqué. Vérifiez les ID et l’ordre des règles sur un équipement existant. Les règles de refus finales couvrent les paires de ports actifs. Pour chaque VPN, créez un tunnel IPsec site à site dans le GUI avec les réseaux indiqués, une clé partagée saisie localement et des paramètres IKE compatibles avec le pair. Ajoutez les routes et règles du tunnel après sa création. Documentation : https://docs.fortinet.com/document/fortigate/7.4.0/cli-reference/59620/config-system-dhcp-server";
+      "FortiOS 7.4. Utilisez une configuration de test sauvegardée. Les zones sont des étiquettes de conception : les règles utilisent les interfaces physiques ou VLAN. Les règles suivent l’ordre indiqué. Vérifiez les ID et l’ordre des règles sur un équipement existant. Les règles de refus finales couvrent les paires d’interfaces actives. Les nouvelles interfaces VLAN utilisent le VDOM root : vérifiez le parent physique, son appartenance au VDOM et le trunk avant application. Pour chaque VPN, créez un tunnel IPsec site à site dans le GUI avec les réseaux indiqués, une clé partagée saisie localement et des paramètres IKE compatibles avec le pair. Ajoutez les routes et règles du tunnel après sa création. Documentation : https://docs.fortinet.com/document/fortigate/7.4.0/cli-reference/59620/config-system-dhcp-server";
+    if (device.firewall?.dos) instructions += "\n\nDoS TCP SYN flood : vérifiez l’ID et la position de la politique. Mesurez les pics légitimes avant de passer en mode blocage. Consultez les événements et les compteurs d’anomalies pendant une recette contrôlée. Documentation : https://docs.fortinet.com/document/fortigate/7.4.3/administration-guide/771644/dos-policy";
     for (const vpn of device.firewall?.vpn ?? [])
       instructions += `\n\nVPN ${vpn.name} — WAN ${vpn.interface}, pair ${vpn.remoteGateway}, site A ${vpn.localNetwork}/${vpn.localPrefix}, site B ${vpn.remoteNetwork}/${vpn.remotePrefix}.\n` +
         `Site A : sélecteur local ${vpn.localNetwork}/${vpn.localPrefix}, distant ${vpn.remoteNetwork}/${vpn.remotePrefix}.\n` +
@@ -579,8 +643,8 @@ export const fortigateAdapter: VendorAdapter = {
     for (const vpn of device.firewall?.vpn ?? []) {
       const traffic = vpn.traffic;
       if (!traffic) continue;
-      const localPorts = device.ports.filter(port => port.enabled && port.address && port.name !== vpn.interface && port.zone !== "wan" && port.prefix === vpn.localPrefix && networkOf(port.address, port.prefix) === networkOf(vpn.localNetwork, vpn.localPrefix));
-      if (vpn.name.length > 15 || device.ports.some(port => port.name === vpn.name) || localPorts.length !== 1 || traffic.services.some(service => !services.has(service)) || ((traffic.inbound || traffic.outbound) && !traffic.services.length)) {
+      const localPorts = interfaces.filter(port => port.enabled && port.address && port.name !== vpn.interface && port.zone !== "wan" && port.prefix === vpn.localPrefix && networkOf(port.address, port.prefix) === networkOf(vpn.localNetwork, vpn.localPrefix));
+      if (vpn.name.length > 15 || interfaces.some(port => port.name === vpn.name) || localPorts.length !== 1 || traffic.services.some(service => !services.has(service)) || ((traffic.inbound || traffic.outbound) && !traffic.services.length)) {
         instructions += `\nVPN ${vpn.name}: candidate CLI unavailable. Check the tunnel name, local interface and services.`;
         continue;
       }

@@ -1,6 +1,7 @@
 import {
   ipv4ToNumber,
   numberToIpv4,
+  fortigateInterfaceName,
   type Device,
   type Port,
   type DhcpPool,
@@ -873,15 +874,17 @@ function walk(
         return failure(
           `${current.node.data.hostname} : aucune politique de filtrage définie.`,
         );
+      const interfaceName = (endpoint: Endpoint) => endpoint.tag && endpoint.node.data.vendor === "fortinet" ? fortigateInterfaceName(endpoint.port.name, endpoint.tag) : endpoint.port.name;
+      const ingressName = interfaceName(current), egressName = interfaceName(hop.endpoint);
       const key = JSON.stringify([
         current.node.id,
-        current.port.name,
-        hop.endpoint.port.name,
+        ingressName,
+        egressName,
       ]);
       const reverseKey = JSON.stringify([
         current.node.id,
-        hop.endpoint.port.name,
-        current.port.name,
+        egressName,
+        ingressName,
       ]);
       if (!(reply && acceptedFlows.has(reverseKey))) {
         const inbound = firewall.vpn.find(v => v.name === current.port.name);
@@ -901,8 +904,8 @@ function walk(
           );
         const rule = firewall.policies.find(
           (p) =>
-            p.from === current.port.name &&
-            p.to === hop!.endpoint.port.name &&
+            p.from === ingressName &&
+            p.to === egressName &&
             matches(p.source, sourceAddress) &&
             matches(p.destination, target.address) &&
             p.services.some((service) =>

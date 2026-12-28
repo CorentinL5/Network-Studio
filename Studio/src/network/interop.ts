@@ -50,6 +50,13 @@ export function auditInteroperability(topology: Topology): AuditFinding[] {
     if (!a || !b || !p?.enabled || !q?.enabled) continue;
     const label = `${a.hostname} (${p.name}) ↔ ${b.hostname} (${q.name})`;
     const aSwitch = switchport(a, p), bSwitch = switchport(b, q);
+    for (const [routed, switchPort, isSwitch] of [[p, q, bSwitch], [q, p, aSwitch]] as const) {
+      if (!isSwitch || !routed.subinterfaces?.some(sub => sub.enabled)) continue;
+      const active = routed.subinterfaces.filter(sub => sub.enabled).map(sub => sub.vlan);
+      const allowed = vlanSet(switchPort);
+      const missing = active.filter(vlan => switchPort.mode !== "trunk" || !allowed.has(vlan) || (switchPort.nativeVlan ?? 1) === vlan);
+      if (missing.length) warn("VLAN routés non transportés", `${label} : les VLAN marqués [${missing.join(", ")}] requièrent un trunk qui les transporte sans les convertir en VLAN natif.`);
+    }
     if (aSwitch && bSwitch) {
       if (p.mode === "access" && q.mode === "access" && p.vlan !== q.vlan)
         warn("VLAN access différents", label + " : les trames non marquées passent entre deux VLAN distincts. Vérifiez si ce raccordement est voulu.");

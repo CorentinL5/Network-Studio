@@ -12,6 +12,7 @@ export interface Address {
 export interface Subinterface extends Address {
   vlan: number;
   enabled: boolean;
+  zone?: "lan" | "dmz" | "management";
 }
 export interface StaticRoute {
   network: string;
@@ -52,6 +53,12 @@ export interface Bundle {
   id: number;
   ports: string[];
 }
+export interface CiscoTelemetry {
+  aaa?: { server: string };
+  span?: { source: string; destination: string; direction: "both" | "rx" | "tx" };
+  netflow?: { interface: string; exporter: string; collector: string; udpPort: number };
+  policing?: { interface: string; rateBps: number; burstBytes: number };
+}
 export interface ServerServices {
   os?: "windows2022" | "windows2025" | "linux";
   dhcp?: boolean;
@@ -67,6 +74,14 @@ export interface ServerServices {
   syslog?: { destination: string };
 }
 export interface FirewallSettings {
+  dos?: { interface: string; threshold: number; action: "pass" | "block" };
+  securityProfiles?: {
+    ips: boolean;
+    applicationControl: boolean;
+    logAll: boolean;
+    policyNames: string[];
+    sharedShaperKbps?: number;
+  };
   sdwan?: { members: { interface: string; gateway: string; priority: number }[]; probeTarget: string; latencyMs: number; lossPercent: number };
   objects: { name: string; address: string; prefix: number }[];
   policies: {
@@ -153,7 +168,12 @@ export interface Device extends Record<string, unknown> {
       "wpa2-personal" | "wpa3-personal" | "wpa2-enterprise" | "wpa3-enterprise";
     guest?: boolean;
     radius?: string;
+    dynamicVlans?: number[];
+    privateKeyVlans?: number[];
+    captivePortal?: boolean;
   }[];
+  radioPlan?: { band: "2.4" | "5"; channel: number; powerDbm: number }[];
+  rogueDetection?: boolean;
   services?: ServerServices;
   firewall?: FirewallSettings;
   bgp?: Bgp;
@@ -166,6 +186,19 @@ export interface Device extends Record<string, unknown> {
   nat?: Nat;
   stp?: "rapid-pvst" | "pvst";
   bundles?: Bundle[];
+  ciscoTelemetry?: CiscoTelemetry;
+}
+/** FortiOS VLAN interfaces are named independently of their physical cable endpoint. */
+export function fortigateInterfaceName(port: string, vlan: number) {
+  return `${port}v${vlan}`;
+}
+export function firewallInterfaces(device: Device): Port[] {
+  if (device.vendor !== "fortinet") return device.ports;
+  return device.ports.flatMap(port => [port, ...(port.subinterfaces ?? []).map(sub => ({
+    ...port, name: fortigateInterfaceName(port.name, sub.vlan), address: sub.address,
+    prefix: sub.prefix, enabled: port.enabled && sub.enabled, subinterfaces: undefined, zone: sub.zone ?? port.zone,
+    ospfArea: undefined, dhcpRelay: undefined,
+  }))]);
 }
 export interface Configuration {
   filename: string;

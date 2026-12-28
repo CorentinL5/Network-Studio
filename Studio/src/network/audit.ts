@@ -1,6 +1,6 @@
 import { auditInteroperability } from "./interop.ts";
 import { auditPolicyCoverage } from "./policyAudit.ts";
-import { ipv4ToNumber, type Device } from "./model.ts";
+import { ipv4ToNumber, firewallInterfaces, type Device } from "./model.ts";
 import { type Topology, type Site } from "./projects.ts";
 import { diagnose, type Diagnostic } from "./simulation.ts";
 import { contains, validateNetwork } from "./validation.ts";
@@ -91,9 +91,15 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
         `Complétez les paramètres du tunnel aux deux extrémités ${a.data.hostname} et ${b.data.hostname}.`,
       );
   }
-  for (const { data: d } of topology.nodes) {
+  for (const { id, data: d } of topology.nodes) {
     const name = d.hostname,
       site = siteFor(topology, d);
+    if (d.ciscoTelemetry?.span) {
+      const capture = d.ciscoTelemetry.span.destination;
+      const links = topology.edges.filter(edge => (edge.source === id && edge.sourceHandle === capture) || (edge.target === id && edge.targetHandle === capture));
+      if (links.some(edge => topology.nodes.find(node => node.id === (edge.source === id ? edge.target : edge.source))?.data.kind !== "pc"))
+        push("critical", "Port de capture SPAN utilisé", `${capture} est relié à un équipement autre qu'un poste de capture. Réservez ce port à la capture.`, name);
+    }
     if (d.kind !== "pc" && !d.firmware)
       push(
         "warning",
@@ -161,8 +167,8 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           );
         if (
           rule.from !== rule.to &&
-          d.ports.some((p) => p.name === rule.from && p.zone === "wan") &&
-          d.ports.some((p) => p.name === rule.to && p.zone === "lan")
+          firewallInterfaces(d).some((p) => p.name === rule.from && p.zone === "wan") &&
+          firewallInterfaces(d).some((p) => p.name === rule.to && p.zone === "lan")
         )
           push(
             "critical",
@@ -172,11 +178,11 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           );
       }
       if (
-        d.ports.some((p) => p.zone === "dmz") &&
+        firewallInterfaces(d).some((p) => p.zone === "dmz") &&
         !policies.some(
           (p) =>
             p.action === "accept" &&
-            d.ports.some((port) => port.zone === "dmz" && port.name === p.to),
+            firewallInterfaces(d).some((port) => port.zone === "dmz" && port.name === p.to),
         )
       )
         push(

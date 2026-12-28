@@ -1,4 +1,5 @@
 import { inventoryFiles } from "./inventoryExport.ts";
+import { agencyCsv, agencyJournalCsv, agencyGuide } from "./agencyAcceptance.ts";
 import { readDossierDetails } from "./dossierDetails.ts";
 import { strToU8, zipSync } from "fflate";
 import type { Configuration } from "./model.ts";
@@ -58,6 +59,11 @@ export async function createDeploymentDossier(
   files["MATRICE-FLUX.csv"] = strToU8(policyCsv(snapshot.topology));
   if (snapshot.topology.flowTests?.length) files["RECETTE-FLUX.csv"] = strToU8(flowTestCsv(snapshot.topology));
   files["DEPENDANCES-SERVICES.csv"] = strToU8(serviceDependencyCsv(snapshot.topology));
+  if (snapshot.topology.agencyEntries) {
+    files["agences/RECETTE.csv"] = strToU8(agencyCsv(snapshot.topology));
+    files["agences/JOURNAL.csv"] = strToU8(agencyJournalCsv(snapshot.topology));
+    files["agences/GUIDE.md"] = strToU8(agencyGuide("fr"));
+  }
   if (qualification.evidence && Object.keys(qualification.evidence).length) files["RECETTE-MATERIEL.json"] = strToU8(await exportFieldEvidence(snapshot, qualification.evidence));
   const engines = new Set<string>();
   for (const evidence of labEvidence) {

@@ -2,6 +2,7 @@ import { readTopology, snapshotTopology, type NetworkNode, type Topology, type P
 import { vendors } from "../vendors/index.ts";
 import { resizeDevicePorts } from "./portLayouts.ts";
 import { validateWizardOptions, defaultsFor } from "./templates.ts";
+import { buildAgencyDesign } from "./agencyDesign.ts";
 
 export interface InfrastructurePreset { id: string; name: string; topology: Topology }
 const storage = "network-studio-infrastructure-presets-v1";
@@ -24,12 +25,15 @@ export function saveInfrastructurePresets(presets: InfrastructurePreset[]) {
 }
 export function instantiateInfrastructure(preset: InfrastructurePreset, name: string, id: string): Project {
   if (!name.trim() || name.length > 120 || !id) throw new Error("Nom de projet invalide.");
-  return { id, name: name.trim(), topology: readTopology(snapshotTopology(preset.topology)) };
+  const topology = snapshotTopology(preset.topology);
+  if (topology.agencyEntries) topology.agencyEntries = [];
+  return { id, name: name.trim(), topology: readTopology(topology) };
 }
 
-export type SpecializedDesign = "mikrotik-branch" | "redundant-wan";
+export type SpecializedDesign = "mikrotik-branch" | "redundant-wan" | "agency-lab";
 /** Local, private-addressed starting points; no internet or live credentials. */
 export function buildSpecializedDesign(kind: SpecializedDesign, addressBase: string): Topology {
+  if (kind === "agency-lab") return buildAgencyDesign(addressBase);
   const { first, second } = validateWizardOptions({ ...defaultsFor(kind === "redundant-wan" ? "multisite" : "office"), addressBase, siteCount: kind === "redundant-wan" ? 2 : 1 });
   const base = `${first}.${second}`;
   const topology: Topology = { nodes: [], edges: [], sites: [{ id: "site-a", name: "Site A", network: `${base}.0.0`, prefix: 16 }], siteLinks: [] };

@@ -93,6 +93,9 @@ export function validateRouteDistance(distance?: number) {
 }
 
 export function ensureAdvancedSupport(device: Device) {
+  if ((device.radioPlan?.length || device.rogueDetection) && !(device.kind === "ap" && ["unifi", "omada"].includes(device.vendor))) throw new Error("Plan radio : point d’accès UniFi ou Omada requis.");
+  if (device.ciscoTelemetry && device.vendor !== "cisco")
+    throw new Error("La télémétrie Cisco requiert un équipement Cisco.");
   // Client guides describe host addressing only. Reject network-device settings
   // that the guide cannot express instead of silently omitting them.
   if (device.kind === "pc" && (
