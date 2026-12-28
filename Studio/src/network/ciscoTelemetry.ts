@@ -1,4 +1,5 @@
 import { ipv4ToNumber, type Device } from "./model.ts";
+import { ciscoNacGuide } from "./ciscoNac.ts";
 
 /** Candidate configurations for the explicitly identified IOS XE platforms. */
 export function ciscoTelemetryLines(device: Device): { lines: string[]; guidance: string[] } {
@@ -6,6 +7,8 @@ export function ciscoTelemetryLines(device: Device): { lines: string[]; guidance
   const lines: string[] = [];
   const guidance: string[] = [];
   if (!settings) return { lines, guidance };
+  const nac = ciscoNacGuide(device);
+  if (nac) guidance.push(nac);
   if (device.vendor !== "cisco" || device.kind === "pc")
     throw new Error("La télémétrie Cisco requiert un équipement Cisco IOS XE.");
   if (settings.aaa) {
@@ -26,7 +29,7 @@ export function ciscoTelemetryLines(device: Device): { lines: string[]; guidance
       throw new Error("Sélectionnez une interface physique Cisco active.");
     return port;
   }
-  if (settings.span || settings.policing) {
+  if (settings.span || settings.policing || settings.classQos) {
     if (device.kind !== "switch" || device.model !== "Catalyst C9200L-24T-4G")
       throw new Error("SPAN local et policing requièrent le profil Catalyst C9200L-24T-4G.");
   }
@@ -37,7 +40,7 @@ export function ciscoTelemetryLines(device: Device): { lines: string[]; guidance
     if (source === destination || !["both", "rx", "tx"].includes(direction))
       throw new Error("Source, destination ou direction SPAN invalide.");
     if (device.bundles?.some(bundle => bundle.ports.includes(destination)) ||
-        settings.policing?.interface === destination)
+        settings.policing?.interface === destination || settings.classQos?.interface === destination)
       throw new Error("Le port de destination SPAN doit être réservé à la capture.");
     lines.push(`monitor session 1 source interface ${source} ${direction}`,
       `monitor session 1 destination interface ${destination}`);
@@ -53,6 +56,28 @@ export function ciscoTelemetryLines(device: Device): { lines: string[]; guidance
       `  police ${rateBps} burst ${burstBytes} conform-action transmit exceed-action drop`,
       "  exit", " exit", `interface ${name}`, " service-policy input NS_INGRESS_POLICE", " exit");
     guidance.push("QoS : le policing entrant limite tout le trafic du port et rejette les paquets excédentaires. Vérifiez les politiques existantes et show policy-map interface avant et après intervention.");
+  }
+  if (settings.classQos) {
+    const { interface: name, classes } = settings.classQos;
+    activePort(name);
+    if (settings.policing?.interface === name)
+      throw new Error("Une seule politique QoS entrante est possible par interface.");
+    if (!Array.isArray(classes) || classes.length < 1 || classes.length > 3 ||
+        new Set(classes.map(entry => entry.dscp)).size !== classes.length ||
+        classes.some(entry => !["ef", "af31", "af21"].includes(entry.dscp) ||
+          !Number.isInteger(entry.rateBps) || entry.rateBps < 8000 || entry.rateBps > 1000000000))
+      throw new Error("Classes QoS invalides ou dupliquées.");
+    for (const entry of classes) {
+      lines.push(`class-map match-any NS_${entry.dscp.toUpperCase()}`,
+        ` match dscp ${entry.dscp}`, " exit");
+    }
+    lines.push("policy-map NS_CLASS_QOS");
+    for (const entry of classes) {
+      lines.push(` class NS_${entry.dscp.toUpperCase()}`,
+        `  police ${entry.rateBps} conform-action transmit exceed-action drop`, "  exit");
+    }
+    lines.push(" exit", `interface ${name}`, " service-policy input NS_CLASS_QOS", " exit");
+    guidance.push("QoS par classe : les classes reconnaissent les marquages DSCP existants. Les paquets excédentaires sont rejetés. Vérifiez show class-map, show policy-map interface et les politiques existantes. Référence : https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/software/release/17-18/configuration_guide/qos/b_1718_qos_9200_cg/configuring_qos.html");
   }
   if (settings.netflow) {
     if (device.kind !== "router" || device.model !== "ISR 4331")

@@ -10,7 +10,7 @@ export function FlowPolicyPanel({ topology, update, download }: {
   download: (name: string, data: string) => void;
 }) {
   const { t } = useLanguage();
-  const firewalls = topology.nodes.filter((node) => node.data.vendor === "fortinet" && node.data.kind === "firewall");
+  const firewalls = topology.nodes.filter((node) => node.data.vendor === "fortinet" && node.data.kind === "firewall" && !node.data.vdoms?.length);
   const [deviceId, setDeviceId] = useState(firewalls[0]?.id ?? "");
   const [intent, setIntent] = useState<FlowIntent>({ name: "", from: "", to: "", action: "accept", services: ["HTTPS"], internet: false, nat: false });
   const [error, setError] = useState("");

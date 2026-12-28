@@ -47,7 +47,8 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
               const sfpCage = uplink;
               const unknownLabel = language === "fr" ? "Support non renseigné" : "Medium unspecified";
               const mediumLabel = medium ? mediumNames[medium][language] : sfpCage ? `SFP · ${unknownLabel}` : unknownLabel;
-              const description = `${p.name} · ${mediumLabel} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}`;
+              const vdom = data.vdoms?.find(scope=>scope.interfaces.includes(p.name));
+              const description = `${p.name} · ${mediumLabel} · ${p.mode === "access" ? `VLAN ${p.vlan}` : p.mode === "trunk" ? `Trunk ${p.allowedVlans}` : p.address || t("Routé")}${vdom?` · VDOM ${vdom.name}`:""}`;
               const portColor=!p.enabled?"#89949e":p.mode==="access"?vlanColor(p.vlan):p.mode==="trunk"?"#8056b3":"#229568";
               const borderColor=p.enabled&&occupied.has(p.name)?portColor:"#788792";
               const socketClass=`port-socket ${data.focusedPort===p.name?"focused":""} ${p.enabled?"enabled":"disabled"} ${occupied.has(p.name)?"wired":""}`;

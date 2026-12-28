@@ -761,6 +761,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .architecture-zone-mark.vlan { fill: #668aa1; }
 .architecture-zone-mark.dmz { fill: #c17a51; }
 .architecture-zone-mark.management { fill: #77947f; }
+.architecture-zone-mark.vdom { fill: #a78ac0; }
 .architecture-networks {
   flex: 0 0 auto;
   min-width: 0;
@@ -796,6 +797,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .architecture-network-key.dmz::before { background: #c17a51; }
 .architecture-network-key.management::before { background: #77947f; }
+.architecture-network-key.vdom::before { background: #a78ac0; }
+.architecture-network-key.vdom-link::before { background: #a78ac0; }
 .architecture-networks-list {
   max-height: min(28vh, 240px);
   overflow: auto;

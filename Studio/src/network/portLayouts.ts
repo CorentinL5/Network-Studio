@@ -92,5 +92,10 @@ export function resizeDevicePorts(device: Device, count: number, uplinkCount = 0
       : `ISR IOS XE (${count} ports)`;
   } else if (device.vendor === "fortinet") model = `FortiGate générique (${count} ports)`;
   else if (device.vendor === "generic-unmanaged") model = `Switch non manageable · ${count} ports`;
-  return { ...device, model, ports };
+  const surviving = new Set(ports.map(port => port.name));
+  const vdoms = device.vdoms?.map(scope => ({ ...scope, interfaces: [
+    ...scope.interfaces.filter(name => surviving.has(name)),
+    ...(scope.name === "root" ? ports.filter(port => !existing.has(port.name)).map(port=>port.name) : []),
+  ] }));
+  return { ...device, model, ports, ...(vdoms ? { vdoms } : {}) };
 }

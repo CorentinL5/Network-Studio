@@ -145,7 +145,7 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
         }
     }
     if (d.kind === "firewall") {
-      const policies = d.firewall?.policies ?? [];
+      const policies = d.vdoms?.length ? d.vdoms.flatMap(scope => scope.firewall?.policies ?? []) : d.firewall?.policies ?? [];
       if (!policies.length)
         push(
           "warning",
@@ -153,6 +153,9 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
           "Définissez explicitement les flux autorisés. Les autres flux doivent être bloqués.",
           name,
         );
+      if (d.vdoms?.length) for (const scope of d.vdoms) {
+        if (!scope.firewall?.policies.length) push("info", "VDOM sans flux autorisé", `${scope.name} : aucun passage explicite n'est configuré.`, name);
+      }
       for (const rule of policies.filter((p) => p.action === "accept")) {
         if (
           rule.services.some((s) => s.toUpperCase() === "ALL") &&

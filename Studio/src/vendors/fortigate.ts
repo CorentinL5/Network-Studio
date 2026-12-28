@@ -7,6 +7,8 @@ import {
   type VendorAdapter,
 } from "../network/model.ts";
 import { hasValidGenericPorts } from "../network/portLayouts.ts";
+import { projectVdomDevice, validateFortigateVdoms } from "../network/vdom.ts";
+import { fortigateLabArtifacts } from "../network/fortigateLabPlans.ts";
 import {
   contains,
   networkOf,
@@ -137,7 +139,7 @@ export function fortigateSdwanCandidate(device: Device): string | undefined {
   return lines.join("\n");
 }
 
-export const fortigateAdapter: VendorAdapter = {
+export const fortigateAdapter = {
   id: "fortinet",
   name: "Fortinet FortiGate / FortiOS 7.4",
   deviceKinds: ["firewall"],
@@ -161,12 +163,16 @@ export const fortigateAdapter: VendorAdapter = {
       })),
     };
   },
-  generate(device: Device) {
+  generate(device: Device, scoped = false) {
+    if (!scoped && (device.vdoms !== undefined || device.vdomLinks !== undefined)) {
+      return generateFortigateVdoms(device);
+    }
     ensureAdvancedSupport(device);
     if (device.vendor !== "fortinet" || device.kind !== "firewall")
       throw new Error("Profil FortiGate invalide.");
     requireName(device.hostname);
-    if (!hasValidGenericPorts(device))
+    const labArtifacts = fortigateLabArtifacts(device);
+    if (!scoped && !hasValidGenericPorts(device))
       throw new Error("Interfaces FortiGate incompatibles avec le profil générique.");
     if (device.firmware && !/^7\.4(?:\.\d+)?$/.test(device.firmware))
       throw new Error("Ce générateur cible FortiOS 7.4.");
@@ -215,6 +221,8 @@ export const fortigateAdapter: VendorAdapter = {
       "config system interface",
     ];
     for (const p of device.ports) {
+      // Reserved HA links are reviewed separately. Do not shut them down in the main candidate.
+      if (device.fortigateLabPlans?.ha?.heartbeat.includes(p.name)) continue;
       if (
         p.mode !== "routed" ||
         p.nativeVlan !== undefined ||
@@ -295,6 +303,8 @@ export const fortigateAdapter: VendorAdapter = {
           throw new Error(
             `Interface de route ambiguë ou absente : ${r.nextHop}`,
           );
+        validateHost(r.nextHop, ports[0].prefix);
+        if (ports[0].address === r.nextHop) throw new Error("Le prochain saut ne peut pas être une adresse locale.");
         lines.push(
           ` edit ${i + 1}`,
           `  set dst ${r.network} ${subnetMask(r.prefix)}`,
@@ -395,6 +405,7 @@ export const fortigateAdapter: VendorAdapter = {
         [...fw.objects.map((o) => o.name), ...fw.vips.map((v) => v.name)],
         "Objets et VIP",
       );
+      if ([...fw.objects, ...fw.vips].some(object => object.name.toLowerCase() === "all")) throw new Error("Le nom all est réservé aux objets FortiOS.");
       unique(
         fw.policies.map((p) => p.name),
         "Règles",
@@ -684,10 +695,59 @@ export const fortigateAdapter: VendorAdapter = {
       filename: `${device.hostname}.conf`,
       text: lines.join("\n") + "\n",
       instructions,
-      ...((candidate || vpnCandidates.length) ? { attachments: [
+      ...((candidate || vpnCandidates.length || labArtifacts.length) ? { attachments: [
         ...(candidate ? [{ filename: `${device.hostname}-sdwan-candidat.conf`, text: candidate }] : []),
         ...(vpnCandidates.length ? [{ filename: `${device.hostname}-vpn-candidat.conf`, text: vpnCandidates.join("\n") + "\n" }] : []),
+        ...labArtifacts,
       ] } : {}),
     };
   },
-};
+} satisfies VendorAdapter;
+
+/** Build a new-device candidate. Global interface assignment precedes per-VDOM policy. */
+function generateFortigateVdoms(device: Device) {
+  validateFortigateVdoms(device);
+  if (!hasValidGenericPorts(device))
+    throw new Error("Interfaces FortiGate incompatibles avec le profil générique.");
+  requireName(device.hostname);
+  const global = [
+    "# FortiOS 7.4 : candidat VDOM pour une configuration neuve.",
+    "# VDOM multi-tenant doit déjà être activé. Utilisez un compte administrateur global.",
+    "# Sauvegardez la configuration et conservez un accès hors bande avant toute modification.",
+    "config global", "config system global", ` set hostname ${device.hostname}`, "end",
+    "end",
+    "config vdom",
+    ...(device.vdoms ?? []).flatMap(scope => [` edit ${requireName(scope.name)}`, " next"]),
+    "end", "config global",
+  ];
+  if (device.vdomLinks?.length) {
+    global.push("config system vdom-link");
+    for (const link of device.vdomLinks) global.push(` edit ${requireName(link.name)}`, " next");
+    global.push("end");
+  }
+  const contexts: string[] = [];
+  for (const scope of device.vdoms ?? []) {
+    const candidate = fortigateAdapter.generate(projectVdomDevice(device, scope.name), true);
+    const marker = "config system interface\n";
+    const start = candidate.text.indexOf(marker);
+    const end = candidate.text.indexOf("\nend\n", start);
+    if (start < 0 || end < 0)
+      throw new Error("Configuration VDOM non prise en charge.");
+    const interfaces = candidate.text.slice(start + marker.length, end)
+      .replace(/^  set vdom "root"\n/gm, "")
+      .replace(/^ edit (.+)$/gm, ` edit $1\n  set vdom ${requireName(scope.name)}`);
+    global.push("config system interface", interfaces, "end");
+    const body = candidate.text.slice(end + "\nend\n".length).trim();
+    if (body) contexts.push("config vdom", ` edit ${requireName(scope.name)}`, body, " next", "end");
+  }
+  global.push("end", ...contexts, "");
+  return {
+    filename: `${device.hostname}.conf`,
+    text: global.join("\n"),
+    instructions: "FortiOS 7.4 : candidat pour une configuration neuve avec VDOM multi-tenant déjà activé. " +
+      "Vérifiez les limites de VDOM du modèle, les noms et les interfaces existantes. " +
+      "L’affectation des interfaces peut interrompre l’accès. Sauvegardez la configuration, utilisez un accès hors bande et testez sur un équipement de laboratoire. " +
+      "Ajoutez les règles et routes dans chaque VDOM pour autoriser le trafic inter-VDOM. " +
+      "Documentation : https://docs.fortinet.com/document/fortigate/7.4.6/administration-guide/317358/inter-vdom-routing-configuration-example-partial-mesh-vdoms",
+  };
+}

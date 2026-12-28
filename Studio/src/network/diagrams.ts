@@ -24,7 +24,7 @@ const kindColor: Record<Device["kind"], string> = {
 };
 const cardWidth = 250, cardHeight = 108, gapX = 44, gapY = 54;
 
-export type DiagramNetworkKind = "vlan" | "dmz" | "management";
+export type DiagramNetworkKind = "vlan" | "dmz" | "management" | "vdom" | "vdom-link";
 export interface DiagramNetwork { site:string; siteId:string; kind:DiagramNetworkKind; label:string; cidrs?:string[] }
 export interface DiagramNode {
   id: string;
@@ -39,6 +39,7 @@ export interface DiagramNode {
   siteId?: string;
   vendor?: string;
   summaryLines?: string[];
+  vdomNames?: string[];
   boundary?: boolean;
   remoteSiteId?: string;
   externalTransport?: string;
@@ -71,11 +72,12 @@ export interface Diagram {
 }
 
 export function diagramZoneLine(node:DiagramNode) {
+  if(node.vdomNames?.length)return {text:`VDOM ${node.vdomNames.join(" · ")}`,kind:"vdom" as const};
   const zones=node.zoneDetails??[];
   if(!zones.length)return {text:(node.summaryLines??[]).join(" · ")};
   return {text:zones[0].label+(zones.length>1?` · +${zones.length-1}`:""),kind:zones[0].kind};
 }
-export const diagramZoneColors:Record<DiagramNetworkKind,string>={vlan:"#668aa1",dmz:"#c17a51",management:"#77947f"};
+export const diagramZoneColors:Record<DiagramNetworkKind,string>={vlan:"#668aa1",dmz:"#c17a51",management:"#77947f",vdom:"#8a6da8","vdom-link":"#a78ac0"};
 
 /** Inventory only declared VLANs and explicitly addressed interfaces. An access
  * port without an address does not establish a subnet. Sites have independent
@@ -116,6 +118,19 @@ function networkInventory(project:Project,onlySite?:string):DiagramNetwork[] {
       add("vlan:"+vlan.id,kind,`VLAN ${vlan.id}${vlan.name?" · "+vlan.name:""}`);
     }
     for(const {data} of devices){
+      for (const domain of data.vdoms ?? []) {
+        const key = `vdom:${data.hostname}:${domain.name}`;
+        const label = `${data.hostname} · ${domain.name} · ${domain.interfaces.join(", ") || "—"}`;
+        add(key,"vdom",label);
+        for(const port of data.ports.filter(port=>port.enabled&&domain.interfaces.includes(port.name))) {
+          if(port.address)add(key,"vdom",label,port.address,port.prefix);
+          for(const sub of (port.subinterfaces??[]).filter(sub=>sub.enabled&&sub.address))add(key,"vdom",label,sub.address,sub.prefix);
+        }
+      }
+      for (const link of data.vdomLinks ?? []) {
+        const label = `${data.hostname} · ${link.a.vdom} [${link.name}0 ${link.a.address}/${link.a.prefix}] ↔ ${link.b.vdom} [${link.name}1 ${link.b.address}/${link.b.prefix}]`;
+        add(`vdom-link:${data.hostname}:${link.name}`,"vdom-link",label,link.a.address,link.a.prefix);
+      }
       if(data.management?.address)add("management","management","Management",data.management.address,data.management.prefix);
       for(const port of data.ports.filter(item=>item.enabled)){
         const zone=port.zone==="dmz"?"dmz":port.zone==="management"?"management":undefined;
@@ -125,7 +140,9 @@ function networkInventory(project:Project,onlySite?:string):DiagramNetwork[] {
           add("zone:"+zone,zone,zone==="dmz"?"DMZ":"Management",port.address,port.prefix);
         }
         for(const sub of (port.subinterfaces??[]).filter(item=>item.enabled)){
-          add("vlan:"+sub.vlan,zone??"vlan",`VLAN ${sub.vlan}`,sub.address,sub.prefix);
+          const domain = data.vdoms?.find(item=>item.interfaces.includes(port.name));
+          const subZone = sub.zone === "management" || sub.zone === "dmz" ? sub.zone : zone;
+          add(domain?`vlan:${data.hostname}:${domain.name}:${sub.vlan}`:"vlan:"+sub.vlan,subZone??"vlan",`${domain?`${data.hostname}/${domain.name} · `:""}VLAN ${sub.vlan}`,sub.address,sub.prefix);
         }
       }
     }
@@ -165,7 +182,7 @@ function deviceZoneDetails(data:Device):NonNullable<DiagramNode["zoneDetails"]> 
       if(!items.has(String(sub.vlan)))items.set(String(sub.vlan),{kind:kind??"vlan",label:`VLAN ${sub.vlan}`});
     }
   }
-  const priority:Record<DiagramNetworkKind,number>={dmz:0,management:1,vlan:2};
+  const priority:Record<DiagramNetworkKind,number>={vdom:0,"vdom-link":0,dmz:1,management:2,vlan:3};
   return [...items.values()].sort((a,b)=>priority[a.kind]-priority[b.kind]);
 }
 function compact(value: string, limit: number) {
@@ -328,7 +345,10 @@ function buildAutomaticDiagram(project: Project, view: DiagramView, onlySite?: s
       nodes.push({
         id, hostname: data.hostname, model: data.model || data.vendor,
         kind: data.kind, detail, siteId:site.id, vendor:data.vendor,
+        ...(data.vdoms?.length?{vdomNames:data.vdoms.map(scope=>scope.name)}:{}),
         summaryLines:[...(data.ospf?[`OSPF · ${data.ospf.routerId}`]:[]),...(data.bgp?[`BGP · AS ${data.bgp.asn}`]:[]),
+          ...(data.vdoms??[]).map(scope=>`VDOM ${scope.name}: ${scope.interfaces.join(", ")}`),
+          ...(data.vdomLinks??[]).map(link=>`${link.a.vdom} ${link.a.address}/${link.a.prefix} ↔ ${link.b.vdom} ${link.b.address}/${link.b.prefix}`),
           ...(data.firewall?["Firewall"]:[]),...(data.services?.dns?["DNS"]:[]),...(data.services?.dhcp||data.dhcpPools?.length?["DHCP"]:[])],
         zoneDetails:deviceZoneDetails(data),
         zones:[...new Set([...data.ports.filter(port=>port.enabled&&port.zone).map(port=>port.zone!.toUpperCase()),...data.vlans.map(vlan=>"VLAN "+vlan.id+" "+vlan.name),...data.ports.filter(port=>port.enabled&&port.mode==="access"&&!data.vlans.some(vlan=>vlan.id===port.vlan)).map(port=>"VLAN "+port.vlan)])],

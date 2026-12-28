@@ -19,6 +19,7 @@ export function resizeTopologyDevice(topology: Topology, id: string, count: numb
     ...(device.firewall?.vpn ?? []).map(vpn => vpn.interface),
     ...(device.firewall?.relays ?? []).map(relay => relay.interface),
     ...(device.firewall?.sdwan?.members ?? []).map(member => member.interface),
+    ...(device.vdoms ?? []).flatMap(scope => [...(scope.firewall?.policies ?? []).flatMap(policy=>[policy.from,policy.to]),...(scope.firewall?.relays??[]).map(relay=>relay.interface)]),
   ]);
   for (const port of removed) {
     const wired = topology.edges.some(edge =>

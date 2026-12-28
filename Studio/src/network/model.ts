@@ -54,10 +54,12 @@ export interface Bundle {
   ports: string[];
 }
 export interface CiscoTelemetry {
+  nac?: { server: string; ports: string[]; authorizedVlan: number; quarantineVlan: number };
   aaa?: { server: string };
   span?: { source: string; destination: string; direction: "both" | "rx" | "tx" };
   netflow?: { interface: string; exporter: string; collector: string; udpPort: number };
   policing?: { interface: string; rateBps: number; burstBytes: number };
+  classQos?: { interface: string; classes: { dscp: "ef" | "af31" | "af21"; rateBps: number }[] };
 }
 export interface ServerServices {
   os?: "windows2022" | "windows2025" | "linux";
@@ -150,6 +152,34 @@ export interface Port {
   dhcpRelay?: string;
   nativeVlan?: number;
 }
+export interface FortigateVdom {
+  name: string;
+  interfaces: string[];
+  firewall?: FirewallSettings;
+  routes?: StaticRoute[];
+  dhcpPools?: DhcpPool[];
+}
+export interface FortigateVdomLink {
+  name: string;
+  a: { vdom: string; address: string; prefix: number };
+  b: { vdom: string; address: string; prefix: number };
+}
+/** Lab planning only. Authentication material is never stored in a project. */
+export interface FortigateLabPlans {
+  ha?: {
+    groupId: number;
+    groupName: string;
+    priority: number;
+    heartbeat: string[];
+    mode: "active-passive";
+    localModel: string;
+    localFirmware: string;
+    peerModel: string;
+    peerFirmware: string;
+  };
+  advpn?: { hub: string; overlay: string; spokes: string[] };
+  ztna?: { name: string; destination: string; port: number; allowedGroups: string[] };
+}
 export interface Device extends Record<string, unknown> {
   vendor: string;
   kind: DeviceKind;
@@ -160,6 +190,7 @@ export interface Device extends Record<string, unknown> {
   firmware?: string;
   cpe?: string;
   siteId?: string;
+  monitorUpstreamIds?: string[];
   management?: Address & { gateway: string };
   ssids?: {
     name: string;
@@ -187,6 +218,9 @@ export interface Device extends Record<string, unknown> {
   stp?: "rapid-pvst" | "pvst";
   bundles?: Bundle[];
   ciscoTelemetry?: CiscoTelemetry;
+  vdoms?: FortigateVdom[];
+  vdomLinks?: FortigateVdomLink[];
+  fortigateLabPlans?: FortigateLabPlans;
 }
 /** FortiOS VLAN interfaces are named independently of their physical cable endpoint. */
 export function fortigateInterfaceName(port: string, vlan: number) {

@@ -1685,7 +1685,7 @@ function Workspace({
       )}
       {panel === "monitor" && (
         <Modal title={t("Supervision réseau")} close={() => setPanel(null)} wide>
-          <DeferredPanel><MonitorPanel /></DeferredPanel>
+          <DeferredPanel><MonitorPanel nodes={topology.nodes} onDependenciesChange={(id, upstreamIds) => updateDeviceById(id, { monitorUpstreamIds: upstreamIds })} /></DeferredPanel>
         </Modal>
       )}
       {(panel === "security" || panel === "change") && (

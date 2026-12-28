@@ -20,6 +20,8 @@ export function inventoryFiles(topology: Topology): Record<string, string> {
   const subnets: Cell[][] = [["Name", "Network", "Prefix", "Hosts", "First", "Last", "Broadcast"]];
   const racks: Cell[][] = [["Rack ID", "Rack", "Site ID", "Size U"]];
   const assets: Cell[][] = [["Asset ID", "Name", "Kind", "Rack ID", "Bottom U", "Height U"]];
+  const vdoms: Cell[][] = [["Site", "Device ID", "Device", "VDOM", "Physical interfaces"]];
+  const vdomLinks: Cell[][] = [["Site", "Device ID", "Device", "Link", "VDOM A", "Interface A", "IPv4 A", "VDOM B", "Interface B", "IPv4 B"]];
   const nodes = new Map(topology.nodes.map(node => [node.id, node.data]));
   const physical = topology.physical;
   const placements = new Map(physical?.placements.map(item => [item.nodeId, item]) ?? []);
@@ -56,6 +58,11 @@ export function inventoryFiles(topology: Topology): Record<string, string> {
     }
     for (const vlan of device.vlans)
       vlans.push([site, id, device.hostname, vlan.id, vlan.name]);
+    for (const domain of device.vdoms ?? []) vdoms.push([site,id,device.hostname,domain.name,domain.interfaces.join("|")]);
+    for (const link of device.vdomLinks ?? []) {
+      vdomLinks.push([site,id,device.hostname,link.name,link.a.vdom,link.name+"0",`${link.a.address}/${link.a.prefix}`,link.b.vdom,link.name+"1",`${link.b.address}/${link.b.prefix}`]);
+      for (const [index, endpoint] of [link.a,link.b].entries()) addresses.push([site,id,device.hostname,`${endpoint.vdom}/${link.name}${index}`,"vdom-link","IPv4",endpoint.address,endpoint.prefix,true,""]);
+    }
   }
   for (const edge of topology.edges)
     links.push([edge.id, "physical", edge.source, nodes.get(edge.source)?.hostname ?? "", edge.sourceHandle ?? "",
@@ -71,7 +78,7 @@ export function inventoryFiles(topology: Topology): Record<string, string> {
     racks.push([rack.id, rack.name, rack.siteId ?? "", rack.sizeU]);
   for (const asset of physical?.assets ?? [])
     assets.push([asset.id, asset.name, asset.kind, asset.rackId, asset.bottomU, asset.heightU]);
-  return Object.fromEntries(Object.entries({ devices, ports, addresses, vlans, links, sites, subnets, racks, assets })
+  return Object.fromEntries(Object.entries({ devices, ports, addresses, vlans, links, sites, subnets, racks, assets, ...(vdoms.length > 1 ? { vdoms, "vdom-links": vdomLinks } : {}) })
     .map(([name, rows]) => [name + ".csv", csv(rows)]));
 }
 

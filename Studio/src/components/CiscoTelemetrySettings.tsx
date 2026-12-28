@@ -1,5 +1,6 @@
 import { useLanguage } from "../i18n/Language";
 import type { CiscoTelemetry, Device } from "../network/model";
+import { CiscoNacSettings } from "./CiscoNacSettings";
 
 export function CiscoTelemetrySettings({ device, change }: {
   device: Device;
@@ -27,6 +28,7 @@ export function CiscoTelemetrySettings({ device, change }: {
       {settings.aaa && <><label>{label("IPv4 du serveur RADIUS", "RADIUS server IPv4")}<input value={settings.aaa.server} onChange={event => update({ aaa: { server: event.target.value } })}/></label><p className="field-help">{label("Le guide fournit les commandes et la recette. Conservez un accès console et un compte local testés.", "The guide provides commands and acceptance tests. Keep tested console access and a local account.")}</p></>}
     </details>
     {spanAndQos && <>
+      <CiscoNacSettings device={device} update={update}/>
       <details>
         <summary>SPAN</summary>
         <label className="check"><input type="checkbox" checked={!!settings.span}
@@ -45,6 +47,32 @@ export function CiscoTelemetrySettings({ device, change }: {
             <option value="tx">{label("Sortie", "Output")}</option>
           </select></label>
           <p className="field-help">{label("Réservez le port de capture à Wireshark.", "Reserve the capture port for Wireshark.")}</p>
+        </>}
+      </details>
+      <details>
+        <summary>QoS - {label("Classes DSCP", "DSCP classes")}</summary>
+        <label className="check"><input type="checkbox" checked={!!settings.classQos}
+          onChange={event => update({ classQos: event.target.checked
+            ? { interface: first, classes: [{ dscp: "ef", rateBps: 10000000 }] } : undefined })}/>
+          {label("Limiter par classe", "Police by class")}</label>
+        {settings.classQos && <>
+          {portField(label("Port entrant", "Ingress port"), settings.classQos.interface,
+            name => update({ classQos: { ...settings.classQos!, interface: name } }))}
+          {(["ef", "af31", "af21"] as const).map(dscp => {
+            const qos = settings.classQos!;
+            const entry = qos.classes.find(item => item.dscp === dscp);
+            return <div key={dscp}>
+              <label className="check"><input type="checkbox" checked={!!entry}
+                onChange={event => update({ classQos: { ...qos, classes: event.target.checked
+                  ? [...qos.classes, { dscp, rateBps: 10000000 }]
+                  : qos.classes.filter(item => item.dscp !== dscp) } })}/>{dscp.toUpperCase()}</label>
+              {entry && <label>{label("Debit maximal (bit/s)", "Maximum rate (bit/s)")}
+                <input type="number" min={8000} max={1000000000} value={entry.rateBps}
+                  onChange={event => update({ classQos: { ...qos, classes: qos.classes.map(item =>
+                    item.dscp === dscp ? { ...item, rateBps: Number(event.target.value) } : item) } })}/></label>}
+            </div>;
+          })}
+          <p className="field-help">{label("Selectionnez au moins une classe. Les paquets excedentaires sont rejetes.", "Select at least one class. Excess packets are dropped.")}</p>
         </>}
       </details>
       <details>

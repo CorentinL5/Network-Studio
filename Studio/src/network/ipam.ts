@@ -7,7 +7,7 @@ export interface IpamAddress {
   site: string;
   device: string;
   interface: string;
-  source: "port" | "subinterface" | "management";
+  source: "port" | "subinterface" | "management" | "vdom-link";
   address: string;
   prefix: number;
   network: string;
@@ -184,6 +184,8 @@ export function buildIpamInventory(topology: Topology): IpamInventory {
         );
       }
     }
+    for (const link of device.vdomLinks ?? []) for (const [index, endpoint] of [link.a, link.b].entries())
+      addAddress(endpoint.address, endpoint.prefix, `${endpoint.vdom}/${link.name}${index}`, "vdom-link", true);
     if (device.management)
       addAddress(
         device.management.address,
@@ -192,7 +194,7 @@ export function buildIpamInventory(topology: Topology): IpamInventory {
         "management",
         true,
       );
-    for (const pool of device.dhcpPools ?? []) {
+    for (const pool of [...(device.dhcpPools ?? []), ...(device.vdoms ?? []).flatMap(scope => (scope.dhcpPools ?? []).map(pool => ({...pool,name:`${scope.name}/${pool.name}`})))]) {
       try {
         const subnet = range(pool.address, pool.prefix);
         const first = ipv4ToNumber(pool.first),

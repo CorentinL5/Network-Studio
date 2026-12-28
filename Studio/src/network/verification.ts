@@ -18,7 +18,7 @@ export function verificationCommands(device: Device): string[] {
       "show running-config",
       "show ip interface brief",
       ...(device.ciscoTelemetry?.span ? ["show monitor session 1"] : []),
-      ...(device.ciscoTelemetry?.policing ? ["show policy-map interface"] : []),
+      ...((device.ciscoTelemetry?.policing || device.ciscoTelemetry?.classQos) ? ["show policy-map interface"] : []),
       ...(device.ciscoTelemetry?.netflow ? ["show flow monitor", "show flow exporter"] : []),
       ...(device.ciscoTelemetry?.aaa ? ["show aaa servers", "show radius statistics"] : []),
       ...(device.kind === "switch"
@@ -47,6 +47,7 @@ export function verificationCommands(device: Device): string[] {
     return [
       ...common,
       "get system status",
+      ...(device.vdoms?.length ? ["config global → show system vdom-link", ...device.vdoms.map(scope=>`config vdom → edit ${scope.name} → get router info routing-table all / show firewall policy`)] : []),
       "show system interface",
       "get router info routing-table all",
       "show firewall policy",

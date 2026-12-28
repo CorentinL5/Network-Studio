@@ -3,6 +3,7 @@ import type { Topology } from "./projects.ts";
 import type { AuditFinding } from "./audit.ts";
 import { contains, validateNetwork } from "./validation.ts";
 import { simulateFlow, type FlowProbe } from "./simulation.ts";
+import { projectVdomDevice } from "./vdom.ts";
 
 const all: Address = { address: "0.0.0.0", prefix: 0 };
 function covers(container: Address, item: Address) {
@@ -11,7 +12,12 @@ function covers(container: Address, item: Address) {
 /** Detect complete shadowing under the modeled first-match IPv4 rule semantics. */
 export function auditPolicyCoverage(topology: Topology): AuditFinding[] {
   const findings: AuditFinding[] = [];
-  for (const { data } of topology.nodes) {
+  const devices = topology.nodes.flatMap(({data})=>{
+    if(!data.vdoms?.length)return [data];
+    try {return data.vdoms.map(scope=>({...projectVdomDevice(data,scope.name),hostname:`${data.hostname}/${scope.name}`}));}
+    catch {return [data];}
+  });
+  for (const data of devices) {
     const warn = (title: string, explanation: string) => { if (findings.length < 500) findings.push({ severity: "warning", device: data.hostname, title, explanation }); };
     for (const acl of data.acls ?? []) {
       if (!data.ports.some(port => port.enabled && port.aclIn === acl.name)) warn("ACL non appliquée", `${acl.name} : aucune interface active ne référence cette ACL en entrée.`);

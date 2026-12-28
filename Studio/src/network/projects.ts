@@ -87,6 +87,49 @@ type Shape = true | [Shape] | { [key: string]: Shape };
 
 // Only these fields can cross the project boundary. Credentials have no project field.
 const addressShape = { address: true, prefix: true } satisfies Shape;
+const firewallShape = {
+    dos: { interface: true, threshold: true, action: true },
+    securityProfiles: { ips: true, applicationControl: true, logAll: true, policyNames: [true], sharedShaperKbps: true },
+    sdwan: { members: [{ interface: true, gateway: true, priority: true }], probeTarget: true, latencyMs: true, lossPercent: true },
+    objects: [{ name: true, ...addressShape }],
+    policies: [
+      {
+        name: true,
+        from: true,
+        to: true,
+        source: true,
+        destination: true,
+        services: [true],
+        action: true,
+        nat: true,
+      },
+    ],
+    vips: [
+      {
+        name: true,
+        externalIp: true,
+        mappedIp: true,
+        interface: true,
+        externalPort: true,
+        mappedPort: true,
+        protocol: true,
+      },
+    ],
+    vpn: [
+      {
+        name: true,
+        interface: true,
+        remoteGateway: true,
+        localNetwork: true,
+        localPrefix: true,
+        remoteNetwork: true,
+        remotePrefix: true,
+        traffic: { services: [true], outbound: true, inbound: true, route: true, blackhole: true },
+      },
+    ],
+    relays: [{ interface: true, server: true }],
+  } satisfies Shape;
+
 const deviceShape = {
   vendor: true,
   kind: true,
@@ -95,6 +138,7 @@ const deviceShape = {
   firmware: true,
   cpe: true,
   siteId: true,
+  monitorUpstreamIds: [true],
   management: { ...addressShape, gateway: true },
   vlans: [{ id: true, name: true }],
   ports: [
@@ -140,47 +184,13 @@ const deviceShape = {
     snmp: { manager: true, username: true },
     syslog: { destination: true },
   },
-  firewall: {
-    dos: { interface: true, threshold: true, action: true },
-    securityProfiles: { ips: true, applicationControl: true, logAll: true, policyNames: [true], sharedShaperKbps: true },
-    sdwan: { members: [{ interface: true, gateway: true, priority: true }], probeTarget: true, latencyMs: true, lossPercent: true },
-    objects: [{ name: true, ...addressShape }],
-    policies: [
-      {
-        name: true,
-        from: true,
-        to: true,
-        source: true,
-        destination: true,
-        services: [true],
-        action: true,
-        nat: true,
-      },
-    ],
-    vips: [
-      {
-        name: true,
-        externalIp: true,
-        mappedIp: true,
-        interface: true,
-        externalPort: true,
-        mappedPort: true,
-        protocol: true,
-      },
-    ],
-    vpn: [
-      {
-        name: true,
-        interface: true,
-        remoteGateway: true,
-        localNetwork: true,
-        localPrefix: true,
-        remoteNetwork: true,
-        remotePrefix: true,
-        traffic: { services: [true], outbound: true, inbound: true, route: true, blackhole: true },
-      },
-    ],
-    relays: [{ interface: true, server: true }],
+  firewall: firewallShape,
+  vdoms: [{ name: true, interfaces: [true], firewall: firewallShape, routes: [{ network: true, prefix: true, nextHop: true, distance: true, vrf: true }], dhcpPools: [{ name: true, ...addressShape, gateway: true, first: true, last: true, dns: true }] }],
+  vdomLinks: [{ name: true, a: { vdom: true, address: true, prefix: true }, b: { vdom: true, address: true, prefix: true } }],
+  fortigateLabPlans: {
+    ha: { groupId: true, groupName: true, priority: true, heartbeat: [true], mode: true, localModel: true, localFirmware: true, peerModel: true, peerFirmware: true },
+    advpn: { hub: true, overlay: true, spokes: [true] },
+    ztna: { name: true, destination: true, port: true, allowedGroups: [true] },
   },
   bgp: {
     asn: true,
@@ -219,10 +229,12 @@ const deviceShape = {
   stp: true,
   bundles: [{ id: true, ports: [true] }],
   ciscoTelemetry: {
+    nac: { server: true, ports: [true], authorizedVlan: true, quarantineVlan: true },
     aaa: { server: true },
     span: { source: true, destination: true, direction: true },
     netflow: { interface: true, exporter: true, collector: true, udpPort: true },
     policing: { interface: true, rateBps: true, burstBytes: true },
+    classQos: { interface: true, classes: [{ dscp: true, rateBps: true }] },
   },
 } satisfies Shape;
 
@@ -337,6 +349,8 @@ function validDeviceSettings(device: Record<string, unknown>): boolean {
   return (
     optional(device.model, text) &&
     optional(device.siteId, text) &&
+    optional(device.monitorUpstreamIds, value => listOf(value, text) &&
+      Array.isArray(value) && value.length <= 256 && new Set(value).size === value.length) &&
     optional(device.firmware, text) &&
     optional(device.cpe, text) &&
     optional(
@@ -345,10 +359,28 @@ function validDeviceSettings(device: Record<string, unknown>): boolean {
     ) &&
     optional(device.services, validServices) &&
     optional(device.firewall, validFirewall) &&
+      optional(device.fortigateLabPlans, plans => record(plans) &&
+        optional(plans.ha, ha => record(ha) && integer(ha.groupId, 0, 1023) && text(ha.groupName) &&
+          integer(ha.priority, 1, 255) && listOf(ha.heartbeat, text) && ha.mode === "active-passive" &&
+          text(ha.localModel) && text(ha.localFirmware) && text(ha.peerModel) && text(ha.peerFirmware)) &&
+        optional(plans.advpn, advpn => record(advpn) && text(advpn.hub) && text(advpn.overlay) && listOf(advpn.spokes, text)) &&
+        optional(plans.ztna, ztna => record(ztna) && text(ztna.name) && text(ztna.destination) &&
+          integer(ztna.port, 1, 65535) && listOf(ztna.allowedGroups, text))) &&
+      optional(device.vdoms, items => listOf(items, item => record(item) && text(item.name) && listOf(item.interfaces, text) && optional(item.firewall, validFirewall) && optional(item.routes, routes => listOf(routes, route => record(route) && text(route.network) && integer(route.prefix, 0, 32) && text(route.nextHop) && optional(route.distance, n => integer(n, 1, 254)) && optional(route.vrf, text))) && optional(item.dhcpPools, pools => listOf(pools, pool => record(pool) && text(pool.name) && validAddress(pool) && text(pool.gateway) && text(pool.first) && text(pool.last) && text(pool.dns))))) &&
+      optional(device.vdomLinks, items => listOf(items, item => record(item) && text(item.name) && [item.a, item.b].every(end => record(end) && text(end.vdom) && validAddress(end)))) &&
     optional(device.ciscoTelemetry, item => record(item) &&
+      optional(item.nac, value => record(value) && text(value.server) &&
+        listOf(value.ports, text) && Array.isArray(value.ports) && value.ports.length > 0 &&
+        value.ports.length <= 256 && new Set(value.ports).size === value.ports.length &&
+        integer(value.authorizedVlan, 1, 4094) && integer(value.quarantineVlan, 1, 4094) &&
+        value.authorizedVlan !== value.quarantineVlan) &&
       optional(item.aaa, value => record(value) && text(value.server)) &&
       optional(item.span, value => record(value) && text(value.source) && text(value.destination) && ["both", "rx", "tx"].includes(String(value.direction))) &&
       optional(item.netflow, value => record(value) && text(value.interface) && text(value.exporter) && text(value.collector) && integer(value.udpPort, 1, 65535)) &&
+      optional(item.classQos, value => record(value) && text(value.interface) &&
+        listOf(value.classes, entry => record(entry) && ["ef", "af31", "af21"].includes(String(entry.dscp)) && integer(entry.rateBps, 8000, 1000000000)) &&
+        Array.isArray(value.classes) && value.classes.length >= 1 && value.classes.length <= 3 &&
+        new Set(value.classes.map(entry => entry.dscp)).size === value.classes.length) &&
       optional(item.policing, value => record(value) && text(value.interface) && integer(value.rateBps, 8000, 1000000000) && integer(value.burstBytes, 1000, 512000000))) &&
     optional(
       device.bgp,

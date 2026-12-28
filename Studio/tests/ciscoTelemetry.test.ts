@@ -44,3 +44,24 @@ test("ISR Flexible NetFlow requires a routed active interface and a valid collec
   restored.ciscoTelemetry!.netflow!.collector = "invalid";
   assert.throws(() => ciscoAdapter.generate(restored));
 });
+
+
+test("Catalyst class QoS validates classes and avoids conflicting policies", () => {
+  const device = ciscoAdapter.createDevice("switch", "SW1", "c9200l-24t-4g");
+  device.ports[0].enabled = true;
+  device.ciscoTelemetry = { classQos: { interface: device.ports[0].name, classes: [
+    { dscp: "ef", rateBps: 10000000 }, { dscp: "af31", rateBps: 20000000 },
+  ] } };
+  const restored = roundTrip(device);
+  assert.deepEqual(restored.ciscoTelemetry, device.ciscoTelemetry);
+  const script = ciscoAdapter.generate(restored).text;
+  assert.match(script, /match dscp ef/);
+  assert.match(script, /class NS_AF31/);
+  assert.match(script, /police 20000000 conform-action transmit exceed-action drop/);
+  assert.ok(verificationCommands(restored).includes("show policy-map interface"));
+  restored.ciscoTelemetry!.policing = { interface: device.ports[0].name, rateBps: 10000000, burstBytes: 100000 };
+  assert.throws(() => ciscoAdapter.generate(restored), /Une seule politique/);
+  delete restored.ciscoTelemetry!.policing;
+  restored.ciscoTelemetry!.classQos!.classes.push({ dscp: "ef", rateBps: 10000000 });
+  assert.throws(() => ciscoAdapter.generate(restored), /Classes QoS/);
+});

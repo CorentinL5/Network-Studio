@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { cloudClient } from "../network/cloud";
+import { CollectorGuide } from "./CollectorGuide";
+import { useLanguage } from "../i18n/Language";
+import type { NetworkNode } from "../network/projects";
+import { correlateDependencies, forbiddenUpstreams } from "../network/monitorDependencies";
 import {
   formatRate,
   MAX_MONITOR_BYTES,
@@ -15,7 +19,9 @@ const labels = {
   stale: "Données anciennes",
   unknown: "Inconnu",
 };
-export function MonitorDashboard({ reports }: { reports: MonitorReport[] }) {
+export function MonitorDashboard({ reports, nodes = [] }: { reports: MonitorReport[]; nodes?: NetworkNode[] }) {
+  const { language } = useLanguage();
+  const tr = (fr:string,en:string)=>language === "fr" ? fr : en;
   const [selected, setSelected] = useState("");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -27,6 +33,8 @@ export function MonitorDashboard({ reports }: { reports: MonitorReport[] }) {
   );
   const latest = sorted.at(-1);
   if (!latest) return <p className="muted">Aucune mesure disponible.</p>;
+  const correlations = correlateDependencies(nodes, latest, now);
+  const nameOf = (id: string) => nodes.find(node => node.id === id)?.data.hostname ?? id;
   const target =
     latest.targets.find((item) => item.name === selected) ?? latest.targets[0];
   const history = sorted
@@ -90,6 +98,19 @@ export function MonitorDashboard({ reports }: { reports: MonitorReport[] }) {
           À vérifier
         </div>
       </div>
+      {latest.targets.some(item => item.alert) && <section>
+        <h3>Alertes déclarées</h3>
+        <ul>{latest.targets.filter(item => item.alert).map(item =>
+          <li key={item.name}>{item.name} · {labels[monitoringStatus(latest, item, now)]}</li>
+        )}</ul>
+      </section>}
+      {correlations.length > 0 && <section className="guide-note">
+        <strong>{tr("Dépendances à vérifier","Dependencies to investigate")}</strong>
+        <p>{tr("Les équipements ci-dessous et leurs dépendances sont inaccessibles dans la même mesure. La cause reste à confirmer.","These devices and their upstream dependencies are unavailable in the same report. Verify the cause.")}</p>
+        <ul>{correlations.map(item => <li key={item.deviceId}>
+          {nameOf(item.deviceId)} · {tr("amont","upstream")} : {item.upstreamIds.map(nameOf).join(", ")}
+        </li>)}</ul>
+      </section>}
       <label>
         Équipement
         <select
@@ -197,12 +218,23 @@ export function MonitorDashboard({ reports }: { reports: MonitorReport[] }) {
   );
 }
 
-export function MonitorPanel() {
+export function MonitorPanel({ nodes = [], onDependenciesChange }: {
+  nodes?: NetworkNode[];
+  onDependenciesChange?: (deviceId: string, upstreamIds: string[]) => void;
+}) {
+  const { language } = useLanguage();
+  const tr = (fr:string,en:string)=>language === "fr" ? fr : en;
   const [reports, setReports] = useState<MonitorReport[]>([]),
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deviceId, setDeviceId] = useState("");
+  const [upstreamId, setUpstreamId] = useState("");
+  const device = nodes.find(node => node.id === deviceId);
+  const upstream = device?.data.monitorUpstreamIds ?? [];
+  const forbidden = device ? forbiddenUpstreams(nodes, device.id) : new Set<string>();
   return (
     <section>
+      <CollectorGuide />
       <div className="guide-note">
         <strong>Supervision locale SNMPv3</strong>
         <p>
@@ -254,7 +286,24 @@ export function MonitorPanel() {
           {error}
         </p>
       )}
-      <MonitorDashboard reports={reports} />
+      {onDependenciesChange && nodes.length > 0 && <details>
+        <summary>{tr("Dépendances de supervision","Monitoring dependencies")}</summary>
+        <p className="muted">{tr("Déclarez les équipements amont. Les noms ou adresses de gestion doivent correspondre aux cibles du rapport.","Declare upstream devices. Names or management addresses must match report targets.")}</p>
+        <label>{tr("Équipement","Device")}
+          <select value={deviceId} onChange={event => {setDeviceId(event.target.value);setUpstreamId("");}}>
+            <option value="">{tr("Choisir un équipement","Choose a device")}</option>
+            {nodes.map(node => <option key={node.id} value={node.id}>{node.data.hostname}</option>)}
+          </select>
+        </label>
+        {device && <>
+          <div className="settings-grid"><label>{tr("Équipement amont", "Upstream device")}<select value={upstreamId} onChange={event=>setUpstreamId(event.target.value)}>
+            <option value="">{tr("Choisir", "Choose")}</option>
+            {nodes.filter(node=>node.id!==device.id&&!upstream.includes(node.id)&&!forbidden.has(node.id)).map(node=><option key={node.id} value={node.id}>{node.data.hostname}</option>)}
+          </select></label><button className="secondary" disabled={!upstreamId||forbidden.has(upstreamId)||upstream.includes(upstreamId)||upstream.length>=256} onClick={()=>{onDependenciesChange(device.id,[...upstream,upstreamId]);setUpstreamId("");}}>{tr("Ajouter", "Add")}</button></div>
+          {upstream.map(id=><div key={id} className="card-title"><span>{nodes.find(node=>node.id===id)?.data.hostname??id}</span><button className="secondary" onClick={()=>onDependenciesChange(device.id,upstream.filter(value=>value!==id))}>{tr("Retirer", "Remove")}</button></div>)}
+        </>}
+      </details>}
+      <MonitorDashboard reports={reports} nodes={nodes} />
       {reports.length > 0 && (
         <button className="secondary" onClick={() => setReports([])}>
           Effacer les mesures
@@ -264,7 +313,7 @@ export function MonitorPanel() {
   );
 }
 
-export function CloudMonitorPanel({ projectId }: { projectId: string }) {
+export function CloudMonitorPanel({ projectId, nodes = [] }: { projectId: string; nodes?: NetworkNode[] }) {
   const [agents, setAgents] = useState<
       { agentId: string; collectedAt: string }[]
     >([]),
@@ -343,7 +392,7 @@ export function CloudMonitorPanel({ projectId }: { projectId: string }) {
           {error}
         </p>
       )}
-      <MonitorDashboard reports={reports} />
+      <MonitorDashboard reports={reports} nodes={nodes} />
     </section>
   );
 }

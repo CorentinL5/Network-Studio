@@ -8,6 +8,7 @@ import {
 } from "./model.ts";
 import { type Topology, type NetworkNode } from "./projects.ts";
 import { ipv6Inventory, ipv6Network, parseIpv6, parseIpv6Cidr } from "./ipv6.ts";
+import { expandVdomTopology } from "./vdomSimulation.ts";
 import {
   contains,
   validateHost,
@@ -314,6 +315,7 @@ export function simulateIpv6(
     if (matches.length !== 1)
       return result("unknown", matches.length ? "Adresse cible ambiguë." : "Adresse cible absente de la topologie.");
     const entry = matches[0];
+    if (flowComponent(topology, sourceNodeId, entry.nodeId).nodes.some(node => node.data.vdoms?.length)) return result("unknown", "Les VDOM IPv6 nécessitent une recette externe.");
     const targetNode = topology.nodes.find(node => node.id === entry.nodeId)!;
     const targetPort = targetNode.data.ports.find(port => port.name === entry.port)!;
     const targetCidr = parseIpv6Cidr(entry.cidr);
@@ -811,6 +813,16 @@ function walk(
                 break;
               }
             }
+            if (current.node.data.vendor === "fortinet" && !(route.prefix === 0 && members)) {
+              const distance = candidate.distance ?? 10;
+              const alternative = candidates.some(item=>item !== candidate && item.nextHop !== candidate.nextHop && (item.distance ?? 10) >= distance);
+              if (!hop && alternative && own.some(out=>contains(out,candidate.nextHop) && topology.edges.some(edge=>{
+                const remote = edge.source === out.node.id && edge.sourceHandle === out.port.name ? {id:edge.target,port:edge.targetHandle} : edge.target === out.node.id && edge.targetHandle === out.port.name ? {id:edge.source,port:edge.sourceHandle} : undefined;
+                return remote && topology.nodes.some(node=>node.id === remote.id && node.data.ports.some(port=>port.name === remote.port && port.enabled));
+              }))) return failure(`${current.node.data.hostname} : le lien de la route préférée est actif mais le prochain saut ne répond pas. Le basculement statique exige une vérification matérielle.`, "unknown");
+              if (hop && candidates.some(item=>item !== candidate && item.nextHop !== candidate.nextHop && (item.distance ?? 10) === distance && own.some(out=>peer(out,item.nextHop))))
+                return failure(`${current.node.data.hostname} : plusieurs prochains sauts de même distance. ECMP à vérifier.`, "unknown");
+            }
             if (hop) break;
           }
           if (!hop)
@@ -984,6 +996,13 @@ export function simulateFlow(
 ): SimulationResult {
   try {
     topology = flowComponent(topology, sourceId, targetId);
+    if (topology.nodes.some(node => node.data.vdoms?.length)) {
+      if (topology.nodes.some(node => (node.id === sourceId || node.id === targetId) && node.data.vdoms?.length))
+        return { reachable: false, status: "unknown", path: [], message: "Choisissez des hôtes distincts derrière les VDOM pour tester le trafic inter-domaines." };
+      const expanded = expandVdomTopology(topology);
+      const result = simulateFlow(expanded.topology, sourceId, targetId, probe);
+      return { ...result, path: expanded.path(result.path), ...(result.returnPath ? { returnPath: expanded.path(result.returnPath) } : {}) };
+    }
     if (probe.protocol !== "icmp" && [probe.sourcePort, probe.destinationPort].some(port => !Number.isInteger(port) || port < 1 || port > 65535)) throw new Error("Ports TCP/UDP invalides.");
     const invalid = diagnose(topology).find(
       (issue) => issue.severity === "error",
@@ -1079,6 +1098,10 @@ export function simulateLinkFailure(
   return simulateLinkFailures(topology, sourceId, targetId, [edgeId], probe);
 }
 export function listDhcpLeases(topology: Topology) {
+  if(topology.nodes.some(node=>node.data.vdoms?.length)) {
+    try { topology=expandVdomTopology(topology).topology; }
+    catch { return []; }
+  }
   return resolveEndpoints(topology)
     .filter((e) => e.dhcp)
     .map((e) => ({

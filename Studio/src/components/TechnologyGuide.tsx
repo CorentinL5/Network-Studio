@@ -62,6 +62,24 @@ const glossary = [
       "Définissez les réseaux internes et l’interface de sortie. Autorisez seulement les flux nécessaires et activez le NAT sur la règle de sortie.",
   },
   {
+    name: "VDOM FortiGate",
+    meaning: "Un VDOM isole les interfaces, la table de routage et les règles de filtrage dans un même pare-feu physique.",
+    example: "root gère le WAN et un VDOM agence gère les réseaux utilisateurs et serveurs.",
+    steps: "Attribuez chaque port à son domaine, créez un lien inter-VDOM sur un /30 ou /31, puis ajoutez une route et une politique dans chaque domaine traversé. Vérifiez le chemin retour et les refus attendus. Le mode multi-VDOM doit être activé sur un FortiGate compatible.",
+  },
+  {
+    name: "NAC / 802.1X",
+    meaning: "Le contrôle d’accès vérifie l’identité d’un terminal avant d’autoriser le port réseau. RADIUS peut attribuer un VLAN en fonction du rôle.",
+    example: "Un poste employé reçoit le VLAN des utilisateurs. Un terminal explicitement identifié pour la remédiation reçoit un VLAN de quarantaine limité.",
+    steps: "Déclarez les ports d’accès, le serveur RADIUS et les VLAN. Préparez le filtrage de quarantaine et les certificats. Testez sur un port de laboratoire avec un accès console de secours.",
+  },
+  {
+    name: "QoS / DSCP",
+    meaning: "DSCP identifie une classe de trafic ; les politiques QoS peuvent lui attribuer une limite de débit ou un traitement particulier.",
+    example: "EF identifie la voix. Mesurez la latence et la perte avant de définir une politique.",
+    steps: "Choisissez une interface et la classe DSCP. Définissez le débit et la rafale, puis vérifiez les compteurs des classes et la qualité attendue sous charge.",
+  },
+  {
     name: "Pare-feu, ACL et DMZ",
     meaning:
       "Un pare-feu filtre les flux entre des zones de confiance différentes. Une DMZ isole les serveurs qui doivent communiquer avec Internet.",

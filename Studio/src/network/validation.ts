@@ -93,6 +93,9 @@ export function validateRouteDistance(distance?: number) {
 }
 
 export function ensureAdvancedSupport(device: Device) {
+  if ((device.fortigateLabPlans || device.vdoms !== undefined || device.vdomLinks !== undefined) &&
+      !(device.vendor === "fortinet" && device.kind === "firewall"))
+    throw new Error("Les VDOM et plans de laboratoire nécessitent un profil FortiGate.");
   if ((device.radioPlan?.length || device.rogueDetection) && !(device.kind === "ap" && ["unifi", "omada"].includes(device.vendor))) throw new Error("Plan radio : point d’accès UniFi ou Omada requis.");
   if (device.ciscoTelemetry && device.vendor !== "cisco")
     throw new Error("La télémétrie Cisco requiert un équipement Cisco.");

@@ -2,107 +2,10 @@ import { useLanguage } from "../i18n/Language";
 import { firewallInterfaces, type Device, type FirewallSettings } from "../network/model";
 import { fortigateSdwanCandidate, fortigateSdwanProcedure, fortigateVpnProcedure } from "../vendors/fortigate";
 
-type Field<T> = {
-  key: keyof T;
-  label: string;
-  options?: readonly string[];
-  number?: boolean;
-  list?: boolean;
-  check?: boolean;
-};
-function Section<T extends object>({
-  title,
-  items,
-  fields,
-  create,
-  change,
-}: {
-  title: string;
-  items: T[];
-  fields: Field<T>[];
-  create: () => T;
-  change: (items: T[]) => void;
-}) {
-  const { t } = useLanguage();
-  function update(index: number, key: keyof T, value: unknown) {
-    change(
-      items.map((item, i) => (i === index ? { ...item, [key]: value } : item)),
-    );
-  }
-  return (
-    <details className="settings-section">
-      <summary>
-        {t(title)} ({items.length})
-      </summary>
-      {items.map((item, i) => (
-        <div className="settings-card" key={i}>
-          <div className="settings-grid">
-            {fields.map((field) => {
-              const value = item[field.key];
-              if (field.check)
-                return (
-                  <label className="check" key={String(field.key)}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(value)}
-                      onChange={(e) => update(i, field.key, e.target.checked)}
-                    />
-                    {t(field.label)}
-                  </label>
-                );
-              if (field.options)
-                return (
-                  <label key={String(field.key)}>
-                    {t(field.label)}
-                    <select
-                      value={String(value)}
-                      onChange={(e) => update(i, field.key, e.target.value)}
-                    >
-                      {field.options.map((option) => (
-                        <option key={option}>{option}</option>
-                      ))}
-                    </select>
-                  </label>
-                );
-              return (
-                <label key={String(field.key)}>
-                  {t(field.label)}
-                  <input
-                    type={field.number ? "number" : "text"}
-                    value={
-                      field.list ? (value as string[]).join(",") : String(value)
-                    }
-                    onChange={(e) =>
-                      update(
-                        i,
-                        field.key,
-                        field.number
-                          ? Number(e.target.value)
-                          : field.list
-                            ? e.target.value.split(",").map((v) => v.trim())
-                            : e.target.value,
-                      )
-                    }
-                  />
-                </label>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => change(items.filter((_, n) => n !== i))}
-          >{t("Supprimer")}</button>
-        </div>
-      ))}
-      <button
-        type="button"
-        className="secondary full"
-        onClick={() => change([...items, create()])}
-      >{t("Ajouter")}</button>
-    </details>
-  );
-}
+import { Section } from "./FortiGateRows";
+import { FortiGateVdomSettings } from "./FortiGateVdomSettings";
+import { FortiGateLabSettings } from "./FortiGateLabSettings";
+
 const emptyFirewall = (): FirewallSettings => ({
   objects: [],
   policies: [],
@@ -138,9 +41,12 @@ export function FortiGateSettings({
   }
   const setService = (patch: Partial<typeof service>) =>
     change({ services: { ...service, ...patch } });
+  if (device.vdoms?.length) return <FortiGateVdomSettings device={device} change={change}/>;
   return (
     <section>
       <h3>{t("FortiGate · FortiOS 7.4")}</h3>
+      <FortiGateVdomSettings device={device} change={change}/>
+      <FortiGateLabSettings device={device} change={change}/>
       <p>{t("Les zones indiquent le rôle des interfaces. Les règles utilisent les ports physiques ou les sous-interfaces VLAN et sont évaluées dans l’ordre affiché. Tout autre trafic est refusé.")}</p>
       {device.ports.map((p, i) => (
         <label key={p.name}>

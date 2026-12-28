@@ -114,6 +114,14 @@ export function duplicateCanvasSelection(
       data: { ...structuredClone(node.data), hostname: freshHostname(node.data.hostname) }, selected: true,
     };
   });
+  for (const copy of copies) {
+    if (copy.data.monitorUpstreamIds) {
+      copy.data.monitorUpstreamIds = copy.data.monitorUpstreamIds.flatMap(id => {
+        const mapped = nodeMap.get(id);
+        return mapped ? [mapped] : [];
+      });
+    }
+  }
   const originalById = new Map(originals.map(node => [node.id, node]));
   const edgeMap = new Map<string, string>();
   const links = topology.edges.flatMap(edge => {
@@ -156,7 +164,10 @@ export function removeCanvasSelection(topology: Topology, ids: readonly string[]
   const removed = new Set(ids);
   return prunePhysical({
     ...topology,
-    nodes: topology.nodes.filter(node => !removed.has(node.id)),
+    nodes: topology.nodes.filter(node => !removed.has(node.id)).map(node =>
+      node.data.monitorUpstreamIds?.some(id => removed.has(id))
+        ? { ...node, data: { ...node.data, monitorUpstreamIds: node.data.monitorUpstreamIds.filter(id => !removed.has(id)) } }
+        : node),
     edges: topology.edges.filter(edge => !removed.has(edge.source) && !removed.has(edge.target)),
     ...(topology.siteLinks ? { siteLinks: topology.siteLinks.filter(link =>
       !removed.has(link.source) && !removed.has(link.target)) } : {}),

@@ -4,6 +4,7 @@ import { numberToIpv4, firewallInterfaces, type Address, type Device, type Firew
 import type { Topology } from "./projects.ts";
 import { contains, networkOf, validIdentifier, validateHost, validateNetwork } from "./validation.ts";
 import { fortigateAdapter } from "../vendors/fortigate.ts";
+import { projectVdomDevice } from "./vdom.ts";
 
 export const standardFlowServices = ["HTTPS", "HTTP", "DNS", "NTP", "PING", "SSH", "SMTP", "RDP"] as const;
 export type FlowService = typeof standardFlowServices[number];
@@ -32,7 +33,11 @@ interface PolicyRow {
 }
 
 export function policyMatrix(topology: Topology): PolicyRow[] {
-  return topology.nodes.flatMap(({ data }) => {
+  return topology.nodes.flatMap(({data}) => {
+    if(!data.vdoms?.length)return [data];
+    try {return data.vdoms.map(scope=>({...projectVdomDevice(data,scope.name),hostname:`${data.hostname}/${scope.name}`}));}
+    catch {return [data];}
+  }).flatMap(data => {
     const site = siteFor(topology, data).name;
     const objects = new Map((data.firewall?.objects ?? []).map((object) => [object.name, `${object.address}/${object.prefix}`]));
     for (const vip of data.firewall?.vips ?? [])
@@ -77,6 +82,7 @@ function covers(container: Address, item: Address) {
 
 /** Translate a bounded IPv4 zone intent to an append-only FortiGate rule in the design. */
 export function createFlowIntent(device: Device, intent: FlowIntent) {
+  if (device.vdoms?.length) throw new Error("Choisissez un VDOM dans la configuration du FortiGate.");
   if (device.vendor !== "fortinet" || device.kind !== "firewall")
     throw new Error("Guided flow creation is available for FortiGate IPv4.");
   const from = firewallInterfaces(device).find((port) => port.name === intent.from && port.enabled);

@@ -161,7 +161,7 @@ export function DeviceSettings({
   const server = device.kind === "server" || device.kind === "nas";
   const forti = device.vendor === "fortinet";
   const mikrotik = device.vendor === "mikrotik" && device.kind === "router";
-  const routedServices = router || forti;
+  const routedServices = router || forti && !device.vdoms?.length;
   const staticRouting = routedServices || device.vendor === "mikrotik" && device.kind === "router";
   const ipv6Routes = device.ipv6Routes ?? [];
   const advanced = cisco && device.kind !== "pc";

@@ -48,8 +48,8 @@ export function ArchitectureView({project,mode,site,language,onDevice,onSite,onL
   const snap=(value:number,min:number)=>Math.max(min,Math.min(1_000_000,Math.round(value/10)*10));
   const keyboard=(event:KeyboardEvent,action:()=>void)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();action();}};
   const changeZoom=(factor:number)=>setZoom(Math.min(3,Math.max(0.15,scale*factor)));
-  const networkKinds:DiagramNetworkKind[]=["vlan","dmz","management"];
-  const networkKindLabel=(kind:DiagramNetworkKind)=>kind==="vlan"?"VLAN":kind==="dmz"?"DMZ":tr("Gestion","Management");
+  const networkKinds:DiagramNetworkKind[]=["vlan","dmz","management","vdom","vdom-link"];
+  const networkKindLabel=(kind:DiagramNetworkKind)=>kind==="vlan"?"VLAN":kind==="dmz"?"DMZ":kind==="vdom"?"VDOM":kind==="vdom-link"?"Inter-VDOM":tr("Gestion","Management");
   const networks=diagram.networks??[];
   return <div className="architecture-view">
     <div className="architecture-scroll" ref={viewRef} aria-busy={pending}>
