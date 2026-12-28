@@ -1645,8 +1645,8 @@ function Workspace({
               minZoom={0.025}
               maxZoom={2}
             >
-              <Background id="minor-grid" variant={BackgroundVariant.Lines} className="minor-grid" color="var(--grid-minor)" gap={20} lineWidth={0.65} />
-              <Background id="major-grid" variant={BackgroundVariant.Lines} color="var(--grid-major)" gap={zoom < 0.25 ? Math.max(400,Math.ceil(60/Math.max(.025,zoom)/100)*100) : 100} lineWidth={1} />
+              <Background id="minor-grid" variant={BackgroundVariant.Dots} className="minor-grid" color="var(--grid-minor)" gap={20} size={1.2} />
+              <Background id="major-grid" variant={BackgroundVariant.Dots} color="var(--grid-major)" gap={zoom < 0.25 ? Math.max(400,Math.ceil(60/Math.max(.025,zoom)/100)*100) : 100} size={Math.max(1.6,1.15/Math.max(.025,zoom))} />
               {siteFrames.length > 0 && <ViewportPortal><div className="site-frames" aria-hidden="true">{siteFrames.map(frame => <div key={frame.id} className="site-frame" style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}><span style={{ fontSize: Math.min(520, Math.max(15, 13 / zoom)) }}>{frame.name}</span></div>)}</div></ViewportPortal>}
               {alignmentGuides.length>0&&<ViewportPortal><svg className="alignment-guides" width="1" height="1" overflow="visible" aria-hidden="true">{alignmentGuides.map((guide,i)=><line key={i} x1={guide.axis==="x"?guide.coordinate:guide.from} x2={guide.axis==="x"?guide.coordinate:guide.to} y1={guide.axis==="y"?guide.coordinate:guide.from} y2={guide.axis==="y"?guide.coordinate:guide.to} strokeWidth={1.5/Math.max(.1,zoom)} strokeDasharray={`${5/zoom} ${3/zoom}`}/>)}</svg></ViewportPortal>}
               <CableLabelOverlay onSelect={pickCable} zoom={zoom} moving={nodes.some(node=>node.dragging)}/>

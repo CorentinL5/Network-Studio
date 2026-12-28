@@ -1,5 +1,5 @@
 /* Editing workspace: docked panels, command menus and a dedicated workflow strip. */
-:root { --radius: 2px; --radius-window: 3px; }
+:root { --radius: 2px; --radius-window: 3px; --grid-minor: #c3c6c8; --grid-major: #949b9e; }
 :root[data-theme="dark"] {
   --paper: #1b1e20;
   --surface: #282b2d;
@@ -8,8 +8,8 @@
   --chrome: #202325;
   --line: #414549;
   --chrome-line: #414549;
-  --grid-major: #31363a;
-  --grid-minor: #24292c;
+  --grid-major: #62696d;
+  --grid-minor: #444a4e;
 }
 .ide-workspace .dock-header, .ide-properties > header, .ide-diagnostics > header { height: 36px; min-height: 36px; background: var(--rail); border-bottom: 1px solid var(--line); }
 .ide-left-dock, .ide-properties { position: relative; min-height: 0; min-width: 0; background: var(--surface); }
