@@ -3,8 +3,8 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { ShieldCheck, Search, FileText, AlertTriangle, ArrowRight } from "lucide-react";
 import {
   auditTopology,
+  filterAuditBySite,
   inspectConfiguration,
-  siteFor,
   sitesOf,
   type AuditFinding,
 } from "../network/audit";
@@ -67,23 +67,27 @@ function FindingList({ findings, onFinding }: { findings: AuditFinding[]; onFind
 }
 export function SecurityCenter({
   topology,
+  audit,
   onUpdate,
   change,
   download,
   initialTab = "audit",
+  initialSite = "all",
   onFinding,
 }: {
   topology: Topology;
+  audit?: AuditFinding[];
   onUpdate: (id: string, patch: Partial<Device>) => void;
   change: (topology: Topology) => void;
   download: (name: string, content: string) => void;
   initialTab?: "audit" | "verify";
+  initialSite?: string;
   onFinding?: (finding: AuditFinding) => void;
 }) {
   const [tab, setTab] = useState<
       "audit" | "cve" | "verify" | "agent" | "backup"
     >(initialTab),
-    [site, setSite] = useState("all"),
+    [site, setSite] = useState(initialSite),
     [deviceId, setDeviceId] = useState(topology.nodes[0]?.id ?? ""),
     [query, setQuery] = useState(
       topology.nodes[0] ? productSearchTerm(topology.nodes[0].data) : "",
@@ -110,18 +114,9 @@ export function SecurityCenter({
     },
     [],
   );
-  const allFindings = useMemo(()=>auditTopology(topology),[topology]);
-  const node = topology.nodes.find((n) => n.id === deviceId),
-    findings = allFindings.filter(
-      (f) =>
-        site === "all" ||
-        !f.device ||
-        topology.nodes.some(
-          (n) =>
-            (f.target?.kind === "device" ? n.id === f.target.id : n.data.hostname === f.device) &&
-            siteFor(topology, n.data).id === site,
-        ),
-    );
+  const allFindings = useMemo(() => audit ?? auditTopology(topology), [topology, audit]);
+  const node = topology.nodes.find(n => n.id === deviceId);
+  const findings = useMemo(() => filterAuditBySite(topology, allFindings, site), [topology, allFindings, site]);
   function select(id: string) {
     importSequence.current++;
     controller.current?.abort();

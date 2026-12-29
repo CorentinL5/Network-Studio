@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { auditTopology } from "../src/network/audit.ts";
+import { auditTopology, createTopologyAuditCache, filterAuditBySite, type AuditFinding } from "../src/network/audit.ts";
 import { prepareDeployment } from "../src/network/configurations.ts";
 import { diagnose } from "../src/network/simulation.ts";
 import type { Topology } from "../src/network/projects.ts";
@@ -33,4 +33,38 @@ test("the WLAN security finding opens the Wi-Fi settings of the affected device"
   ap.ssids = [{name:"Enterprise",vlan:20,security:"wpa2-enterprise",guest:false}];
   const topology:Topology = {nodes:[{id:"ap-one",type:"device",data:ap,position:{x:0,y:0}}],edges:[]};
   assert.deepEqual(auditTopology(topology).find(f=>f.title==="RADIUS manquant")?.target,{kind:"device",id:"ap-one",page:"wifi"});
+});
+
+test("layout-only edits reuse audit results; changes in configuration invalidate them", () => {
+  const device = vendors.cisco.createDevice("switch", "SW1");
+  const original: Topology = { nodes: [{ id: "s", type: "device", data: device, position: { x: 0, y: 0 } }], edges: [] };
+  const read = createTopologyAuditCache();
+  const first = read(original);
+  const moved = structuredClone(original);
+  moved.nodes[0].position.x = 100;
+  moved.diagramPositions = [{ view: "routing", id: "s", x: 100, y: 200 }];
+  assert.equal(read(moved), first);
+  moved.nodes[0].data.firmware = "17.12.1";
+  const updated = read(moved);
+  assert.notEqual(updated, first);
+  assert.deepEqual(updated.findings, auditTopology(moved));
+  assert.equal(updated.findings.some(f => f.title === "Version inconnue"), false);
+});
+
+test("site-specific audit results resolve ID targets, cross-site links and duplicate names", () => {
+  const a = vendors.cisco.createDevice("router", "R");
+  const b = vendors.cisco.createDevice("router", "R");
+  const c = vendors.cisco.createDevice("router", "C");
+  a.siteId = "a"; b.siteId = "b"; c.siteId = "c";
+  const topology: Topology = {
+    nodes: [a,b,c].map((data,index)=>({id:String(index),type:"device",data,position:{x:0,y:0}})),
+    edges: [{id:"wire",source:"0",target:"1"}],
+    siteLinks: [{id:"vpn",source:"0",target:"2",transport:"vpn"}],
+    sites: ["a","b","c"].map(id=>({id,name:id,network:"",prefix:24})),
+  };
+  const finding = (title: string, target?: AuditFinding["target"], device?: string): AuditFinding => ({severity:"warning",title,explanation:title,target,device});
+  const findings = [finding("site a",{kind:"sites",siteId:"a"}),finding("device b",{kind:"device",id:"1"}),finding("physical",{kind:"link",id:"wire"}),finding("vpn",{kind:"sites",linkId:"vpn"}),finding("global"),finding("duplicate-name",undefined,"R")];
+  assert.deepEqual(filterAuditBySite(topology,findings,"a").map(f=>f.title),["site a","physical","vpn","global","duplicate-name"]);
+  assert.deepEqual(filterAuditBySite(topology,findings,"b").map(f=>f.title),["device b","physical","global","duplicate-name"]);
+  assert.deepEqual(filterAuditBySite(topology,findings,"c").map(f=>f.title),["vpn","global"]);
 });

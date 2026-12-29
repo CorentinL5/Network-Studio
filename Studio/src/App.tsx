@@ -53,7 +53,6 @@ import {
   type DeviceKind,
 } from "./network/model";
 import {
-  diagnose,
   listDhcpLeases,
   simulateFlow,
   type FlowProbe,
@@ -108,7 +107,7 @@ import {
 import { moveProject } from "./network/projectLibrary";
 import { Modal } from "./components/Modal";
 import { PopupMenu } from "./components/PopupMenu";
-import { auditTopology, sitesOf, siteFor, type AuditTarget } from "./network/audit";
+import { createTopologyAuditCache, sitesOf, siteFor, type AuditTarget } from "./network/audit";
 import { vendors } from "./vendors";
 import { LanguageSelector, useLanguage } from "./i18n/Language";
 import { ConnectionPicker } from "./components/ConnectionPicker";
@@ -295,6 +294,7 @@ function App() {
   const [initial] = useState(initialStore);
   const lastSaved = useRef(initial.raw);
   const persistedStore = useRef<ProjectStore | null>(null);
+  const [savedRevision, setSavedRevision] = useState<ProjectStore | null>(initial.raw !== null ? initial.store : null);
   const [storageConflict, setStorageConflict] = useState(false);
   const [store, setStore] = useState<ProjectStore>(initial.store),
     [error, setError] = useState(""),
@@ -373,6 +373,7 @@ function App() {
       if (!active || persistedStore.current === store || storeRef.current !== store) return;
       lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, store);
       persistedStore.current = store;
+      setSavedRevision(store);
       setStorageError(false);
       setStorageConflict(false);
     }).catch(error => {
@@ -432,6 +433,7 @@ function App() {
         if (initial.unreadable !== null) throw new Error("Unreadable local store preserved");
         lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, next);
         persistedStore.current = next;
+        setSavedRevision(next);
         replaceStore(next);
         setStorageError(false);
         setStorageConflict(false);
@@ -563,7 +565,7 @@ function App() {
         key={active.id}
         project={active}
         mobile={mobile}
-        saved={!storageError}
+        saveStatus={storageError ? "error" : savedRevision === store ? "saved" : "pending"}
         searchOpen={searchOpen}
         closeSearch={() => setSearchOpen(false)}
         onProjectAction={runProjectAction}
@@ -659,7 +661,7 @@ function App() {
 function Workspace({
   project,
   mobile,
-  saved,
+  saveStatus,
   onSave,
   onRename,
   onCreateProject,
@@ -671,7 +673,7 @@ function Workspace({
 }: {
   project: Project;
   mobile: boolean;
-  saved: boolean;
+  saveStatus: "saved" | "pending" | "error";
   onSave: (topology: Topology) => void;
   onRename: (name: string) => void;
   onCreateProject: (project: Project) => void;
@@ -733,7 +735,7 @@ function Workspace({
   const [dockWidth, setDockWidth] = useState(()=>{try{const size=Number(localStorage.getItem("network-studio-navigation-width"));return size>=190&&size<=380?size:238;}catch{return 238;}});
   useEffect(()=>{try{localStorage.setItem("network-studio-navigation-width",String(dockWidth));}catch{/* optional preference */}},[dockWidth]);
   const [outlineSearch,setOutlineSearch]=useState("");
-  const [collapsedOutlineSites,setCollapsedOutlineSites]=useState<string[]>([]);
+  const [collapsedOutlineSites,setCollapsedOutlineSites]=useState<string[]>(()=>project.topology.nodes.length > 150 ? sitesOf(project.topology).slice(1).map(site=>site.id) : []);
   const dockTabRef=useRef<HTMLButtonElement>(null);
   const [topology, setTopology] = useState(project.topology),
     ref = useRef(project.topology),
@@ -1246,9 +1248,12 @@ function Workspace({
     setSiteFilter(siteFor(ref.current, node.data).id); closeSearch(); selectDevice(id);
     setTimeout(() => void instance.current?.fitView({ ...fitOptions, nodes: [{ id }] }), 150);
   }
-  const issues = useMemo(() => diagnose(history.present), [history.present]);
-  const auditFindings = useMemo(() => auditTopology(history.present, issues).filter(item => item.severity !== "info"), [history.present, issues]);
+  const [readAudit] = useState(createTopologyAuditCache);
+  const audit = useMemo(() => readAudit(history.present), [history.present, readAudit]);
+  const issues = audit.diagnostics;
+  const auditFindings = useMemo(() => audit.findings.filter(item => item.severity !== "info"), [audit.findings]);
   const auditCount = auditFindings.length;
+  const saveLabel = saveStatus === "error" ? t("Stockage indisponible — exportez votre projet") : saveStatus === "pending" ? (language === "fr" ? "Sauvegarde en cours…" : "Saving…") : t("Sauvegarde locale");
   function followFinding(finding: {target?:AuditTarget}) {
     const target = finding.target;
     if (!target) return;
@@ -1371,13 +1376,15 @@ function Workspace({
         labelBgPadding: [5, 3], labelBgBorderRadius: 2,
       };
     }
+    if (!physicalVisited) return [];
     return graphIndex.cableGroups.flatMap(group => {
       if (!visible(group.source) || !visible(group.target)) return [];
       const focused = Boolean(focusedCable&&group.members.some(member=>member.id===focusedCable.id));
       return [drawGroup(group, group.members, focused)];
     });
-  }, [graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, denseLabels, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable]);
+  }, [physicalVisited, graphIndex, visible, simulation, language, linkOverview, overviewLabelSize, denseLabels, focusedCable, activeLogicalId, manualRoutes, editingCableRoute, moveCableWaypoint, setCableWaypoints,pickCable]);
   const logicalEdges: Edge[] = useMemo(() => {
+    if (!physicalVisited) return [];
     const groups = new Map<string, { link: NonNullable<Topology["siteLinks"]>[number]; count: number }>();
     for (const link of history.present.siteLinks ?? []) {
       if (!visible(link.source) || !visible(link.target)) continue;
@@ -1397,7 +1404,7 @@ function Workspace({
       selectable: false, deletable: false, focusable:false, labelStyle: { fontSize: overviewLabelSize || 12 },
       style: { stroke: activeLogicalId===`logical-${link.id}`?"#e8b56e":"#977bbd", strokeDasharray: "8 5", strokeWidth: activeLogicalId===`logical-${link.id}`?3:2.1, opacity: focusedCable||(activeLogicalId&&activeLogicalId!==`logical-${link.id}`)?0.35:1 },
     }));
-  }, [history.present, graphIndex, visible, language, linkOverview, overviewLabelSize, focusedCable,activeLogicalId,pickCable]);
+  }, [physicalVisited, history.present, graphIndex, visible, language, linkOverview, overviewLabelSize, focusedCable,activeLogicalId,pickCable]);
   const displayedEdges = useMemo(() => [...coloredEdges, ...logicalEdges], [coloredEdges, logicalEdges]);
   const focusedLogical=logicalEdges.find(edge=>edge.id===activeLogicalId);
   function printDevices():PrintDevice[] {
@@ -1754,7 +1761,7 @@ function Workspace({
       <div className="project-metrics" aria-label={language === "fr" ? "Inventaire du plan" : "Topology inventory"}>
         <span><b>{visibleSite === "all" ? nodes.length : `${visibleDeviceCount}/${nodes.length}`}</b> {t("équipements")}</span><button type="button" className="metrics-link" title={language === "fr" ? "Inspecter les liaisons visibles" : "Inspect visible links"} aria-label={language === "fr" ? "Afficher les liaisons du plan" : "Show canvas links"} disabled={!visibleCableIds.length} onClick={() => setCableInspectorIds(visibleCableIds)}><b>{visibleSite === "all" ? edges.length : `${visibleCableIds.length}/${edges.length}`}</b> {t("liaisons")}</button><span><b>{topology.plan?.length ?? 0}</b> {t("sous-réseaux")}</span><span><b>{sites.length}</b> {t("site(s)")}</span>
       </div>
-      <div className="status-end">{<button className="status-diagnostics" aria-pressed={checksOpen&&outputTab==="diagnostics"&&pages.active==="output"} onClick={()=>showOutput("diagnostics")}><PanelBottom size={14}/>{auditCount} {mobileText("alertes", "alerts")}</button>}{physicalVisible&&<span className="zoom-readout" aria-label={language === "fr" ? "Zoom du plan" : "Canvas zoom"}>{Math.round(zoom * 100)}%</span>}<span className={`saved ${saved ? "" : "save-error"}`} role="status" title={saved ? t("Sauvegarde locale") : t("Stockage indisponible — exportez votre projet")}><i aria-hidden="true"/><span>{saved ? (mobile ? "Local" : t("Sauvegarde locale")) : t("Stockage indisponible — exportez votre projet")}</span></span></div>
+      <div className="status-end">{<button className="status-diagnostics" aria-pressed={checksOpen&&outputTab==="diagnostics"&&pages.active==="output"} onClick={()=>showOutput("diagnostics")}><PanelBottom size={14}/>{auditCount} {mobileText("alertes", "alerts")}</button>}{physicalVisible&&<span className="zoom-readout" aria-label={language === "fr" ? "Zoom du plan" : "Canvas zoom"}>{Math.round(zoom * 100)}%</span>}<span className={`saved ${saveStatus === "error" ? "save-error" : saveStatus === "pending" ? "save-pending" : ""}`} role="status" title={saveLabel}><i aria-hidden="true"/><span>{saveStatus === "saved" && mobile ? "Local" : saveLabel}</span></span></div>
     </div>
   );
   const editorMenus = (
@@ -2025,6 +2032,8 @@ function Workspace({
           <DeferredPanel><SecurityCenter
             initialTab={panel === "change" ? "verify" : "audit"}
             topology={history.present}
+            audit={audit.findings}
+            initialSite={visibleSite}
             onFinding={followFinding}
             onUpdate={updateDeviceById}
             change={save}

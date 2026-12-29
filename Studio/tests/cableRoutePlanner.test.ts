@@ -216,9 +216,11 @@ test("collective routing reduces crossings on a dense intersite plan and preserv
   const before=crossings(baseline), after=crossings(planned);
   console.log("Crossings before:",before,"after:",after);
   assert.ok(after<before*0.9, "collective planning must improve crossing count by at least 10%");
+  assert.ok(after <= 10554, "dense reference must preserve the 0.8.38 crossing count");
   const overlapBefore=overlappingLength(baseline),overlapAfter=overlappingLength(planned);
   console.log("Shared line length before:",overlapBefore,"after:",overlapAfter);
   assert.ok(overlapAfter<overlapBefore,"collective planning must reduce superimposed cable segments");
+  assert.ok(overlapAfter <= 1025778, "dense reference must preserve the 0.8.38 overlap bound");
   assert.ok([...result.values()].some(route=>route.gaps.length>0), "unavoidable crossings need visible gaps");
   for (const r of requests) {
     const route=result.get(r.id)!;

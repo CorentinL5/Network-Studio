@@ -20,3 +20,16 @@ test("520 devices across 13 sites retain scoped diagrams and WAN links after exp
   assert.ok(local.links.some(link => link.logical && link.transport === "vpn"));
   assert.match(diagramSvg(overview), /Agency 13/);
 });
+
+test("1,000 devices across 25 sites retain site ownership and cross-site counts", () => {
+  const project = importProject(exportProject(multisite32(25, 40)));
+  assert.equal(project.topology.nodes.length, 1000);
+  assert.equal(project.topology.edges.length, 975);
+  const overview = buildDiagram(project, "multisite");
+  assert.equal(overview.nodes.length, 25);
+  assert.equal(overview.links.length, 24);
+  assert.ok(overview.nodes.every(node => node.deviceCount === 40));
+  const local = buildDiagram(project, "routing", "site-24");
+  assert.equal(local.nodes.filter(node => !node.boundary).length, 40);
+  assert.equal(local.nodes.filter(node => node.boundary).length, 1);
+});

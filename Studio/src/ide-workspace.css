@@ -556,3 +556,7 @@ dialog.studio-dialog.wide.workspace-view, dialog.studio-dialog.wide.workspace-vi
 .diagnostic-action:hover,.diagnostic-action:focus-visible { background:var(--accent-soft); }
 .finding-action { display:flex; align-items:center; gap:6px; margin-top:8px; width:fit-content; }
 @container (max-width:480px) { .diagnostic-rows > :is(div,button) { grid-template-columns:58px minmax(0,1fr); } .diagnostic-rows > :is(div,button) > :last-child { grid-column:2; } }
+
+/* Keep long diagnostic lists scrollable while deferring off-screen layout. */
+.diagnostic-rows > :is(div,button) { content-visibility:auto; contain-intrinsic-size:auto 40px; }
+.findings-list > .finding { content-visibility:auto; contain-intrinsic-size:auto 100px; }

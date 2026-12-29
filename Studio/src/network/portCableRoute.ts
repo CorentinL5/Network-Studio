@@ -369,7 +369,8 @@ export function cableLaneCandidates(points: Point[], a: Bounds, b: Bounds,
       if(sourceSide==="top" ? first.y>a.y : first.y<a.y+a.height)continue;
       if(targetSide==="top" ? last.y>b.y : last.y<b.y+b.height)continue;
       if(!clearRoute(shifted,a,b,other))continue;
-      result.push(compact(shifted));
+      const candidate = compact(shifted);
+      if (simpleRoute(candidate)) result.push(candidate);
     }
   }
   return result;

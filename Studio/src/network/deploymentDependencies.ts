@@ -1,4 +1,4 @@
-import { dhcpProviderAddresses, siteFor } from "./audit.ts";
+import { dhcpProviderAddresses, sitesOf } from "./audit.ts";
 import { ipv4ToNumber, type Device } from "./model.ts";
 import type { NetworkNode, Topology } from "./projects.ts";
 import { listDhcpLeases } from "./simulation.ts";
@@ -27,7 +27,10 @@ export function buildDeploymentDependencies(topology: Topology) {
   const nodes = new Map(topology.nodes.map((node) => [node.id, node]));
   const dependencies: DeploymentDependency[] = [];
   const keys = new Set<string>();
-  const sites = new Map(topology.nodes.map((node) => [node.id, siteFor(topology, node.data).id]));
+  const siteList = sitesOf(topology);
+  const siteIds = new Set(siteList.map(site => site.id));
+  const sites = new Map(topology.nodes.map(node => [node.id,
+    node.data.siteId && siteIds.has(node.data.siteId) ? node.data.siteId : siteList[0].id]));
   const addresses = new Map<string, NetworkNode[]>();
   const dhcpProviderByDevice = new Map(topology.nodes.map(node => [node.data, dhcpProviderAddresses(node.data)]));
   const providesDhcp = (device: Device, address: string) => dhcpProviderByDevice.get(device)?.has(address) === true;
@@ -195,17 +198,34 @@ export function buildDeploymentDependencies(topology: Topology) {
     const left = nodes.get(a)!.data, right = nodes.get(b)!.data;
     return order[left.kind] - order[right.kind] || left.hostname.localeCompare(right.hostname) || a.localeCompare(b);
   };
+  // Process each configuration dependency once. Each wave retains the
+  // previous stage ordering and leaves cycles and their dependents unresolved.
+  const pending = new Map<string, number>();
+  const dependents = new Map<string, string[]>();
+  for (const id of remaining) {
+    const parents = [...(incoming.get(id) ?? [])].filter(parent => nodes.has(parent));
+    pending.set(id, parents.length);
+    for (const parent of parents) {
+      const children = dependents.get(parent) ?? [];
+      children.push(id);
+      dependents.set(parent, children);
+    }
+  }
   let stage = 1;
-  while (remaining.size) {
-    const ready = [...remaining].filter((id) =>
-      [...(incoming.get(id) ?? [])].every((provider) => !remaining.has(provider)),
-    ).sort(compare);
-    if (!ready.length) break;
+  let ready = [...remaining].filter(id => pending.get(id) === 0).sort(compare);
+  while (ready.length) {
+    const next: string[] = [];
     for (const id of ready) {
       ordered.push(id);
       stages.set(id, stage);
       remaining.delete(id);
+      for (const child of dependents.get(id) ?? []) {
+        const count = pending.get(child)! - 1;
+        pending.set(child, count);
+        if (count === 0) next.push(child);
+      }
     }
+    ready = next.sort(compare);
     stage++;
   }
   const unresolved = [...remaining].sort(compare);

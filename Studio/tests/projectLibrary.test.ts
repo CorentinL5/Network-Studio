@@ -145,3 +145,14 @@ test("exclusive library and autosave transactions preserve the first committed r
   assert.equal(value, saved);
   assert.equal(await withProjectStoreLock("test", () => storage.getItem(), undefined), saved);
 });
+
+test("without Web Locks, a stale or interrupted save retains the committed project", async () => {
+  const originalStore = createProjectStore(original, "Office", "a");
+  let value: string | null = serializeProjectStore(originalStore);
+  const old = value;
+  const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; } };
+  const saved = await withProjectStoreLock("test", () => writeProjectStore(storage, "test", old, addProject(originalStore, blank)), null);
+  await assert.rejects(withProjectStoreLock("test", () => writeProjectStore(storage, "test", old, originalStore), null), ProjectStorageConflictError);
+  await assert.rejects(withProjectStoreLock("test", () => { throw new Error("interrupted"); }, null), /interrupted/);
+  assert.equal(value, saved);
+});

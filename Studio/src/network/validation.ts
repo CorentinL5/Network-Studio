@@ -100,6 +100,21 @@ export function validateDhcp(device: Device) {
           throw new Error(`Pool ${pool.name} : l’adresse statique ${address} est dans la plage DHCP.`);
       }
     }
+    if (device.vendor === "cisco") {
+      const first = ipv4ToNumber(pool.first);
+      const last = ipv4ToNumber(pool.last);
+      const reserved = new Set([
+        ...device.ports.filter(port => port.enabled).flatMap(port => [
+          port.address,
+          ...(port.subinterfaces ?? []).filter(sub => sub.enabled).map(sub => sub.address),
+        ]),
+        ...(device.vrrp ?? []).map(group => group.virtualIp),
+        pool.dns,
+      ].filter((address): address is string => Boolean(address)).map(ipv4ToNumber));
+      const excluded = [...reserved].filter(address => address >= first && address <= last).length;
+      if (excluded === last - first + 1)
+        throw new Error(`Pool ${pool.name} : aucune adresse disponible après les exclusions DHCP.`);
+    }
     if (
       pools.some(
         (other) =>

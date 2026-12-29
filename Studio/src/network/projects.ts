@@ -1150,7 +1150,7 @@ export function writeProjectStore(storage: Pick<Storage, "getItem" | "setItem">,
 
 /** Use the same exclusive lock for autosave and library transactions.
  * The optimistic check remains active for browsers without Web Locks. */
-export async function withProjectStoreLock<T>(key: string, operation: () => T, locks: LockManager | undefined = globalThis.navigator?.locks): Promise<T> {
+export async function withProjectStoreLock<T>(key: string, operation: () => T, locks: LockManager | null | undefined = globalThis.navigator?.locks): Promise<T> {
   if (!locks) return operation();
   return locks.request(`network-studio-project-store:${key}`, { mode: "exclusive" }, operation);
 }

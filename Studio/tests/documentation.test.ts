@@ -18,7 +18,7 @@ test("the bilingual documentation has unique English anchors and valid contextua
 });
 
 test("Cisco messages and documentation preserve UTF-8 accents and symbols", () => {
-  for (const path of ["../src/vendors/cisco.ts", "../src/network/guideTopics.ts"]) {
+  for (const path of ["../src/vendors/cisco.ts", "../src/network/guideTopics.ts", "../src/network/validation.ts"]) {
     const source = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(new URL(path, import.meta.url)));
     assert.doesNotMatch(source, /\u00c3[\u0080-\u00ff]|\u00e2[\u0080-\u00bf\u20ac\u2020-\u203a]|\ufffd/);
   }

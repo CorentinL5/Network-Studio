@@ -323,6 +323,52 @@ export function auditTopology(topology: Topology, diagnostics: Diagnostic[] = di
     }
   return findings;
 }
+/** Presentation edits do not change diagnostics. Keep only the latest result
+ * so moving equipment and cable waypoints does not repeat the network audit. */
+export function createTopologyAuditCache() {
+  let key: string | undefined;
+  let previous: { diagnostics: Diagnostic[]; findings: AuditFinding[] } | undefined;
+  return (topology: Topology) => {
+    const { nodes, cableRoutes: _cables, diagramPositions: _positions, ...network } = topology;
+    const nextKey = JSON.stringify([network, nodes.map(({ id, type, data }) => ({ id, type, data }))]);
+    if (previous && key === nextKey) return previous;
+    const diagnostics = diagnose(topology);
+    previous = { diagnostics, findings: auditTopology(topology, diagnostics) };
+    key = nextKey;
+    return previous;
+  };
+}
+
+/** Resolve diagnostics to their affected site by stable IDs before falling
+ * back to the device name. Global findings remain visible at every site. */
+export function filterAuditBySite(topology: Topology, findings: AuditFinding[], site: string) {
+  if (site === "all") return findings;
+  const sites = sitesOf(topology);
+  const knownSites = new Set(sites.map(item => item.id));
+  const owner = new Map(topology.nodes.map(node => [node.id, knownSites.has(node.data.siteId ?? "") ? node.data.siteId! : sites[0].id]));
+  const names = new Map<string, Set<string>>();
+  for (const node of topology.nodes) {
+    const locations = names.get(node.data.hostname) ?? new Set<string>();
+    locations.add(owner.get(node.id)!);
+    names.set(node.data.hostname, locations);
+  }
+  const physical = new Map(topology.edges.map(link => [link.id, link]));
+  const logical = new Map((topology.siteLinks ?? []).map(link => [link.id, link]));
+  const linkMatches = (link: { source: string; target: string } | undefined) =>
+    !link || owner.get(link.source) === site || owner.get(link.target) === site;
+  return findings.filter(finding => {
+    const target = finding.target;
+    if (target?.kind === "device") return !owner.has(target.id) || owner.get(target.id) === site;
+    if (target?.kind === "link") return linkMatches(physical.get(target.id));
+    if (target?.kind === "sites") {
+      if (target.siteId) return target.siteId === site;
+      if (target.linkId) return linkMatches(logical.get(target.linkId));
+    }
+    const locations = finding.device ? names.get(finding.device) : undefined;
+    return !locations || locations.has(site);
+  });
+}
+
 export function inspectConfiguration(text: string): AuditFinding[] {
   const checks: [RegExp, AuditFinding["severity"], string, string][] = [
     [

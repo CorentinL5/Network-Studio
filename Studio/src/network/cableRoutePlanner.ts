@@ -334,6 +334,43 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     for(const item of assignments.get(request.id)??[])reserved.remove(item);
     reserve(request.id,best.points);
   }
+  // Refine only the most congested automatic cables. The fixed budget keeps
+  // large plans responsive and the stable ID tie-break keeps routes reproducible.
+  const crowded = ordered.filter(request => !request.manual?.length && !routes.get(request.id)?.conflict)
+    .map(request => {
+      const points = routes.get(request.id)!.points;
+      const stats = congestion(request.id, segments(points));
+      return { request, ...stats };
+    })
+    .filter(item => item.crossings > 0 || item.overlap >= 12)
+    .sort((a, b) => b.crossings - a.crossings || b.overlap - a.overlap || a.request.id.localeCompare(b.request.id))
+    .slice(0, 128);
+  for (const { request } of crowded) {
+    const current = routes.get(request.id)!;
+    const before = congestion(request.id, segments(current.points));
+    const distance = (points: Point[]) => segments(points).reduce((sum, segment) => sum + length(segment), 0);
+    const limit = distance(current.points) + 120;
+    let best = current.points;
+    let bestStats = before;
+    // Search adjacent lanes of the current route and of a successful shift.
+    for (let pass = 0; pass < 2; pass++) {
+      const candidates = cableLaneCandidates(best, request.a, request.b, request.sourceSide, request.targetSide, obstacles);
+      let improved = false;
+      for (const points of candidates) {
+        if (distance(points) > limit || !clearsBundleBus(points, request)) continue;
+        const stats = congestion(request.id, segments(points));
+        if (stats.crossings > bestStats.crossings || stats.overlap > bestStats.overlap) continue;
+        if (stats.crossings === bestStats.crossings && stats.overlap > bestStats.overlap - 8) continue;
+        best = points;
+        bestStats = stats;
+        improved = true;
+      }
+      if (!improved) break;
+    }
+    if (best === current.points) continue;
+    for (const item of assignments.get(request.id) ?? []) reserved.remove(item);
+    reserve(request.id, best);
+  }
   for(const request of ordered) {
     const {id}=request;
     const route=routes.get(id);

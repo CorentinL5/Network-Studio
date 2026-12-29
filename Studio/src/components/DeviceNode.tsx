@@ -27,7 +27,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeP
 });
 
 /** The editor uses the same faceplate without React Flow handles. */
-export function DeviceFace({data, selected = false, preview = false}: {data: NetworkNode["data"]; selected?: boolean; preview?: boolean}) {
+export const DeviceFace = memo(function DeviceFace({data, selected = false, preview = false}: {data: NetworkNode["data"]; selected?: boolean; preview?: boolean}) {
   const { t, language } = useLanguage();
   const compactPorts=Boolean(data.compactPorts);
   const compactHandles=Boolean(data.compactHandles);
@@ -61,8 +61,8 @@ export function DeviceFace({data, selected = false, preview = false}: {data: Net
               const socketClass=`port-socket ${Array.isArray(data.focusedPorts)&&data.focusedPorts.includes(p.name)?"focused":""} ${p.enabled?"enabled":"disabled"} ${occupied.has(p.name)?"wired":""}`;
               const required=occupied.has(p.name)||data.logicalPort===p.name;
               return (
-                <div className={`port-slot medium-${medium ?? (sfpCage ? "sfp" : "unknown")} ${bankStart ? "bank-start" : ""} ${p.enabled&&p.mode!=="routed"&&(p.mode==="trunk"||p.vlan!==1)?"vlan-marked":""}`} key={p.name} title={description} style={{ gridColumn: column,"--port-color":portColor } as CSSProperties}>
-                  {compactPorts || preview ? <span className="port-number" aria-hidden="true">{number}</span> : <button type="button" className="port-number nodrag nopan" aria-label={description} title={description}
+                <div data-port-number={compactPorts && !preview ? number : undefined} className={`port-slot medium-${medium ?? (sfpCage ? "sfp" : "unknown")} ${bankStart ? "bank-start" : ""} ${p.enabled&&p.mode!=="routed"&&(p.mode==="trunk"||p.vlan!==1)?"vlan-marked":""}`} key={p.name} title={description} style={{ gridColumn: column,"--port-color":portColor } as CSSProperties}>
+                  {compactPorts && !preview ? null : preview ? <span className="port-number" aria-hidden="true">{number}</span> : <button type="button" className="port-number nodrag nopan" aria-label={description} title={description}
                     onClick={event => { event.stopPropagation(); if (typeof data.onEditPort === "function") data.onEditPort(p.name); }}>{number}</button>}
                   {preview ? <span className={socketClass} style={{borderColor}}><PortConnector medium={medium ?? (sfpCage ? "sfp" : "copper")}/></span> : compactHandles&&!required ? <span className={socketClass} data-print-port={p.name} aria-hidden="true" style={{borderColor}}/> : <Handle data-print-port={p.name} type="source" id={p.name} position={rows.length > 1 && rowIndex < rows.length / 2 ? Position.Top : Position.Bottom}
                     title={description} aria-label={`${language === "fr" ? "Relier" : "Connect"} ${description}`}
@@ -79,9 +79,9 @@ export function DeviceFace({data, selected = false, preview = false}: {data: Net
       </div>
     </div>
   );
-}
+});
 
-function ChassisFace({ kind, vendor, brand, enabled, portCount, compact }: {
+const ChassisFace = memo(function ChassisFace({ kind, vendor, brand, enabled, portCount, compact }: {
   kind: NetworkNode["data"]["kind"];
   vendor: string;
   brand: string;
@@ -142,11 +142,11 @@ function ChassisFace({ kind, vendor, brand, enabled, portCount, compact }: {
           </g>
         ) : kind === "router" ? (
           <g stroke="#72808c" strokeWidth="1.3">
-            {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M${53 + i * 8} 7l-4 15`} />)}
+            <path d={Array.from({ length: 9 }, (_, i) => `M${53 + i * 8} 7l-4 15`).join(" ")}/>
           </g>
         ) : (
           <g stroke="#657380" strokeWidth="1.2">
-            {Array.from({ length: 14 }, (_, i) => <path key={i} d={`M${50 + i * 5} 8v14`} />)}
+            <path d={Array.from({ length: 14 }, (_, i) => `M${50 + i * 5} 8v14`).join(" ")}/>
           </g>
         )}
         <circle cx="10" cy="22" r="2" fill={status} />
@@ -159,4 +159,4 @@ function ChassisFace({ kind, vendor, brand, enabled, portCount, compact }: {
       <span className="face-port-count">{portCount} P</span>
     </div>
   );
-}
+});

@@ -1556,6 +1556,7 @@ th {
 .saved i { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: #20a575; }
 .saved.save-error { color: #9c3c35; }
 .saved.save-error i { background: #bf5049; }
+.saved.save-pending i { background: #c4934d; }
 .canvas-empty { pointer-events: auto; display: grid; justify-items: center; gap: 12px; padding: 24px; width: min(330px, 90%); border: 1px solid #dfe6ef; background: #ffffffeb; border-radius: 14px; box-shadow: 0 8px 30px #213c6010; }
 .canvas-empty p { font-size: 15px; color: var(--ink); }
 .catalog-heading { display: flex; align-items: center; justify-content: space-between; }

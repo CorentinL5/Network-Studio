@@ -255,3 +255,20 @@
 .device-node.port-card .chassis-face-ap .face-brand:has(.vendor-logo) { display:block; top:50%; left:50%; transform:translate(-50%,-50%); }
 .chassis-face-ap .vendor-logo { width:23px; height:21px; }
 .vendor-logo:is(.vendor-logo-cisco,.vendor-logo-fortinet,.vendor-logo-h3c,.vendor-logo-juniper,.vendor-logo-mikrotik) img { width:100%; height:auto; flex:none; }
+
+/* Compact faces keep the same socket position with one less element per port. */
+.device-node.port-card .port-slot[data-port-number]::after {
+  content: attr(data-port-number);
+  order: -1;
+  display: block;
+  flex: none;
+  width: 100%;
+  max-width: 30px;
+  height: 14px;
+  font: 11px/14px Consolas, monospace;
+  text-align: center;
+  color: #e9f1fb;
+}
+.device-node.port-card .device-chassis:is(.firewall,.ap) .port-slot[data-port-number]::after { color: #25313a; }
+.device-node.port-card .port-slot.vlan-marked[data-port-number]::after { box-shadow: inset 0 -2px var(--port-color); }
+.detail-overview .device-node.port-card .port-slot[data-port-number]::after { visibility: hidden; }
