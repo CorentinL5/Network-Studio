@@ -1,4 +1,4 @@
-# Network Studio 0.8.37
+# Network Studio 0.8.38
 
 Studio web de conception, de configuration et d’audit réseau multiconstructeur, utilisable sur ordinateur et téléphone.
 
@@ -30,6 +30,8 @@ Consultez le [bilan de consolidation de la V0.8.35 et le plan V0.8.36](docs/cons
 Consultez le [bilan de consolidation de la V0.8.36 et le plan V0.8.37](docs/consolidation-0.8.36.md).
 
 Consultez le [bilan de consolidation de la V0.8.37 et le plan V0.8.38](docs/consolidation-0.8.37.md).
+
+Consultez le [bilan de consolidation de la V0.8.38 et le plan V0.8.39](docs/consolidation-0.8.38.md).
 
 ## Édition rapide des équipements
 

@@ -249,3 +249,18 @@ test("moving an intermediate chassis recomputes routes and avoids the new obstac
     assert.equal(hit,false);
   }
 });
+
+test("inter-site routing ignores distant sites and retains locked routes", () => {
+  const a={id:"a",siteId:"north",x:0,y:0,width:190,height:100};
+  const b={id:"b",siteId:"south",x:600,y:300,width:190,height:100};
+  const blocker={id:"blocker",siteId:"middle",x:300,y:100,width:190,height:100};
+  const far=Array.from({length:80},(_,i)=>({
+    id:`far-${i}`,siteId:`remote-${i}`,x:10000+i*300,y:10000,width:190,height:100,
+  }));
+  const automatic=request("auto",a,b,{x:50,y:-10},{x:650,y:290});
+  const manual={...request("manual",a,b,{x:100,y:-10},{x:700,y:290}),manual:[{x:250,y:-80}]};
+  const expected=planCableRoutes([automatic,manual],[a,b,blocker]);
+  assert.deepEqual(planCableRoutes([manual,automatic],[...far,blocker,b,a]),expected);
+  assert.deepEqual(expected.get("manual")?.points,
+    manualPortCable(manual.start,manual.end,a,b,"top","top",manual.manual,[blocker]));
+});

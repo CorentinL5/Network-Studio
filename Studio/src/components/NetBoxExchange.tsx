@@ -14,7 +14,7 @@ const profiles = Object.values(vendors).flatMap(adapter => adapter.deviceKinds.m
   key: JSON.stringify([adapter.id, kind]), vendor: adapter.id, kind, label: adapter.name + " · " + kind,
 })));
 
-export function NetBoxExchange({ topology, onImport }: { topology: Topology; onImport: (value: Topology) => void }) {
+export function NetBoxExchange({ topology, onImport }: { topology: Topology; onImport: (value: Topology) => Promise<void> }) {
   const { t } = useLanguage();
   const [snapshot, setSnapshot] = useState<NetboxSnapshot | null>(null);
   const [mapping, setMapping] = useState<NetboxMapping>({ devices: {}, interfaces: {} });
@@ -75,8 +75,8 @@ export function NetBoxExchange({ topology, onImport }: { topology: Topology; onI
             </select></label>)}
         </fieldset>;
       })}
-      <button onClick={() => {
-        try { const result = importNetbox(snapshot, mapping); onImport(result); setMessage(t("Nouvelle topologie préparée.")); }
+      <button onClick={async () => {
+        try { const result = importNetbox(snapshot, mapping); await onImport(result); setMessage(t("Nouvelle topologie préparée.")); }
         catch (error) { setMessage((error as Error).message); }
       }}>{t("Créer une nouvelle topologie")}</button>
     </>}

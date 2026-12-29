@@ -79,8 +79,26 @@ export function validateDhcp(device: Device) {
       throw new Error(`La passerelle est dans la plage DHCP ${pool.name}.`);
     if (pool.dns) {
       const dns = ipv4ToNumber(pool.dns);
-      if ((device.vendor === "fortinet" || device.vendor === "servers") && dns >= ipv4ToNumber(pool.first) && dns <= ipv4ToNumber(pool.last))
+      if (["fortinet", "servers", "mikrotik"].includes(device.vendor) && dns >= ipv4ToNumber(pool.first) && dns <= ipv4ToNumber(pool.last))
         throw new Error(`Pool ${pool.name} : l’adresse DNS ${pool.dns} est dans la plage DHCP.`);
+    }
+    // These platforms allocate the entire configured range. Reserve static
+    // addresses explicitly in the design before producing an active pool.
+    if (device.vendor === "fortinet" || device.vendor === "mikrotik") {
+      const first = ipv4ToNumber(pool.first);
+      const last = ipv4ToNumber(pool.last);
+      const reserved = [
+        ...device.ports.filter(port => port.enabled).flatMap(port => [
+          port.address,
+          ...(port.subinterfaces ?? []).filter(sub => sub.enabled).map(sub => sub.address),
+        ]),
+        ...(device.vrrp ?? []).map(group => group.virtualIp),
+      ].filter(Boolean);
+      for (const address of reserved) {
+        const value = ipv4ToNumber(address);
+        if (value >= first && value <= last)
+          throw new Error(`Pool ${pool.name} : l’adresse statique ${address} est dans la plage DHCP.`);
+      }
     }
     if (
       pools.some(

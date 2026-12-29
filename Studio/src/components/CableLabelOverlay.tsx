@@ -1,7 +1,7 @@
 import { useContext, useMemo, useSyncExternalStore } from "react";
 import { Panel, ViewportPortal, useReactFlow } from "@xyflow/react";
 import { CableLabels, CableObstacles } from "./CableRouteContext";
-import { placeCanvasCableLabels, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
+import { createCanvasCableLabelLayout, pickCableAtPoint, type CableLabelEntry } from "../network/cableLabelLayout";
 import { useLanguage } from "../i18n/Language";
 
 const empty: CableLabelEntry[] = [];
@@ -13,7 +13,8 @@ export function CableLabelOverlay({ onSelect,zoom,moving=false }: { onSelect: (i
   const flow=useReactFlow();
   const { language } = useLanguage();
   const labels = useSyncExternalStore(registry?.subscribe ?? noSubscribe, registry?.snapshot ?? noSnapshot);
-  const placed = useMemo(() => moving?[]:placeCanvasCableLabels(labels, obstacles), [labels, obstacles,moving]);
+  const layout = useMemo(() => createCanvasCableLabelLayout(), []);
+  const placed = useMemo(() => moving ? [] : layout(labels, obstacles), [labels, obstacles, moving, layout]);
   if(moving)return null;
   return <>{labels.some(label => label.pending) && <Panel position="top-right" className="cable-route-status" role="status">{language === "fr" ? "Calcul des liaisons…" : "Routing cables…"}</Panel>}<ViewportPortal><div className="cable-label-layer">
     <svg className="cable-branch-hits" width="1" height="1" aria-hidden="true" overflow="visible">

@@ -19,7 +19,7 @@ const englishKinds: Record<DeviceKind, string> = {
 };
 const newId = () => crypto.randomUUID();
 
-export function ScreenshotImport({ create }: { create: (project: Project) => void }) {
+export function ScreenshotImport({ create }: { create: (project: Project) => Promise<void> }) {
   const { language } = useLanguage();
   const tr = (fr: string, en: string) => language === "fr" ? fr : en;
   const [draft, setDraft] = useState<ScreenshotDraft | null>(null);
@@ -112,7 +112,7 @@ export function ScreenshotImport({ create }: { create: (project: Project) => voi
     setSource("");
     setTarget("");
   }
-  function submit() {
+  async function submit() {
     if (!draft || !draft.devices.length || !name.trim()) return;
     try {
       const reviewed = { ...draft, links: draft.links.map(link => ({ ...link, confidence: 1 })) };
@@ -121,7 +121,7 @@ export function ScreenshotImport({ create }: { create: (project: Project) => voi
         setError(tr("Certains liens ne disposent pas de ports libres compatibles. Retirez ces liens ou changez le type des équipements.", "Some links have no available compatible ports. Remove those links or change the device types."));
         return;
       }
-      create({ id: newId(), name: name.trim(), topology });
+      await create({ id: newId(), name: name.trim(), topology });
     } catch (e) {
       setError(e instanceof Error ? e.message : tr("La création du projet a échoué.", "Project creation failed."));
     }

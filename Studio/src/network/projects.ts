@@ -1148,6 +1148,13 @@ export function writeProjectStore(storage: Pick<Storage, "getItem" | "setItem">,
   return serialized;
 }
 
+/** Use the same exclusive lock for autosave and library transactions.
+ * The optimistic check remains active for browsers without Web Locks. */
+export async function withProjectStoreLock<T>(key: string, operation: () => T, locks: LockManager | undefined = globalThis.navigator?.locks): Promise<T> {
+  if (!locks) return operation();
+  return locks.request(`network-studio-project-store:${key}`, { mode: "exclusive" }, operation);
+}
+
 export function exportProject(project: Project): string {
   const value = { version: 3, project: storedProject(project) };
   const pretty = JSON.stringify(value, null, 2);

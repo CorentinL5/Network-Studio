@@ -227,6 +227,7 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     for(const item of assignments.get(id)??[]) reserved.remove(item);
     let best: Point[] | undefined, bestScore = Infinity;
     for (const candidate of candidates) {
+      if(candidate.base>=bestScore)break;
       let score=candidate.base;
       // All remaining costs are nonnegative. A candidate that already costs
       // more cannot win, even after checking its other segments.
@@ -282,7 +283,17 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
     // cable. Its bounds still contribute to the route cost below.
     const siteCorridors = intersite ? [sites.get(sourceSite),sites.get(targetSite)].filter((box): box is Bounds => !!box) : [];
     const direct = request.manual?.length ? manualPortCable(start,end,a,b,sourceSide,targetSide,request.manual,other) : routePortCable(start,end,a,b,sourceSide,targetSide,offset,other);
-    const localObstacles = intersite ? other : corridorObstacles(other, a, b, start, end, offset);
+    // Site detours can extend beyond the endpoint chassis. Bound obstacle
+    // queries by the complete candidate envelope, including those site edges.
+    const envelope = [a,b,...siteCorridors];
+    const left = Math.min(...envelope.map(box=>box.x));
+    const top = Math.min(...envelope.map(box=>box.y));
+    const bounds = {
+      x:left, y:top,
+      width:Math.max(...envelope.map(box=>box.x+box.width))-left,
+      height:Math.max(...envelope.map(box=>box.y+box.height))-top,
+    };
+    const localObstacles = corridorObstacles(other, bounds, bounds, start, end, offset);
     const candidates = request.manual?.length && direct ? [direct] : [...(direct ? [direct] : []),...cableCorridorCandidates(start,end,a,b,sourceSide,targetSide,offset,localObstacles,siteCorridors)];
     const directLength=direct ? segments(direct).reduce((sum,segment)=>sum+length(segment),0) : Infinity;
     const eligible=candidates.filter(points=>request.manual?.length||clearsBundleBus(points,request));
@@ -291,7 +302,7 @@ export function planCableRoutes(requests: CableRouteRequest[], obstacles: CableO
       const parts=segments(points);
       const base=parts.reduce((sum,segment)=>sum+length(segment)+unrelated.reduce((cost,box)=>cost+distanceInside(segment,box)*2,0),0)+parts.length*22;
       return {points,parts,base};
-    }).filter(candidate=>candidate.parts.reduce((sum,segment)=>sum+length(segment),0)<=maxLength));
+    }).filter(candidate=>candidate.parts.reduce((sum,segment)=>sum+length(segment),0)<=maxLength).sort((a,b)=>a.base-b.base));
     assign(id);
     if(!routes.has(id))reserve(id,unresolvedCable(request).points,true);
   }

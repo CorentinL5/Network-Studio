@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeCableLabels, placeCanvasCableLabels, splitCableBus, type CableLabelEntry, type CableSegment } from "../src/network/cableLabelLayout.ts";
+import { createCanvasCableLabelLayout, placeCableLabels, placeCanvasCableLabels, splitCableBus, type CableLabelEntry, type CableSegment } from "../src/network/cableLabelLayout.ts";
 
 function entry(id: string, text: string, y: number, priority = 1): CableLabelEntry {
   const path: CableSegment[] = [[{x:0,y},{x:240,y}]];
@@ -48,4 +48,20 @@ test("only the selected socket-to-trunk section of a reversed bus is highlighted
   assert.deepEqual(split.selected,[[{x:291.5,y:228},{x:332,y:228}]]);
   assert.deepEqual(split.remaining,[[{x:278,y:228},{x:291.5,y:228}]]);
   assert.deepEqual(splitCableBus(bus,{x:278,y:208},{x:278,y:228}).selected,[]);
+});
+
+test("cached canvas anchors follow geometry changes and ignore presentation changes", () => {
+  const layout = createCanvasCableLabelLayout();
+  const obstacles = [];
+  const initial = [{ ...entry("a", "VLAN 1", 0), printText: "VLAN 1" }, { ...entry("b", "VLAN 20", 80), printText: "VLAN 20" }];
+  const first = layout(initial, obstacles);
+  const updated = [{ ...initial[1], text: "", priority: 1 }, { ...initial[0], fontSize: 20, color: "#abc", priority: 4 }];
+  const second = layout(updated, obstacles);
+  assert.deepEqual(second, placeCanvasCableLabels(updated, obstacles));
+  assert.equal(second[0].x, first.find(label => label.id === "a")!.x);
+  assert.equal(second[0].y, first.find(label => label.id === "a")!.y);
+  const moved = [{ ...entry("a", "VLAN 1", 400), printText: "VLAN 1" }, initial[1]];
+  assert.deepEqual(layout(moved, obstacles), placeCanvasCableLabels(moved, obstacles));
+  const blocked = [{ x: -1000, y: -1000, width: 2000, height: 2000 }];
+  assert.deepEqual(layout(moved, blocked), []);
 });

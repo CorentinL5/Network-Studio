@@ -85,7 +85,7 @@ const options = [
 export function ProjectWizard({
   create,
 }: {
-  create: (project: Project) => void;
+  create: (project: Project) => Promise<void>;
 }) {
   const { t, language } = useLanguage();
   const englishErrors: Record<string, string> = {
@@ -119,10 +119,10 @@ export function ProjectWizard({
       showError(e);
     }
   }
-  function finish() {
+  async function finish() {
     try {
       if (!choice.name.trim()) throw new Error("Donnez un nom au projet.");
-      create({
+      await create({
         id: crypto.randomUUID(),
         name: choice.name.trim(),
         topology: buildTemplate(choice),

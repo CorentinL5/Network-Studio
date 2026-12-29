@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeProjectStore, ProjectStorageConflictError, createProjectStore, addProject, exportProject, importProject, loadProjectStore, recoverProjectStore, serializeProjectStore, type Project } from "../src/network/projects.ts";
+import { withProjectStoreLock, writeProjectStore, ProjectStorageConflictError, createProjectStore, addProject, exportProject, importProject, loadProjectStore, recoverProjectStore, serializeProjectStore, type Project } from "../src/network/projects.ts";
 import { assignFolder, moveProject, purgeProject, removeProjectVersion, restoreProjectVersion, saveProjectVersion } from "../src/network/projectLibrary.ts";
 import { buildTemplate, defaultsFor } from "../src/network/templates.ts";
 
@@ -121,4 +121,27 @@ test("saving after a temporary quota failure preserves the latest recoverable pr
   assert.equal(recovered.projects.find(project=>project.id==="a")?.versions?.[0].id,"before");
   assert.throws(()=>writeProjectStore(storage,"test",saved,withVersion),ProjectStorageConflictError);
   assert.equal(value,latest);
+});
+
+test("exclusive library and autosave transactions preserve the first committed revision", async () => {
+  let value: string | null = null;
+  let tail = Promise.resolve();
+  const locks = {
+    request(name: string, options: {mode: string}, operation: () => unknown) {
+      assert.equal(name, "network-studio-project-store:test");
+      assert.equal(options.mode, "exclusive");
+      const next = tail.then(operation);
+      tail = next.then(() => {}, () => {});
+      return next;
+    },
+  } as unknown as LockManager;
+  const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; } };
+  const initial = createProjectStore(original, "Office", "a");
+  const baseline = writeProjectStore(storage, "test", null, initial);
+  const first = withProjectStoreLock("test", () => writeProjectStore(storage, "test", baseline, addProject(initial, blank)), locks);
+  const second = withProjectStoreLock("test", () => writeProjectStore(storage, "test", baseline, addProject(initial, {...blank, id:"other"})), locks);
+  const saved = await first;
+  await assert.rejects(second, ProjectStorageConflictError);
+  assert.equal(value, saved);
+  assert.equal(await withProjectStoreLock("test", () => storage.getItem(), undefined), saved);
 });

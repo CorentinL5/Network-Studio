@@ -21,7 +21,7 @@ export function CloudProjects({
   close,
 }: {
   project: Project;
-  onImport: (project: Project) => void;
+  onImport: (project: Project) => Promise<void>;
   close: () => void;
 }) {
   const { language } = useLanguage();
@@ -232,7 +232,7 @@ export function CloudProjects({
                     onClick={() =>
                       void run(async () => {
                         const remote = await cloudClient().get(item.id);
-                        onImport(localCopy(remote, crypto.randomUUID()));
+                        await onImport(localCopy(remote, crypto.randomUUID()));
                         setMessage("Copie importée dans les projets locaux.");
                       })
                     }

@@ -95,6 +95,7 @@ import {
   createHistory,
   recoverProjectStore,
   writeProjectStore,
+  withProjectStoreLock,
   ProjectStorageConflictError,
   exportProject, MAX_PROJECT_BYTES,
   importProject,
@@ -300,13 +301,14 @@ function App() {
     [storageError, setStorageError] = useState(initial.unreadable !== null);
   const storeRef = useRef(initial.store);
   const dirtyDrafts = useRef(new Set<string>());
+  const libraryWrites = useRef(0);
   const markDraft = useCallback((id: string, dirty: boolean) => {
     if (dirty) dirtyDrafts.current.add(id);
     else dirtyDrafts.current.delete(id);
   }, []);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (dirtyDrafts.current.size || storeRef.current !== (persistedStore.current ?? initial.store)) {
+      if (libraryWrites.current || dirtyDrafts.current.size || storeRef.current !== (persistedStore.current ?? initial.store)) {
         event.preventDefault(); event.returnValue = "";
       }
     };
@@ -366,25 +368,20 @@ function App() {
   }, []);
   useEffect(() => {
     if (initial.unreadable !== null || persistedStore.current === store || storeRef.current !== store) return;
-    let failed = false;
-    let conflict = false;
-    try {
+    let active = true;
+    void withProjectStoreLock(storeKey, () => {
+      if (!active || persistedStore.current === store || storeRef.current !== store) return;
       lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, store);
       persistedStore.current = store;
-    } catch (error) {
-      conflict = error instanceof ProjectStorageConflictError;
-      failed = true;
-    }
-    let active = true;
-    queueMicrotask(() => {
+      setStorageError(false);
+      setStorageConflict(false);
+    }).catch(error => {
       if (active && storeRef.current === store) {
-        setStorageError(failed);
-        if (!failed || conflict) setStorageConflict(conflict);
+        setStorageError(true);
+        if (error instanceof ProjectStorageConflictError) setStorageConflict(true);
       }
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [store, initial.unreadable]);
   useEffect(() => {
     const changed = (event: StorageEvent) => {
@@ -418,26 +415,29 @@ function App() {
   }
   function newProject() {
     const current = storeRef.current;
-    createLocalProject({ id: crypto.randomUUID(), name: `${t("Projet")} ${current.projects.length + 1}`, topology: { nodes: [], edges: [] } });
+    void createLocalProject({ id: crypto.randomUUID(), name: `${t("Projet")} ${current.projects.length + 1}`, topology: { nodes: [], edges: [] } });
   }
   function blankProject(): Project {
     return { id: crypto.randomUUID(), name: `${t("Projet")} 1`, topology: { nodes: [], edges: [] } };
   }
-  function changeLibrary(update: (current: ProjectStore) => ProjectStore): boolean {
+  async function changeLibrary(update: (current: ProjectStore) => ProjectStore): Promise<boolean> {
+    libraryWrites.current++;
     try {
-      const current = storeRef.current;
-      const next = update(current);
-      if (next.activeProjectId !== current.activeProjectId && dirtyDrafts.current.size) {
-        setError(draftWarning); setLibraryError(draftWarning); return false;
-      }
-      if (initial.unreadable !== null) throw new Error("Unreadable local store preserved");
-      lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, next);
-      persistedStore.current = next;
-      replaceStore(next);
-      setStorageError(false);
-      setStorageConflict(false);
-      setLibraryError("");
-      return true;
+      return await withProjectStoreLock(storeKey, () => {
+        const current = storeRef.current;
+        const next = update(current);
+        if (next.activeProjectId !== current.activeProjectId && dirtyDrafts.current.size) {
+          setError(draftWarning); setLibraryError(draftWarning); return false;
+        }
+        if (initial.unreadable !== null) throw new Error("Unreadable local store preserved");
+        lastSaved.current = writeProjectStore(localStorage, storeKey, lastSaved.current, next);
+        persistedStore.current = next;
+        replaceStore(next);
+        setStorageError(false);
+        setStorageConflict(false);
+        setLibraryError("");
+        return true;
+      });
     } catch (error) {
       if (error instanceof ProjectStorageConflictError) {
         setStorageConflict(true); setStorageError(true);
@@ -446,10 +446,12 @@ function App() {
       }
       setLibraryError(language === "fr" ? "Stockage local insuffisant ou indisponible. Exportez vos projets avant de libérer de l’espace." : "Local storage is full or unavailable. Export your projects before freeing space.");
       return false;
+    } finally {
+      libraryWrites.current--;
     }
   }
-  function createLocalProject(project: Project): boolean {
-    const success = changeLibrary(current => addProject(current, project));
+  async function createLocalProject(project: Project): Promise<boolean> {
+    const success = await changeLibrary(current => addProject(current, project));
     if (!success && !dirtyDrafts.current.size) setError(language === "fr" ? "Impossible d’enregistrer le nouveau projet. Le projet précédent est conservé." : "Could not save the new project. Your previous project is preserved.");
     return success;
   }
@@ -460,7 +462,7 @@ function App() {
         throw new Error("Fichier JSON trop volumineux.");
       const project = importProject(await file.text());
       ensureVendors(project);
-      if (createLocalProject(project)) setError("");
+      if (await createLocalProject(project)) setError("");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -468,7 +470,7 @@ function App() {
     }
   }
   const projectAvailability: Availability = { cloud: { hidden: !cloudConfigured } };
-  function runProjectAction(id: ProjectActionId) {
+  async function runProjectAction(id: ProjectActionId) {
     setProjectMenuOpen(false);
     setSearchOpen(false);
     setLibraryError("");
@@ -476,7 +478,7 @@ function App() {
       case "new": newProject(); break;
       case "rename": setProjectName(active.name); setProjectDialog("rename"); break;
       case "duplicate":
-        if (!changeLibrary(current => duplicateProject(current, active.id, crypto.randomUUID(), `${active.name} (${language === "fr" ? "copie" : "copy"})`)) && !dirtyDrafts.current.size)
+        if (!await changeLibrary(current => duplicateProject(current, active.id, crypto.randomUUID(), `${active.name} (${language === "fr" ? "copie" : "copy"})`)) && !dirtyDrafts.current.size)
           setError(language === "fr" ? "Impossible de dupliquer : stockage local insuffisant." : "Cannot duplicate: insufficient local storage.");
         break;
       case "manage": setLibraryError(""); setLibraryOpen(true); break;
@@ -569,13 +571,13 @@ function App() {
         onSave={(topology) => updateProject(active.id, { topology })}
         onRename={(name) => updateProject(active.id, { name })}
         onDraftChange={markDraft}
-        onCreateProject={(project) => { createLocalProject({ ...project, topology: layoutTopology(project.topology, mobile ? "vertical" : "horizontal") }); }}
+        onCreateProject={(project) => { void createLocalProject({ ...project, topology: layoutTopology(project.topology, mobile ? "vertical" : "horizontal") }); }}
       />
       {libraryOpen && <DeferredPanel><ProjectLibrary store={store} close={() => setLibraryOpen(false)} change={changeLibrary} error={libraryError}
         open={id => { if (switchProject(id)) setLibraryOpen(false); }}
         blank={blankProject} backup={project => download(`${safeName(project.name)}.json`, exportProject(project))} download={download}/></DeferredPanel>}
-      {screenshotOpen && <Modal title={language === "fr" ? "Importer un schéma depuis une image" : "Import diagram from an image"} close={() => setScreenshotOpen(false)} wide><DeferredPanel><ScreenshotImport create={project => { if (!changeLibrary(current => addProject(current, project))) throw new Error(language === "fr" ? "Impossible d’enregistrer le projet local." : "Could not save the local project."); setScreenshotOpen(false); }}/></DeferredPanel></Modal>}
-      {backupOpen && <Modal title={language === "fr" ? "Sauvegarde chiffrée" : "Encrypted backup"} close={() => setBackupOpen(false)} wide><DeferredPanel><EncryptedBackup project={active} download={download} restore={project => { ensureVendors(project); if (!changeLibrary(current => addProject(current, { ...project, id: crypto.randomUUID() }))) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy."); setBackupOpen(false); }}/></DeferredPanel></Modal>}
+      {screenshotOpen && <Modal title={language === "fr" ? "Importer un schéma depuis une image" : "Import diagram from an image"} close={() => setScreenshotOpen(false)} wide><DeferredPanel><ScreenshotImport create={async project => { if (!await changeLibrary(current => addProject(current, project))) throw new Error(language === "fr" ? "Impossible d’enregistrer le projet local." : "Could not save the local project."); setScreenshotOpen(false); }}/></DeferredPanel></Modal>}
+      {backupOpen && <Modal title={language === "fr" ? "Sauvegarde chiffrée" : "Encrypted backup"} close={() => setBackupOpen(false)} wide><DeferredPanel><EncryptedBackup project={active} download={download} restore={async project => { ensureVendors(project); if (!await changeLibrary(current => addProject(current, { ...project, id: crypto.randomUUID() }))) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy."); setBackupOpen(false); }}/></DeferredPanel></Modal>}
       {projectDialog === "rename" && <Modal title={language === "fr" ? "Renommer le projet" : "Rename project"} close={() => setProjectDialog(null)}>
         <form className="project-management-form" onSubmit={event => {
           event.preventDefault();
@@ -595,8 +597,8 @@ function App() {
           {libraryError && <p role="alert" className="library-error">{libraryError}</p>}
           <div className="project-management-buttons">
             <button className="secondary" onClick={() => setProjectDialog(null)}>{language === "fr" ? "Annuler" : "Cancel"}</button>
-            <button className="danger" onClick={() => {
-              if (changeLibrary(current => moveProject(current, active.id, "projects", "trash", blankProject()))) {
+            <button className="danger" onClick={async () => {
+              if (await changeLibrary(current => moveProject(current, active.id, "projects", "trash", blankProject()))) {
                 setError("");
                 setProjectDialog(null);
               }
@@ -606,7 +608,7 @@ function App() {
       </Modal>}
       {quickOpen && (
         <Modal title={t("Configuration rapide")} close={() => setQuickOpen(false)} wide>
-          <DeferredPanel><QuickSwitch onCreate={project => { if (createLocalProject(project)) setQuickOpen(false); }}/></DeferredPanel>
+          <DeferredPanel><QuickSwitch onCreate={async project => { if (await createLocalProject(project)) setQuickOpen(false); }}/></DeferredPanel>
           {libraryError && <p className="error" role="alert">{libraryError}</p>}
         </Modal>
       )}
@@ -617,11 +619,11 @@ function App() {
           wide
         >
           <DeferredPanel><ProjectWizard
-            create={(project) => {
+            create={async (project) => {
               const topology = !mobile && sitesOf(project.topology).length > 1
                 ? project.topology
                 : layoutTopology(project.topology, mobile ? "vertical" : "horizontal");
-              if (createLocalProject({ ...project, topology })) setWizard(false);
+              if (await createLocalProject({ ...project, topology })) setWizard(false);
             }}
           /></DeferredPanel>
           {libraryError && <p className="error" role="alert">{libraryError}</p>}
@@ -631,19 +633,19 @@ function App() {
         <DeferredPanel><CloudProjects
           project={active}
           close={() => setCloudOpen(false)}
-          onImport={(project) => {
+          onImport={async (project) => {
             ensureVendors(project);
-            if (!createLocalProject(project)) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy.");
+            if (!await createLocalProject(project)) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy.");
             setCloudOpen(false);
           }}
         /></DeferredPanel>
       )}
       {netboxOpen && (
         <Modal title={t("Échange NetBox")} close={() => setNetboxOpen(false)} wide>
-          <DeferredPanel><NetBoxExchange topology={active.topology} onImport={(topology) => {
+          <DeferredPanel><NetBoxExchange topology={active.topology} onImport={async (topology) => {
             const project = importProject(exportProject({ id: crypto.randomUUID(), name: t("Projet importé NetBox"), topology: layoutTopology(topology) }));
             ensureVendors(project);
-            if (!createLocalProject(project)) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy.");
+            if (!await createLocalProject(project)) throw new Error(language === "fr" ? "Impossible d’enregistrer la copie locale." : "Could not save the local copy.");
             setNetboxOpen(false);
           }}/></DeferredPanel>
         </Modal>
@@ -770,8 +772,10 @@ function Workspace({
     [configIndex, setConfigIndex] = useState(0),
     [error, setError] = useState(""),
     [copied, setCopied] = useState(false);
-  const preparationStale = useMemo(() => workflowPages.includes("preparation") && preparedRevision !== exportProject({ ...project, topology: history.present }), [workflowPages, preparedRevision, project, history.present]);
-  const scriptsStale = useMemo(() => workflowPages.includes("scripts") && preparedRevision !== exportProject({ ...project, topology: history.present }), [workflowPages, preparedRevision, project, history.present]);
+  const revisionRequired = workflowPages.includes("preparation") || workflowPages.includes("scripts");
+  const currentRevision = useMemo(() => revisionRequired ? exportProject({ ...project, topology: history.present }) : "", [revisionRequired, project, history.present]);
+  const preparationStale = workflowPages.includes("preparation") && preparedRevision !== currentRevision;
+  const scriptsStale = workflowPages.includes("scripts") && preparedRevision !== currentRevision;
   const dossierRequest = useRef(0);
   const [cachedPreparation, setCachedPreparation] = useState<{ topology: Topology; result: ReturnType<typeof prepareDeployment> | null } | null>(null);
   function prepareSnapshot(snapshot: Topology) {
@@ -904,7 +908,7 @@ function Workspace({
     return { byId, siteById, occupied, logicalPorts, cableGroups: groupPhysicalCables(history.present,bundleCables), portMedia: portMediaPresentation(history.present) };
   }, [history.present,bundleCables]);
   const visible = useCallback((id: string) => visibleSite === "all" || graphIndex.siteById.get(id)?.id === visibleSite, [visibleSite, graphIndex]);
-  const focusedCable = edges.find(edge => edge.id === focusedCableId && visible(edge.source) && visible(edge.target));
+  const focusedCable = useMemo(() => edges.find(edge => edge.id === focusedCableId && visible(edge.source) && visible(edge.target)), [edges, focusedCableId, visible]);
   const activeLogicalId=history.present.siteLinks?.some(link=>`logical-${link.id}`===focusedLogicalId&&visible(link.source)&&visible(link.target))?focusedLogicalId:null;
   const manualRoutes = useMemo(()=>new Map(history.present.cableRoutes?.map(route=>[route.edgeId,route.points])),[history.present.cableRoutes]);
   const visibleConnectionNodes=useMemo(()=>history.present.nodes.filter(node=>visible(node.id)),[history.present.nodes,visible]);
@@ -1323,7 +1327,8 @@ function Workspace({
     setSelection([]); setSelectedId(null);setQuickPort(null);
     if(logicalId) { setFocusedCableId(null);setEditingCableRoute(false);setCableInspectorIds(null);setFocusedLogicalId(logicalId);return; }
     setFocusedLogicalId(null);
-    const candidates=[...new Set(ids)].filter(id=>ref.current.edges.some(edge=>edge.id===id));
+    const available = new Set(ref.current.edges.map(edge => edge.id));
+    const candidates=[...new Set(ids)].filter(id=>available.has(id));
     if(candidates.length===1){const id=candidates[0];setCableInspectorIds(null);setFocusedCableId(id);if(edit||id!==focusedCableId)setEditingCableRoute(edit); }
     else if(candidates.length){ setFocusedCableId(null);setEditingCableRoute(false);setCableInspectorIds(candidates); }
   },[focusedCableId]);

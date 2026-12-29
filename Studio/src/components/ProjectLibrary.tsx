@@ -12,7 +12,7 @@ import { architectureChangeReport, compareArchitectures } from "../network/archi
 export function ProjectLibrary({ store, close, change, open, backup, blank, error, download }: {
   store: ProjectStore;
   close: () => void;
-  change: (update: (store: ProjectStore) => ProjectStore) => boolean;
+  change: (update: (store: ProjectStore) => ProjectStore) => Promise<boolean>;
   open: (id: string) => void;
   backup: (project: Project) => void;
   blank: () => Project;
@@ -60,9 +60,9 @@ export function ProjectLibrary({ store, close, change, open, backup, blank, erro
     setComparisonId("");
     setConfirm(undefined);
   }
-  function move(to: ProjectLocation) {
+  async function move(to: ProjectLocation) {
     if (!selected) return;
-    if (change(current => moveProject(current, selected.id, location, to, blank()))) select();
+    if (await change(current => moveProject(current, selected.id, location, to, blank()))) select();
   }
   return <Modal title={t("Bibliothèque de projets", "Project library")} close={close} wide>
     <div className="project-library">
@@ -108,8 +108,8 @@ export function ProjectLibrary({ store, close, change, open, backup, blank, erro
             </div>
             {confirm?.type === "purge" && confirm.id === selected.id && <div className="library-confirm">
               <p>{t("Supprimer ce projet et ses versions définitivement ?", "Permanently delete this project and its versions?")}</p>
-              <div className="library-buttons"><button className="secondary" onClick={() => setConfirm(undefined)}>{t("Annuler", "Cancel")}</button><button className="danger" onClick={() => {
-                if (change(current => purgeProject(current, selected.id))) select();
+              <div className="library-buttons"><button className="secondary" onClick={() => setConfirm(undefined)}>{t("Annuler", "Cancel")}</button><button className="danger" onClick={async () => {
+                if (await change(current => purgeProject(current, selected.id))) select();
               }}>{t("Confirmer", "Confirm")}</button></div>
             </div>}
             {location === "projects" && <>
@@ -125,21 +125,21 @@ export function ProjectLibrary({ store, close, change, open, backup, blank, erro
               <details className="library-history">
                 <summary><History size={17}/>{t("Versions enregistrées", "Saved versions")} · {selected.versions?.length ?? 0}</summary>
                 <p className="muted">{t("Enregistrez une étape du projet (avant modification, validation, mise en service). Une version restaurée crée un nouveau projet.", "Save a project milestone (before changes, approval, commissioning). Restoring a version creates a new project.")}</p>
-                <form className="library-form" onSubmit={event => {
+                <form className="library-form" onSubmit={async event => {
                   event.preventDefault();
-                  if (change(current => saveProjectVersion(current, selected.id, crypto.randomUUID(), versionName, new Date().toISOString()))) setVersionName("");
+                  if (await change(current => saveProjectVersion(current, selected.id, crypto.randomUUID(), versionName, new Date().toISOString()))) setVersionName("");
                 }}>
                   <label>{t("Nom de la version", "Version name")}<input value={versionName} required maxLength={120} placeholder={t("Ex. Avant intervention", "E.g. Before maintenance")} onChange={event => setVersionName(event.target.value)}/></label>
                   <button className="primary" disabled={!versionName.trim()} type="submit">{t("Enregistrer la version", "Save version")}</button>
                 </form>
                 {[...(selected.versions ?? [])].reverse().map(version => <div className="library-version" key={version.id}>
                   <strong>{version.label}</strong><small>{new Date(version.createdAt).toLocaleString(language === "fr" ? "fr-BE" : "en-GB")} · {version.snapshot.topology.nodes.length} {t("équipements", "devices")}</small>
-                  <div className="library-buttons"><button className="secondary" onClick={() => {
+                  <div className="library-buttons"><button className="secondary" onClick={async () => {
                     const newId = crypto.randomUUID();
-                    if (change(current => restoreProjectVersion(current, selected.id, version.id, newId, `${version.snapshot.name} (${version.label})`))) open(newId);
+                    if (await change(current => restoreProjectVersion(current, selected.id, version.id, newId, `${version.snapshot.name} (${version.label})`))) open(newId);
                   }}>{t("Restaurer en copie", "Restore as copy")}</button><button className="danger" onClick={() => setConfirm({ type: "version", id: version.id })}>{t("Supprimer", "Delete")}</button></div>
-                  {confirm?.type === "version" && confirm.id === version.id && <div className="library-confirm"><p>{t("Supprimer cette version ?", "Delete this version?")}</p><div className="library-buttons"><button className="secondary" onClick={() => setConfirm(undefined)}>{t("Annuler", "Cancel")}</button><button className="danger" onClick={() => {
-                    if (change(current => removeProjectVersion(current, selected.id, version.id))) setConfirm(undefined);
+                  {confirm?.type === "version" && confirm.id === version.id && <div className="library-confirm"><p>{t("Supprimer cette version ?", "Delete this version?")}</p><div className="library-buttons"><button className="secondary" onClick={() => setConfirm(undefined)}>{t("Annuler", "Cancel")}</button><button className="danger" onClick={async () => {
+                    if (await change(current => removeProjectVersion(current, selected.id, version.id))) setConfirm(undefined);
                   }}>{t("Confirmer", "Confirm")}</button></div></div>}
                 </div>)}
               </details>

@@ -3,7 +3,7 @@ import { useLanguage } from "../i18n/Language";
 import { encryptProjectBackup, decryptProjectBackup, MAX_ENCRYPTED_PROJECT_BYTES } from "../network/projectBackup";
 import type { Project } from "../network/projects";
 
-export function EncryptedBackup({ project, download, restore }: { project: Project; download: (name: string, value: string) => void; restore: (project: Project) => void }) {
+export function EncryptedBackup({ project, download, restore }: { project: Project; download: (name: string, value: string) => void; restore: (project: Project) => Promise<void> }) {
   const { language } = useLanguage();
   const tr = (fr: string, en: string) => language === "fr" ? fr : en;
   const [password, setPassword] = useState("");
@@ -23,7 +23,7 @@ export function EncryptedBackup({ project, download, restore }: { project: Proje
         setMessage(tr("Sauvegarde chiffrée préparée.", "Encrypted backup prepared."));
       } else {
         if (!file || file.size > MAX_ENCRYPTED_PROJECT_BYTES) throw new Error(tr("Sélectionnez une sauvegarde valide.", "Choose a valid backup."));
-        restore(await decryptProjectBackup(await file.text(), password));
+        await restore(await decryptProjectBackup(await file.text(), password));
       }
     } catch (e) { setError((e as Error).message); }
     finally { setPassword(""); setConfirm(""); setBusy(false); }

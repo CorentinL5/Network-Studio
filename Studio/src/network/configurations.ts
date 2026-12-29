@@ -11,7 +11,7 @@ import { ensureAdvancedSupport } from "./validation.ts";
 import { exportProject, type Project, type Topology } from "./projects.ts";
 import { vendors } from "../vendors/index.ts";
 import { verificationCommands } from "./verification.ts";
-import { siteFor, sitesOf, auditTopology, type AuditTarget } from "./audit.ts";
+import { sitesOf, auditTopology, type AuditTarget } from "./audit.ts";
 
 const configurationFilename = /^[a-zA-Z][a-zA-Z0-9_-]*\.[a-zA-Z0-9]+$/;
 function portableFilename(value: string) {
@@ -77,7 +77,8 @@ export interface PreparedDevice {
 }
 
 export function prepareDeployment(topology: Topology) {
-  const findings: PreparationFinding[] = auditTopology(topology)
+  const audit = auditTopology(topology);
+  const findings: PreparationFinding[] = audit
     .filter((issue) => issue.severity !== "info")
     .map((issue) => ({
       severity: issue.severity === "critical" ? "error" : "warning",
@@ -98,7 +99,8 @@ export function prepareDeployment(topology: Topology) {
   }
   const matrix = qualificationMatrix(topology);
   if (graph.unresolved.length) {
-    const names = topology.nodes.filter((node) => graph.unresolved.includes(node.id)).map((node) => node.data.hostname);
+    const unresolved = new Set(graph.unresolved);
+    const names = topology.nodes.filter((node) => unresolved.has(node.id)).map((node) => node.data.hostname);
     findings.push({ severity: "warning", message: `Ordre de configuration à arbitrer : ${names.join(", ")}. Des dépendances restent circulaires ou non résolues.` });
   }
   if (topology.physical) {
@@ -106,6 +108,8 @@ export function prepareDeployment(topology: Topology) {
       findings.push({ severity: "warning", message: `Infrastructure physique — ${issue.message}` });
   }
 
+  const siteList = sitesOf(topology);
+  const sitesById = new Map(siteList.map(site => [site.id, site]));
   const devices: PreparedDevice[] = topology.nodes.map(({ id, data }) => {
     const compatibility = assessDeviceCompatibility(data, vendors);
     const prerequisites = [
@@ -140,7 +144,7 @@ export function prepareDeployment(topology: Topology) {
         message: `${data.hostname} — ${compatibility.messages.join(" ")}`,
         target:{kind:"device",id,page:"firmware"},
       });
-    return { id, device: data, site: siteFor(topology, data).name, compatibility,
+    return { id, device: data, site: (sitesById.get(data.siteId ?? "") ?? siteList[0]).name, compatibility,
       configuration, prerequisites, checks: verificationCommands(data),
       dependencies: dependenciesByDevice.get(id) ?? [],
       stage: graph.stages.get(id),
@@ -166,6 +170,7 @@ export function prepareDeployment(topology: Topology) {
     devices: graph.ordered.map((id) => byId.get(id)!),
     graph,
     matrix,
+    audit,
     configurations: devices.flatMap((entry) => entry.configuration ? [entry.configuration] : []),
     findings,
   };
@@ -215,6 +220,25 @@ export function createConfigurationFiles(
       files[path] = strToU8(attachment.text);
     }
   }
+  const nodesById = new Map(project.topology.nodes.map(node => [node.id, node]));
+  const edgesByDevice = new Map<string, Topology["edges"]>();
+  for (const edge of project.topology.edges) {
+    for (const id of new Set([edge.source, edge.target])) {
+      const links = edgesByDevice.get(id) ?? [];
+      links.push(edge);
+      edgesByDevice.set(id, links);
+    }
+  }
+  const preparedById = new Map(preparation.devices.map(entry => [entry.id, entry]));
+  const siteList = sitesOf(project.topology);
+  const sitesById = new Map(siteList.map(site => [site.id, site]));
+  const nodesBySite = new Map<string, Topology["nodes"]>();
+  for (const node of project.topology.nodes) {
+    const id = (sitesById.get(node.data.siteId ?? "") ?? siteList[0]).id;
+    const members = nodesBySite.get(id) ?? [];
+    members.push(node);
+    nodesBySite.set(id, members);
+  }
   files["DEPLOIEMENT.md"] = strToU8(
     "# Configurations réseau — guide pas à pas\n\n" +
     `Projet : ${project.name}\n\n` +
@@ -242,9 +266,9 @@ export function createConfigurationFiles(
         `- Modèle : ${entry.device.model ?? entry.device.vendor} · Version : ${entry.device.firmware ?? "à vérifier"}`,
         `- Livrable : ${config.filename} (${output}${edited.has(config.filename) ? ", modifié manuellement" : ""})`,
         ...(config.attachments ?? []).map(attachment => `- Candidat à valider séparément : candidates/${attachment.filename}.`),
-        ...project.topology.edges.filter((edge) => edge.source === entry.id || edge.target === entry.id).map((edge) => {
+        ...(edgesByDevice.get(entry.id) ?? []).map((edge) => {
           const outgoing = edge.source === entry.id;
-          const peer = project.topology.nodes.find((node) => node.id === (outgoing ? edge.target : edge.source));
+          const peer = nodesById.get(outgoing ? edge.target : edge.source);
           return `- [ ] Relier ${outgoing ? edge.sourceHandle : edge.targetHandle} à ${peer?.data.hostname} / ${outgoing ? edge.targetHandle : edge.sourceHandle}.`;
         }),
         ...entry.prerequisites.map((step) => `- [ ] ${step}`),
@@ -261,14 +285,14 @@ export function createConfigurationFiles(
       project.topology.nodes
         .map(
           (node) =>
-            `## ${node.data.hostname} — ${siteFor(project.topology, node.data).name}\n\n` +
-            verificationCommands(node.data)
+            `## ${node.data.hostname} — ${preparedById.get(node.id)!.site}\n\n` +
+            preparedById.get(node.id)!.checks
               .map((command) => `- [ ] ${command} — Résultat : à renseigner`)
               .join("\n"),
         )
         .join("\n\n") +
       "\n\n## Audit de conception\n\n" +
-      auditTopology(project.topology)
+      preparation.audit
         .map(
           (issue) =>
             `- ${issue.severity.toUpperCase()} ${issue.device ?? ""} — ${issue.title}: ${issue.explanation}`,
@@ -277,14 +301,11 @@ export function createConfigurationFiles(
   );
   files["INVENTAIRE.md"] = strToU8(
     "# Plan et inventaire\n\n" +
-      sitesOf(project.topology)
+      siteList
         .map(
           (site) =>
             `## ${site.name}\nRéseau prévu : ${site.network ? `${site.network}/${site.prefix}` : "non défini"}\n\n` +
-            project.topology.nodes
-              .filter(
-                (node) => siteFor(project.topology, node.data).id === site.id,
-              )
+            (nodesBySite.get(site.id) ?? [])
               .map(
                 (node) =>
                   `- ${node.data.hostname} · ${node.data.model ?? node.data.vendor} · ${node.data.firmware ?? "version inconnue"}`,

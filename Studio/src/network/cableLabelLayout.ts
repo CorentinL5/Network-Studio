@@ -143,22 +143,41 @@ export function placeCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]
 
 /** Reserve the same label anchors for all zoom levels and focus states. The
  * current presentation can shorten or hide a badge without moving it. */
-export function placeCanvasCableLabels(entries:CableLabelEntry[],obstacles:Bounds[]):CableLabelPlacement[] {
-  const byId=new Map(entries.map(entry=>[entry.id,entry]));
-  const canonical=entries.map(entry=>{
-    const text=(entry.printText??entry.text)+(entry.logical&&entry.printText?" · logical":"");
-    // At low zoom the compact counter uses a larger font in plan coordinates.
-    // Reserve its largest footprint even when the detailed label is visible.
-    const overviewText = entry.logical ? text : entry.members.length > 1 ? `×${entry.members.length}` : "";
-    const reservedSize = overviewText ? {width: Math.ceil(overviewText.length*26*.66+10), height: Math.ceil(26*1.35+5)} : undefined;
-    return {...entry,text,fontSize:12,priority:entry.members.length>1?3:entry.logical?2:1,reservedSize};
-  });
-  return placeCableLabels(canonical,obstacles).flatMap(({id,x,y,anchor})=>{
-    const entry=byId.get(id)!;
-    if(!entry.text)return [];
-    const width=Math.ceil(entry.text.length*entry.fontSize*.66+10),height=Math.ceil(entry.fontSize*1.35+5);
-    return [{...entry,x,y,width,height,anchor}];
-  });
+export function createCanvasCableLabelLayout() {
+  let previousGeometry = "";
+  let previousObstacles: Bounds[] | undefined;
+  let anchors: Pick<CableLabelPlacement, "id" | "x" | "y" | "anchor">[] = [];
+
+  return (entries: CableLabelEntry[], obstacles: Bounds[]): CableLabelPlacement[] => {
+    if (!entries.some(entry => entry.text)) return [];
+    const byId = new Map(entries.map(entry => [entry.id, entry]));
+    const canonical = entries.map(entry => {
+      const text = (entry.printText ?? entry.text) + (entry.logical && entry.printText ? " · logical" : "");
+      const overviewText = entry.logical ? text : entry.members.length > 1 ? `×${entry.members.length}` : "";
+      const reservedSize = overviewText ? { width: Math.ceil(overviewText.length * 26 * .66 + 10), height: Math.ceil(26 * 1.35 + 5) } : undefined;
+      return { ...entry, text, fontSize: 12, priority: entry.members.length > 1 ? 3 : entry.logical ? 2 : 1, reservedSize };
+    }).sort((a, b) => a.id.localeCompare(b.id));
+    // The geometry and canonical label footprint alone determine placement.
+    // Zoom, selected cable, hit targets and colors change only the presentation.
+    const geometry = JSON.stringify(canonical.map(({ id, text, priority, preferred, route, segments, reservedSize }) =>
+      [id, text, priority, preferred, route, segments, reservedSize]));
+    if (geometry !== previousGeometry || obstacles !== previousObstacles) {
+      anchors = placeCableLabels(canonical, obstacles).map(({ id, x, y, anchor }) => ({ id, x, y, anchor }));
+      previousGeometry = geometry;
+      previousObstacles = obstacles;
+    }
+    return anchors.flatMap(({ id, x, y, anchor }) => {
+      const entry = byId.get(id)!;
+      if (!entry.text) return [];
+      const width = Math.ceil(entry.text.length * entry.fontSize * .66 + 10);
+      const height = Math.ceil(entry.fontSize * 1.35 + 5);
+      return [{ ...entry, x, y, width, height, anchor }];
+    });
+  };
+}
+
+export function placeCanvasCableLabels(entries: CableLabelEntry[], obstacles: Bounds[]): CableLabelPlacement[] {
+  return createCanvasCableLabelLayout()(entries, obstacles);
 }
 
 export type CablePick = { members:string[]; logicalId?:string };
